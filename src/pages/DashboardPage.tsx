@@ -113,7 +113,15 @@ export function DashboardPage() {
   const analyticsBusy = !scopedAnalytics && !analyticsSettled;
   const summary = dashboard.data;
   const initialLoadFailed = dashboard.isError && !summary;
-  const asOf = formatAsOfTime(dashboard.dataUpdatedAt);
+  const isRefreshing = dashboard.isFetching || (!rangeTooLong && analytics.isFetching);
+  const summaryOnlyStamp = !rangeTooLong && !scopedAnalytics;
+  const asOf = formatAsOfTime(scopedAnalytics
+    ? Math.min(dashboard.dataUpdatedAt, analytics.dataUpdatedAt)
+    : dashboard.dataUpdatedAt);
+  const refreshDashboard = () => {
+    void dashboard.refetch();
+    if (!rangeTooLong) void analytics.refetch();
+  };
   const scopeLabel = `${formatWindow(scope.from, scope.to)}${scope.comparison ? " · month to date" : ""}`;
   const printableScope = useMemo(
     () => printableScopeFromReportFilters({ dateFrom: scope.from, dateTo: scope.to }),
@@ -156,25 +164,32 @@ export function DashboardPage() {
           <div className="dashboard-header__context">
             <p className="dashboard-last-updated" aria-live="polite">
               <RefreshCw
-                className={dashboard.isFetching ? "spin" : ""}
+                className={isRefreshing ? "spin" : ""}
                 aria-hidden="true"
               />
               <span>Last updated</span>
               <strong>{asOf}</strong>
+              {summaryOnlyStamp ? <span>· Summary</span> : null}
             </p>
           </div>
         </div>
         <div className="dashboard-header__actions">
           <Button
             type="button"
-            icon={<RefreshCw className={dashboard.isFetching ? "spin" : ""} aria-hidden="true" />}
-            disabled={dashboard.isFetching}
-            onClick={() => dashboard.refetch()}
+            icon={<RefreshCw className={isRefreshing ? "spin" : ""} aria-hidden="true" />}
+            disabled={isRefreshing}
+            onClick={refreshDashboard}
           >
-            {dashboard.isFetching ? "Refreshing..." : "Refresh dashboard"}
+            {isRefreshing ? "Refreshing..." : "Refresh dashboard"}
           </Button>
         </div>
       </header>
+
+      {scopedAnalytics && analytics.isRefetchError ? (
+        <p className="queue-refresh-warning" role="status">
+          Analytics refresh failed. Showing the previous results for this period.
+        </p>
+      ) : null}
 
       {initialLoadFailed ? null : (
         <div className="dashboard-tabs" role="tablist" aria-label="Overview views">
