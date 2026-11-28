@@ -10,7 +10,7 @@ import { adminAccount } from "../test/accountFixtures";
 import { FarmerRequestsPage } from "./FarmerRequestsPage";
 
 vi.mock("../auth/useAuth", () => ({ useAuth: vi.fn() }));
-vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), startInquiryReview: vi.fn(), replyToInquiry: vi.fn(), listValidatedAdvisories: vi.fn() }));
+vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), getFarmerInquiry: vi.fn(), startInquiryReview: vi.fn(), replyToInquiry: vi.fn(), listValidatedAdvisories: vi.fn() }));
 const base: api.FarmerInquiry = {
   uuid: "00000000-0000-4000-8000-000000000601", status: "new", lock_version: 1, farmer: { uuid: "00000000-0000-4000-8000-000000000501", name: "Marites Dalisay" },
   barangay: "Lumbangan", landmark: "Tabing sapa", concern: "spreading", note: "May itim na usbong", ai_hint: { label: "smut", confidence_percent: 91, verified: false },
@@ -57,23 +57,38 @@ describe("Farmer requests", () => {
     await waitFor(() => expect(api.replyToInquiry).toHaveBeenCalledWith(base.uuid, { expected_lock_version: 1, advisory_uuid: advisory.uuid, body: "Check nearby plants" }));
     expect(await screen.findByText("Reply sent.")).toBeInTheDocument();
   });
-  it("marks a new request as reviewing", async () => {
+  it("keeps the draft when starting review moves the request out of the list", async () => {
     vi.mocked(api.startInquiryReview).mockResolvedValue({ ...base, status: "reviewing", lock_version: 2 });
+    vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } }).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });
     renderPage();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
-    await user.click(await within(await screen.findByRole("dialog")).findByRole("button", { name: "Start reviewing" }));
-    await waitFor(() => expect(api.startInquiryReview).toHaveBeenCalledWith(base.uuid, 1));
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+    await user.type(within(dialog).getByLabelText("Note to the farmer"), "Keep this note");
+    await user.click(within(dialog).getByRole("button", { name: "Start reviewing" }));
+    await screen.findByText("No farmer requests.");
+    expect(api.startInquiryReview).toHaveBeenCalledWith(base.uuid, 1);
+    expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this note");
+    expect(within(dialog).getByLabelText("Validated advisory")).toHaveValue(advisory.uuid);
   });
-  it("tells the reviewer when someone else changed the request", async () => {
-    vi.mocked(api.replyToInquiry).mockRejectedValue(new ApiError("This request changed.", { status: 409 }));
+  it("keeps the draft on conflict and uses the latest version on an explicit retry", async () => {
+    vi.mocked(api.replyToInquiry)
+      .mockRejectedValueOnce(new ApiError("This request changed.", { status: 409 }))
+      .mockResolvedValueOnce({ ...base, status: "replied", lock_version: 3 });
+    vi.mocked(api.getFarmerInquiry).mockResolvedValue({ ...base, status: "reviewing", lock_version: 2 });
     renderPage();
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Note to the farmer"), "Hello");
     await user.click(within(dialog).getByRole("button", { name: "Send reply" }));
-    expect(await screen.findByText("This request changed. Reopen it to see the latest.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("This request changed. Review the latest details before sending.")).toBeInTheDocument();
+    expect(api.getFarmerInquiry).toHaveBeenCalledWith(base.uuid);
+    expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Hello");
+    await user.click(within(dialog).getByRole("button", { name: "Send reply" }));
+    expect(await screen.findByText("Reply sent.")).toBeInTheDocument();
+    expect(api.replyToInquiry).toHaveBeenLastCalledWith(base.uuid, { expected_lock_version: 2, body: "Hello" });
   });
   it("shows a replied request read-only with the reply", async () => {
     renderPage();
