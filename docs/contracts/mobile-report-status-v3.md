@@ -46,6 +46,21 @@ The `advisory` payload is delivered only after office validation. A later retire
 
 `title` and `content` are frozen on the report at selection time (`advisory_title_snapshot` and `advisory_content_snapshot`), so a later edit to the library entry never rewrites guidance a reporter already received. Reports selected before this was introduced were backfilled from the then-current wording. If a report has no snapshot, the live advisory wording is served. All other keys and types are unchanged. An advisory that is later archived (deleted from the library) still resolves for cases that used it.
 
+## Detail request payload
+
+`detail_request` is an additive, nullable object (allowed within v3 by the `versioning` rules; older apps ignore it). It carries the case's open details request, or the most recent one when none is open. `null` means the office never asked. The version digest covers it, so any change to the request moves `sync.version`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| `uuid` | UUID | Request identity, used in the answer path. |
+| `fields` | Array of `sugarcane_variety`, `crop_age`, `cane_class` | What the office is asking for. Never empty. |
+| `message` | String or null | Optional office note, up to 500 characters. |
+| `status` | `open`, `answered`, `withdrawn`, `closed_with_case` | Only `open` can still be answered. |
+| `requested_at` | ISO-8601 date-time | When the office asked. |
+| `answered_at` | ISO-8601 date-time or null | When the reporter's answer was accepted. |
+
+Creating or withdrawing a request touches the report's `updated_at` without changing the review version, so the feed row is re-served. The answer endpoint is specified in [`mobile-report-detail-request-v1.md`](mobile-report-detail-request-v1.md).
+
 Validation provenance is retained in the office guidance library and printable
 summary; it is not a field-reporter identity field in the mobile feed.
 

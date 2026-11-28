@@ -11,6 +11,7 @@ use App\Http\Resources\ReportResource;
 use App\Models\Advisory;
 use App\Models\Report;
 use App\Models\ReportAudit;
+use App\Models\ReportDetailRequest;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use App\Support\AerialSwitch;
@@ -208,6 +209,18 @@ class ReviewReportController extends Controller
             );
 
             $locked->update($reviewUpdate);
+
+            // A closed case no longer needs the reporter's answer. Late
+            // answers then get 409 REQUEST_CLOSED.
+            if (($reviewUpdate['case_state'] ?? null) === Report::CASE_STATE_CLOSED) {
+                $locked->detailRequests()
+                    ->where('status', ReportDetailRequest::STATUS_OPEN)
+                    ->update([
+                        'status' => ReportDetailRequest::STATUS_CLOSED_WITH_CASE,
+                        'closed_at' => now()->utc(),
+                        'updated_at' => now()->utc(),
+                    ]);
+            }
 
             $recordReviewEvent->handle($locked, [
                 'actor_id' => $request->user()->getKey(),

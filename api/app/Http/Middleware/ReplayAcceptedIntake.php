@@ -7,6 +7,7 @@ use App\Models\FieldValidationAssignment;
 use App\Models\FieldValidationCompletion;
 use App\Models\Report;
 use App\Models\ReportAerialAnalysis;
+use App\Models\ReportDetailRequest;
 use App\Security\DistrictAccess;
 use Closure;
 use Illuminate\Http\JsonResponse;
@@ -32,6 +33,8 @@ final class ReplayAcceptedIntake
 
     public const AERIAL = 'aerial';
 
+    public const DETAIL_RESPONSE = 'detail_response';
+
     public function handle(Request $request, Closure $next, string $kind): Response
     {
         $user = $request->user();
@@ -49,6 +52,7 @@ final class ReplayAcceptedIntake
             self::SURVEY => $this->survey($request, $next, $user->getKey(), $key),
             self::COMPLETION => $this->completion($request, $next, $user->getKey(), $key),
             self::AERIAL => $this->aerial($request, $next, $user->getKey(), $key),
+            self::DETAIL_RESPONSE => $this->detailResponse($request, $next, $user->getKey(), $key),
             default => throw new InvalidArgumentException("Unknown intake kind [{$kind}]."),
         };
     }
@@ -138,6 +142,30 @@ final class ReplayAcceptedIntake
                 'assignment_uuid' => $completion->assignment->uuid,
             ]],
         ], $completion->created_at);
+    }
+
+    private function detailResponse(Request $request, Closure $next, int|string $userId, string $key): Response
+    {
+        $detailRequest = ReportDetailRequest::query()
+            ->with('report')
+            ->where('response_client_uuid', $key)
+            ->first();
+
+        if (! $detailRequest) {
+            return $next($request);
+        }
+
+        if ((int) $detailRequest->answered_by_id !== (int) $userId
+            || $detailRequest->uuid !== (string) $request->route('uuid')
+            || $detailRequest->report->uuid !== (string) $request->route('report_uuid')) {
+            return response()->json([
+                'message' => 'The client uuid is unavailable. Use a new response UUID.',
+                'code' => 'CLIENT_UUID_CONFLICT',
+                'client_uuid' => $key,
+            ], 409);
+        }
+
+        return $this->receipt($detailRequest->mobileResponsePayload(), $detailRequest->answered_at);
     }
 
     private function aerial(Request $request, Closure $next, int|string $userId, string $key): Response

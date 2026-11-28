@@ -6,9 +6,13 @@ use App\Models\Advisory;
 use App\Models\FieldValidationAssignment;
 use App\Models\FieldValidationCompletion;
 use App\Models\Report;
+use App\Models\ReportDetailRequest;
 use App\Models\User;
 use App\Notifications\AdvisoryAvailableNotification;
 use App\Notifications\CaseAttentionNotification;
+use App\Notifications\DetailsReceivedNotification;
+use App\Notifications\DetailsRequestedNotification;
+use App\Notifications\DetailsRequestWithdrawnNotification;
 use App\Notifications\FieldValidationAssignedNotification;
 use App\Notifications\FieldValidationAssignmentChangedNotification;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
@@ -142,6 +146,58 @@ class CreateLifecycleNotifications
                 'advisory_delivery_state' => Report::ADVISORY_DELIVERY_DELIVERED,
                 'advisory_delivered_at' => now()->utc(),
             ]);
+    }
+
+    public function detailsRequested(ReportDetailRequest $request): void
+    {
+        $this->notifyReporter($request, DetailsRequestedNotification::class);
+    }
+
+    public function detailsRequestWithdrawn(ReportDetailRequest $request): void
+    {
+        $this->notifyReporter($request, DetailsRequestWithdrawnNotification::class);
+    }
+
+    /**
+     * Tell the requesting reviewer the answer arrived and refresh every
+     * office user's attention badge.
+     */
+    public function detailsReceived(ReportDetailRequest $request): void
+    {
+        $request->loadMissing(['report', 'requestedBy']);
+        $report = $request->report;
+        $reviewer = $request->requestedBy;
+
+        if ($reviewer !== null && in_array($reviewer->role, User::officeRoles(), true)) {
+            $this->send(
+                $reviewer,
+                new DetailsReceivedNotification(
+                    $reviewer->uuid,
+                    $report->uuid,
+                    $report->reference_code,
+                    $request,
+                ),
+            );
+        }
+        $this->broadcast->handleOfficeUsers(DetailsReceivedNotification::EVENT_TYPE);
+    }
+
+    /**
+     * @param  class-string<CaseAttentionNotification>  $notification
+     */
+    private function notifyReporter(ReportDetailRequest $request, string $notification): void
+    {
+        $request->loadMissing(['report.reporter']);
+        $report = $request->report;
+        $recipient = $report->reporter;
+        if ($recipient === null || $recipient->role !== User::ROLE_FIELD_REPORTER) {
+            return;
+        }
+
+        $this->send(
+            $recipient,
+            new $notification($recipient->uuid, $report->uuid, $report->reference_code, $request),
+        );
     }
 
     public function officeReviewCompleted(Report $report): void

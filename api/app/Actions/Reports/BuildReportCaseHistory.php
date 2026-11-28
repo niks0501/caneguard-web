@@ -3,6 +3,7 @@
 namespace App\Actions\Reports;
 
 use App\Models\Report;
+use App\Models\ReportDetailRequest;
 use App\Support\AerialSwitch;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,6 +24,8 @@ final class BuildReportCaseHistory
     {
         $relations = [
             'audits.actor',
+            'detailRequests.requestedBy',
+            'detailRequests.answeredBy',
             'fieldValidationAssignment.assignee',
             'fieldValidationAssignment.assignedBy',
             'fieldValidationAssignment.completion',
@@ -219,6 +222,38 @@ final class BuildReportCaseHistory
                         ['label' => 'Model', 'value' => $analysis->model_version],
                     ],
                 );
+            }
+        }
+
+        if ($report->relationLoaded('detailRequests')) {
+            foreach ($report->detailRequests as $detailRequest) {
+                $entries[] = $this->entry(
+                    'details-requested-'.$detailRequest->uuid,
+                    'detail_request',
+                    'Details requested',
+                    $detailRequest->requested_at,
+                    $detailRequest->requestedBy?->name ?? 'Office reviewer',
+                    [['label' => 'Details', 'value' => ucfirst($detailRequest->fieldNames())]],
+                    $detailRequest->message,
+                );
+                if ($detailRequest->answered_at !== null) {
+                    $entries[] = $this->entry(
+                        'details-received-'.$detailRequest->uuid,
+                        'detail_request',
+                        'Details received',
+                        $detailRequest->answered_at,
+                        $detailRequest->answeredBy?->name ?? 'Field reporter',
+                        collect($detailRequest->answers ?? [])
+                            ->map(fn (array $answer, string $field): array => [
+                                'label' => ucfirst(ReportDetailRequest::FIELD_LABELS[$field] ?? $field),
+                                'value' => in_array($field, $detailRequest->ignored_fields ?? [], true)
+                                    ? 'Not applied (corrected by office)'
+                                    : (isset($answer['value']) ? $answer['value'] : "Farmer doesn't know"),
+                            ])
+                            ->values()
+                            ->all(),
+                    );
+                }
             }
         }
 

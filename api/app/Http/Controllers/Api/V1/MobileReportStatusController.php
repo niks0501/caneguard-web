@@ -22,7 +22,7 @@ class MobileReportStatusController extends Controller
         )->utc();
         $isV3 = $request->routeIs('api.v3.mobile.reports.statuses');
         $owned = Report::query()->visibleTo(request()->user())
-            ->when($isV3, fn ($query) => $query->with('advisory'))
+            ->when($isV3, fn ($query) => $query->with(['advisory', 'detailRequests']))
             ->whereBelongsTo($request->user(), 'reporter')
             ->where('updated_at', '<', $syncBefore->startOfSecond()->addSecond());
 

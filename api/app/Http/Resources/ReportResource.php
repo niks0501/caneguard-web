@@ -144,6 +144,10 @@ class ReportResource extends JsonResource
                     'acknowledged_at' => $this->advisory_acknowledged_at?->utc()->toISOString(),
                 ] : null,
             ),
+            'detail_requests' => $this->when(
+                $this->relationLoaded('detailRequests'),
+                fn () => ReportDetailRequestResource::collection($this->detailRequests)->resolve($request),
+            ),
             'duplicate_linkage' => $this->duplicateLinkage(),
             'affected_fields' => $this->when(
                 $this->relationLoaded('affectedFieldSurveys'),
