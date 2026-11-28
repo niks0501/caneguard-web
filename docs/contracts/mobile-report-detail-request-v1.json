@@ -1,0 +1,85 @@
+{
+  "$id": "https://github.com/niks0501/caneguard-web/blob/main/docs/contracts/mobile-report-detail-request-v1.json",
+  "artifact_format": "caneguard-json-contract",
+  "contract": "mobile-report-detail-request-v1",
+  "version": 1,
+  "status": "stable",
+  "owner": "niks0501/caneguard-web/api",
+  "wire": {
+    "method": "POST",
+    "path": "/api/v1/mobile/reports/{report_uuid}/detail-requests/{uuid}/response",
+    "content_type": "application/json",
+    "undeclared_fields": "ignored",
+    "path_parameters": {
+      "report_uuid": { "type": "uuid", "required": true },
+      "uuid": { "type": "uuid", "required": true }
+    }
+  },
+  "authentication": {
+    "transport": "Sanctum bearer token",
+    "required_ability": "report:submit",
+    "server_authority": "current field reporter role, active pilot membership and report:submit capability re-checked at write time; the authenticated user must be the report's own reporter"
+  },
+  "requestable_fields": ["sugarcane_variety", "crop_age", "cane_class"],
+  "fields": {
+    "client_uuid": {
+      "type": "uuid",
+      "required": true,
+      "nullable": false,
+      "format": "uuid",
+      "idempotency": "The first accepted client_uuid is stored on the request. Sending it again returns the stored result with replayed: true, even if the capability was revoked or the case closed since."
+    },
+    "answers": {
+      "type": "object",
+      "required": true,
+      "nullable": false,
+      "keys": "Exactly the request's fields, each one answered. Any other key is rejected.",
+      "entry": {
+        "one_of": [
+          { "required_keys": ["value"], "value": { "type": "string", "max_length": 100, "trimmed": true, "non_empty": true } },
+          { "required_keys": ["unknown"], "unknown": { "type": "boolean", "enum": [true] } }
+        ],
+        "note": "An entry carries value or unknown: true, never both. unknown means the farmer does not know; it counts as an answer and leaves the report column empty."
+      }
+    }
+  },
+  "response": {
+    "content_type": "application/json",
+    "success_status": 200,
+    "required_keys": ["data"],
+    "data_keys": ["detail_request", "ignored_fields", "case"],
+    "detail_request_keys": ["uuid", "fields", "message", "status", "answers", "requested_at", "answered_at"],
+    "ignored_fields": "Fields the office corrected after the request was made. Their answers are kept on the request but never written to the report.",
+    "case_keys": ["uuid", "version"],
+    "replay": { "extra_keys": ["replayed", "received_at"], "replayed": true }
+  },
+  "errors": {
+    "403": ["CAPABILITY_REVOKED", "FORBIDDEN"],
+    "404": ["NOT_FOUND"],
+    "409": ["REQUEST_CLOSED", "CLIENT_UUID_CONFLICT"],
+    "422": ["VALIDATION_ERROR"],
+    "REQUEST_CLOSED": "The request was withdrawn, closed with the case, or already answered with a different client_uuid. The body carries the current status (withdrawn, closed_with_case, answered)."
+  },
+  "request_states": ["open", "answered", "withdrawn", "closed_with_case"],
+  "office_endpoints": {
+    "create": "POST /api/v1/reports/{report}/detail-requests",
+    "withdraw": "POST /api/v1/reports/{report}/detail-requests/{uuid}/withdraw"
+  },
+  "delivery": {
+    "status_feed": "GET /api/v3/mobile/reports/statuses carries detail_request (the open request, else the most recent).",
+    "notifications": ["details_requested", "details_request_withdrawn"]
+  },
+  "versioning": {
+    "same_major_compatible_widening": [
+      "adding optional response fields",
+      "adding optional request fields",
+      "increasing documented text bounds"
+    ],
+    "new_major_required": [
+      "removing or renaming a field",
+      "changing a field type or nullability",
+      "adding a requestable field the phone cannot render",
+      "changing idempotency or request-state semantics"
+    ]
+  }
+}

@@ -68,6 +68,22 @@
         "delivered_at": { "type": "date-time", "required": true, "nullable": true },
         "validated_at": { "type": "date-time", "required": true, "nullable": true }
       }
+    },
+    "detail_request": {
+      "type": "object",
+      "required": true,
+      "nullable": true,
+      "description": "The open details request for the case, else the most recent one; null when the office never asked. Additive and optional for older clients.",
+      "required_keys": ["uuid", "fields", "message", "status", "requested_at", "answered_at"],
+      "additional_properties": false,
+      "properties": {
+        "uuid": { "type": "uuid", "required": true, "nullable": false },
+        "fields": { "type": "array", "required": true, "nullable": false, "items": { "type": "string", "enum": ["sugarcane_variety", "crop_age", "cane_class"] }, "min_items": 1 },
+        "message": { "type": "string", "required": true, "nullable": true, "max_length": 500 },
+        "status": { "type": "string", "required": true, "nullable": false, "enum": ["open", "answered", "withdrawn", "closed_with_case"] },
+        "requested_at": { "type": "date-time", "required": true, "nullable": false },
+        "answered_at": { "type": "date-time", "required": true, "nullable": true }
+      }
     }
   },
   "versioning": {

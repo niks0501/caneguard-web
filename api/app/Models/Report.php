@@ -905,6 +905,18 @@ class Report extends Model
     }
 
     /**
+     * Office requests for skipped optional details, latest first.
+     *
+     * @return HasMany<ReportDetailRequest, $this>
+     */
+    public function detailRequests(): HasMany
+    {
+        return $this->hasMany(ReportDetailRequest::class)
+            ->orderByDesc('requested_at')
+            ->orderByDesc('id');
+    }
+
+    /**
      * @return HasMany<ReportReviewEvent, $this>
      */
     public function reviewEvents(): HasMany

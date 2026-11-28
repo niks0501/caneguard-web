@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\ReportDetailRequest;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -11,6 +12,9 @@ class ReportStatusV3Resource extends JsonResource
     public function toArray(Request $request): array
     {
         $advisory = $this->advisory;
+        // The open request, else the most recent one (the relation is newest first).
+        $requests = $this->detailRequests;
+        $detailRequest = $requests->firstWhere('status', ReportDetailRequest::STATUS_OPEN) ?? $requests->first();
 
         return [
             'uuid' => $this->uuid,
@@ -33,6 +37,14 @@ class ReportStatusV3Resource extends JsonResource
                 'delivery_state' => $this->advisory_delivery_state,
                 'delivered_at' => $this->advisory_delivered_at?->utc()->toISOString(),
                 'validated_at' => $advisory->validated_at?->utc()->toISOString(),
+            ] : null,
+            'detail_request' => $detailRequest ? [
+                'uuid' => $detailRequest->uuid,
+                'fields' => $detailRequest->fields,
+                'message' => $detailRequest->message,
+                'status' => $detailRequest->status,
+                'requested_at' => $detailRequest->requested_at?->utc()->toISOString(),
+                'answered_at' => $detailRequest->answered_at?->utc()->toISOString(),
             ] : null,
         ];
     }
