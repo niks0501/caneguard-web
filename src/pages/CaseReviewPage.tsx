@@ -33,6 +33,8 @@ import { summarizeCaseFieldMaps } from "../components/boundaries/fieldMapFreshne
 import { createReturnContext, withReturnContext } from "../components/navigation/mapNavigationContext";
 import { returnLinkLabel, reviewQueueContext } from "../components/reports/reviewQueueContext";
 import { HistoricalReferralPanel } from "../components/reports/HistoricalReferralPanel";
+import { AskReporterModal, DetailRequestWaiting } from "../components/reports/DetailRequestParts";
+import { canAskReporter, detailProvenanceFor, detailRequestFieldLabels, openDetailRequest } from "../domain/detailRequests";
 import { DuplicateCompareModal } from "../components/reports/DuplicateCompareModal";
 import { DuplicateLinkedBanner } from "../components/reports/DuplicateLinkedBanner";
 import { DuplicateMatchStrip } from "../components/reports/DuplicateMatchStrip";
@@ -65,6 +67,7 @@ import {
 import {
   REPORTER_OBSERVED_CONCERN_RSSI,
   type CaseHistoryEntryType,
+  type DetailRequestField,
   type DiseaseReport,
   type MeasurementProvenance,
 } from "../domain/report.types";
@@ -570,6 +573,7 @@ function CaseReviewContent() {
   const [imageRetry, setImageRetry] = useState(0);
   const [historyFilter, setHistoryFilter] = useState<"all" | CaseHistoryEntryType>("all");
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [askReporterOpen, setAskReporterOpen] = useState(false);
   const reportQuery = useReport(reportId);
   const possibleMatchesQuery = usePossibleRecentMatches(reportId);
   const reviewMutation = useUpdateReportReview(reportId);
@@ -604,6 +608,7 @@ function CaseReviewContent() {
     referral: visibleHistoryEntries.filter((e) => e.type === "referral").length,
     correction: visibleHistoryEntries.filter((e) => e.type === "correction").length,
     aerial: visibleHistoryEntries.filter((e) => e.type === "aerial").length,
+    detail_request: visibleHistoryEntries.filter((e) => e.type === "detail_request").length,
   };
 
   const mapUrl = report ? mapUrlFor(report) : null;
@@ -818,11 +823,29 @@ function CaseReviewContent() {
             : null,
     },
   ];
+  const cropField = (field: DetailRequestField, short: string, current: string | undefined): FactField => {
+    const provenance = detailProvenanceFor(report, field);
+    const label = detailRequestFieldLabels[field];
+    if (provenance?.kind === "unknown" && !current) {
+      return { label, short, value: <span>Farmer doesn't know · {formatDateTime(provenance.at)}</span> };
+    }
+    if (!current) return { label, short, value: null };
+    const note = provenance?.kind === "added" ? `Added by reporter · ${formatDateTime(provenance.at)}`
+      : provenance?.kind === "kept_office" ? "Kept office correction"
+      : null;
+    return {
+      label,
+      short,
+      value: note ? <span>{current}<small className="fact-group__source">{note}</small></span> : current,
+    };
+  };
   const cropFields: FactField[] = [
-    { label: "Sugarcane variety", short: "variety", value: report.sugarcaneVariety ?? null },
-    { label: "Crop age", short: "crop age", value: report.cropAge ?? null },
-    { label: "Cane class", short: "cane class", value: report.caneClass ?? null },
+    cropField("sugarcane_variety", "variety", report.sugarcaneVariety),
+    cropField("crop_age", "crop age", report.cropAge),
+    cropField("cane_class", "cane class", report.caneClass),
   ];
+  const waitingRequest = openDetailRequest(report);
+  const askAllowed = canAskReporter(report, reviewLocked);
   const farmFields: FactField[] = [
     { label: "Farmer or farm owner", short: "farmer or owner", value: report.farmerOrFarmOwnerName ?? null },
     { label: "Farm reference", short: "farm reference", value: report.farmReference ?? null },
@@ -967,7 +990,19 @@ function CaseReviewContent() {
               </div>
             </FactGroup>
             <FactGroup title="Farm" fields={farmFields} />
-            <CropFactsGroup fields={cropFields} />
+            <CropFactsGroup
+              fields={cropFields}
+              action={askAllowed ? <Button type="button" variant="secondary" onClick={() => setAskReporterOpen(true)}>Ask reporter</Button> : undefined}
+            >
+              {waitingRequest ? (
+                <DetailRequestWaiting
+                  reportId={report.uuid}
+                  request={waitingRequest}
+                  canWithdraw={!reviewLocked}
+                  onRefresh={() => void reportQuery.refetch()}
+                />
+              ) : null}
+            </CropFactsGroup>
             <FactGroup title="Damage" fields={damageFields} />
           </div>
           {report.fieldNotes ? (
@@ -1069,6 +1104,16 @@ function CaseReviewContent() {
                     >
                       Correction ({historyCounts.correction})
                     </button>
+                    {historyCounts.detail_request > 0 ? (
+                      <button
+                        type="button"
+                        className={`filter-chip ${historyFilter === "detail_request" ? "is-active" : ""}`}
+                        aria-pressed={historyFilter === "detail_request"}
+                        onClick={() => setHistoryFilter("detail_request")}
+                      >
+                        Details ({historyCounts.detail_request})
+                      </button>
+                    ) : null}
                     {report.aerialAnalyses !== undefined || historyCounts.aerial > 0 ? (
                       <button
                         type="button"
@@ -1368,6 +1413,19 @@ function CaseReviewContent() {
 
         <HistoricalReferralPanel report={report} />
       </div>
+
+      {askReporterOpen ? (
+        <AskReporterModal
+          report={report}
+          open
+          onClose={() => setAskReporterOpen(false)}
+          onRefresh={() => void reportQuery.refetch()}
+          onSent={() => {
+            setAskReporterOpen(false);
+            setSaveNotice(`${report.referenceCode} - Details requested from ${report.submittedByName}.`);
+          }}
+        />
+      ) : null}
 
       <DuplicateCompareModal
         open={duplicateModalOpen}

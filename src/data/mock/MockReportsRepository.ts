@@ -8,10 +8,12 @@ import type {
   AdvisoryDeleteResult,
   AdvisoryInput,
   AdvisoryUpdateInput,
+  DetailRequestInput,
   DiseaseReport,
   PaginatedReports,
   PossibleRecentMatch,
   PossibleRecentMatches,
+  ReportDetailRequest,
   ReportFilters,
   ReportReviewEvent,
 } from "../../domain/report.types";
@@ -640,6 +642,60 @@ export class MockReportsRepository implements ReportsRepository {
 
   async getAerialMask(): Promise<Blob> {
     throw new Error("The aerial check is not available in demo mode.");
+  }
+
+  async createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest> {
+    const index = this.reports.findIndex((report) => report.uuid === reportId);
+    if (index === -1) throw new Error(`Report ${reportId} was not found.`);
+
+    const current = this.reports[index];
+    if ((current.reviewVersion ?? 0) !== input.expectedVersion) {
+      throw new ApiError("The report changed while the request was being sent.", { status: 409, code: "CONFLICT" });
+    }
+    const existing = current.detailRequests ?? [];
+    if (existing.some((request) => request.status === "open")) {
+      throw new ApiError("This case already has an open details request.", { status: 409, code: "OPEN_REQUEST_EXISTS" });
+    }
+    const created: ReportDetailRequest = {
+      uuid: `mock-detail-request-${existing.length + 1}`,
+      fields: input.fields,
+      message: input.message?.trim() || null,
+      status: "open",
+      answers: {},
+      ignoredFields: [],
+      requestedBy: { uuid: "mock-reviewer", name: "Demo reviewer" },
+      answeredBy: null,
+      requestedAt: new Date().toISOString(),
+      answeredAt: null,
+      closedAt: null,
+    };
+    this.reports[index] = { ...current, detailRequests: [created, ...existing] };
+
+    return created;
+  }
+
+  async withdrawDetailRequest(reportId: string, requestUuid: string): Promise<ReportDetailRequest> {
+    const index = this.reports.findIndex((report) => report.uuid === reportId);
+    if (index === -1) throw new Error(`Report ${reportId} was not found.`);
+
+    const current = this.reports[index];
+    const found = current.detailRequests?.find((request) => request.uuid === requestUuid);
+    if (!found) throw new ApiError("Request not found.", { status: 404 });
+    if (found.status === "answered") {
+      throw new ApiError("Already answered.", { status: 409, code: "ALREADY_ANSWERED" });
+    }
+    if (found.status === "closed_with_case") {
+      throw new ApiError("Request closed.", { status: 409, code: "REQUEST_CLOSED" });
+    }
+    const withdrawn: ReportDetailRequest = found.status === "open"
+      ? { ...found, status: "withdrawn", closedAt: new Date().toISOString() }
+      : found;
+    this.reports[index] = {
+      ...current,
+      detailRequests: current.detailRequests?.map((request) => (request.uuid === requestUuid ? withdrawn : request)),
+    };
+
+    return withdrawn;
   }
 
   async updateAffectedFields(

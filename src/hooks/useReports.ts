@@ -3,6 +3,7 @@ import type {
   Advisory,
   AdvisoryInput,
   AdvisoryUpdateInput,
+  DetailRequestInput,
   DiseaseReport,
   ReportFilters,
 } from "../domain/report.types";
@@ -251,5 +252,24 @@ export function useAerialMask(maskUrl: string) {
     queryFn: () => reportsRepository.getAerialMask(maskUrl),
     staleTime: Infinity,
     retry: false,
+  });
+}
+
+/** Creating or withdrawing a request never bumps the review version; the case re-reads. */
+export function useCreateDetailRequest(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: DetailRequestInput) => reportsRepository.createDetailRequest(reportId, input),
+    onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+  });
+}
+
+export function useWithdrawDetailRequest(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (requestUuid: string) => reportsRepository.withdrawDetailRequest(reportId, requestUuid),
+    onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
   });
 }

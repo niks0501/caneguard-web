@@ -5,11 +5,13 @@ import type {
   IdentificationGap,
   PaginationMeta,
   ReportCaseHistory,
+  ReportDetailRequest,
 } from "../../../domain/report.types";
 import type { InspectorBoundaryAttachment, ReportAffectedField } from "../../../domain/fieldSurvey.types";
 import type {
   AdvisoryDto,
   ReportDetailDto,
+  ReportDetailRequestDto,
   ReportListItemDto,
   ReportListResponseDto,
 } from "../schemas/report.schema";
@@ -64,6 +66,30 @@ export function resolveReportImageUrl(
   apiBaseUrl: string,
 ): string | undefined {
   return resolveApiUrl(imageUrl, apiBaseUrl);
+}
+
+export function mapDetailRequest(dto: ReportDetailRequestDto): ReportDetailRequest {
+  const answers: ReportDetailRequest["answers"] = {};
+  if (dto.answers && !Array.isArray(dto.answers)) {
+    for (const field of dto.fields) {
+      const answer = dto.answers[field];
+      if (answer) answers[field] = answer;
+    }
+  }
+
+  return {
+    uuid: dto.uuid,
+    fields: dto.fields,
+    message: dto.message,
+    status: dto.status,
+    answers,
+    ignoredFields: dto.ignored_fields,
+    requestedBy: dto.requested_by,
+    answeredBy: dto.answered_by,
+    requestedAt: dto.requested_at,
+    answeredAt: dto.answered_at,
+    closedAt: dto.closed_at,
+  };
 }
 
 function mapCaseHistory(dto: ReportDetailDto["case_history"]): ReportCaseHistory | undefined {
@@ -335,6 +361,7 @@ export function mapReportDetail(
     authorityClassifiedCondition: dto.review.authority_classified_condition,
     machineFacts: mapMachineFacts(dto.machine_facts),
     caseHistory: mapCaseHistory(dto.case_history),
+    detailRequests: dto.detail_requests?.map(mapDetailRequest),
     attentionBand: dto.attention_band ?? null,
     attentionBandReasons: dto.attention_band_reasons ?? [],
     identificationGap: mapIdentificationGap(dto.identification_gap),
