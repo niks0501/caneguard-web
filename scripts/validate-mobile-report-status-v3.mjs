@@ -21,7 +21,9 @@ const FIELD_NAMES = [
   'lifecycle',
   'workflow_status',
   'advisory',
+  'detail_request',
 ];
+const DETAIL_REQUEST_FIELD_NAMES = ['uuid', 'fields', 'message', 'status', 'requested_at', 'answered_at'];
 const ADVISORY_FIELD_NAMES = [
   'uuid',
   'code',
@@ -90,6 +92,11 @@ export function validateMobileReportStatusV3Artifact(definition, source = 'artif
     if (!sameList(advisory?.required_keys, ADVISORY_FIELD_NAMES)) issues.push(`advisory.required_keys must be ${ADVISORY_FIELD_NAMES.join(', ')}`);
     if (!isObject(advisory?.properties)) issues.push('advisory.properties must be an object');
     for (const name of ADVISORY_FIELD_NAMES) validateField(advisory?.properties?.[name], `advisory.${name}`, issues);
+    const detailRequest = fields.detail_request;
+    if (detailRequest?.type !== 'object') issues.push('field detail_request.type must be object');
+    if (detailRequest?.nullable !== true) issues.push('field detail_request.nullable must be true');
+    if (!sameList(detailRequest?.required_keys, DETAIL_REQUEST_FIELD_NAMES)) issues.push(`detail_request.required_keys must be ${DETAIL_REQUEST_FIELD_NAMES.join(', ')}`);
+    for (const name of DETAIL_REQUEST_FIELD_NAMES) validateField(detailRequest?.properties?.[name], `detail_request.${name}`, issues);
   }
   if (issues.length > 0) throw new MobileReportStatusV3ContractError(source, issues);
   return definition;

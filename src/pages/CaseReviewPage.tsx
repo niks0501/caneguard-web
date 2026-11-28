@@ -7,6 +7,7 @@ import {
   ExternalLink,
   History,
   Image as ImageIcon,
+  LogOut,
   Map as MapIcon,
   MapPinned,
   PencilLine,
@@ -25,6 +26,9 @@ import { CollapsedTool, EvidenceTabs, type EvidenceTab } from "../components/rep
 import { ReviewDecisionForm } from "../components/reports/ReviewDecisionForm";
 import { ReviewHandoffPanel } from "../components/reports/ReviewHandoffPanel";
 import { BackLink } from "../components/layout/BackLink";
+import { CaseAttentionStrip, type CaseAttentionItem } from "../components/reports/CaseAttentionStrip";
+import { CaseMoreMenu } from "../components/reports/CaseMoreMenu";
+import { CropFactsGroup, FactGroup, type FactField } from "../components/reports/CaseFactGroups";
 import { summarizeCaseFieldMaps } from "../components/boundaries/fieldMapFreshness";
 import { createReturnContext, withReturnContext } from "../components/navigation/mapNavigationContext";
 import { returnLinkLabel, reviewQueueContext } from "../components/reports/reviewQueueContext";
@@ -43,7 +47,6 @@ import { ErrorState, ImagePendingState, LoadingState } from "../components/ui/St
 import { NeedsDecisionBanner } from "../components/ui/NeedsDecisionBanner";
 import { duplicateLinkBlockedReason } from "../domain/duplicateLink";
 import { deriveWorkflowStatus } from "../domain/workflowStatus";
-import { CappedDetailList } from "../components/ui/CappedDetailList";
 import { ClampedText } from "../components/ui/ClampedText";
 import { Modal } from "../components/ui/Modal";
 import { Toast } from "../components/ui/Toast";
@@ -560,6 +563,7 @@ function CaseReviewContent() {
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   // "Not a duplicate" hides the strip for this page view only; nothing is saved.
   const [matchStripDismissed, setMatchStripDismissed] = useState(false);
+  const [handoffOpen, setHandoffOpen] = useState(false);
   const [metadataCorrectionModalOpen, setMetadataCorrectionModalOpen] = useState(false);
   const [correctionSubmitted, setCorrectionSubmitted] = useState(false);
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
@@ -778,8 +782,8 @@ function CaseReviewContent() {
     : caseFieldMaps.waitingCount > 0 && caseFieldMaps.confirmedCount === 0
       ? "View Field Map (waiting confirmation)"
       : "View Field Map";
-  const contextFields: { label: string; short: string; value: string | null }[] = [
-    ...(report.plotAreaMeasurement !== undefined || report.plotAreaHectares !== undefined
+  const plotAreaField: FactField[] =
+    report.plotAreaMeasurement !== undefined || report.plotAreaHectares !== undefined
       ? [{
           label: "Total plot area",
           short: "plot area",
@@ -788,7 +792,9 @@ function CaseReviewContent() {
               ? "Not measured"
               : formatMeasuredArea(report.plotAreaHectares, report.plotAreaMeasurement),
         }]
-      : []),
+      : [];
+  const damageFields: FactField[] = [
+    ...plotAreaField,
     {
       label: "Affected ground area",
       short: "affected area",
@@ -811,18 +817,31 @@ function CaseReviewContent() {
               })
             : null,
     },
-    { label: "Crop age", short: "crop age", value: report.cropAge ?? null },
+  ];
+  const cropFields: FactField[] = [
     { label: "Sugarcane variety", short: "variety", value: report.sugarcaneVariety ?? null },
+    { label: "Crop age", short: "crop age", value: report.cropAge ?? null },
     { label: "Cane class", short: "cane class", value: report.caneClass ?? null },
   ];
-  const missingContextFields = contextFields.filter((field) => field.value === null).map((field) => field.short);
+  const farmFields: FactField[] = [
+    { label: "Farmer or farm owner", short: "farmer or owner", value: report.farmerOrFarmOwnerName ?? null },
+    { label: "Farm reference", short: "farm reference", value: report.farmReference ?? null },
+  ];
+  const placeFields: FactField[] = [
+    {
+      label: "Location",
+      short: "location",
+      value: (
+        <span>
+          {humanLocationFor(report)}
+          {!hasUsableCoordinates(report) ? ` · Location not available${locationUnavailableReasonFor(report) ? ` — ${locationUnavailableReasonFor(report)}` : ""}` : null}
+        </span>
+      ),
+    },
+    { label: "Location source", short: "location source", value: report.locationSource ?? null },
+  ];
   const queueLeft = queueContext ? queueContext.remainingIds.filter((id) => id !== report.uuid && !queueContext.reviewedIds.includes(id)) : [];
   const nextCaseId = queueLeft[0];
-  const nextLine = workflowStatus === "resolved" ? "Nothing more to do. This case is resolved."
-    : awaitingDecision ? "Choose what happens next, check your answers, then confirm the decision."
-    : lifecycle?.fieldValidationState === "completed" ? "Read the visit evidence, then decide."
-    : lifecycle?.fieldValidationState === "assigned" || lifecycle?.fieldValidationState === "in_progress" ? "Wait for the field visit, then decide."
-    : "Review the case and decide what happens next.";
 
   // Every review-mutation failure is reported once, inside the pop-up that owns
   // the save, instead of on the page and in the pop-up at the same time.
@@ -936,45 +955,41 @@ function CaseReviewContent() {
               </section>
             </div>
           </div>
-          <dl className="review-evidence__context">
-            <DetailField label="Location">
-              <span className="case-location">
-                <span>{humanLocationFor(report)}{!hasUsableCoordinates(report) ? ` · Location not available${locationUnavailableReasonFor(report) ? ` — ${locationUnavailableReasonFor(report)}` : ""}` : null}</span>
+          <div className="review-evidence__facts">
+            <FactGroup title="Place" fields={placeFields}>
+              <div className="case-location">
                 {caseFieldMaps.pendingSync && caseFieldMaps.plots.length === 0 ? <span className="case-location__sync" role="status">Field map syncing from phone</span> : null}
                 <span className="case-location__links">
                   <Link className="link-chip" to={routes.fieldMapForCase(report.uuid, caseFieldMaps.primaryBoundaryId)} state={caseReturnState}><MapIcon aria-hidden="true" />{fieldMapLinkLabel}</Link>
                   {hasUsableCoordinates(report) ? <Link className="link-chip" to={routes.monitoringMapForReport(report.uuid)} state={caseReturnState}><MapPinned aria-hidden="true" />View on Monitoring Map</Link> : null}
                   {mapUrl ? <a className="link-chip" href={mapUrl} target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />Open in Google Maps</a> : null}
                 </span>
-              </span>
-            </DetailField>
-            {contextFields.filter((field) => field.value !== null).map((field) => <DetailField key={field.label} label={field.label}>{field.value}</DetailField>)}
-          </dl>
-          {missingContextFields.length ? <p className="review-evidence__missing">Not provided: {missingContextFields.join(", ")}</p> : null}
+              </div>
+            </FactGroup>
+            <FactGroup title="Farm" fields={farmFields} />
+            <CropFactsGroup fields={cropFields} />
+            <FactGroup title="Damage" fields={damageFields} />
+          </div>
+          {report.fieldNotes ? (
+            <section className="review-evidence__notes" aria-labelledby="field-notes-heading">
+              <h3 id="field-notes-heading">Field notes</h3>
+              <ClampedText text={report.fieldNotes} />
+            </section>
+          ) : null}
           <details className="review-full-details">
-            <summary>View Full Report Details</summary>
+            <summary>Record details</summary>
             <section aria-labelledby="field-report-heading">
               <h3 id="field-report-heading">Field report</h3>
               <dl className="detail-list">
                 <DetailField label="Reported severity">{report.reportedSeverity ?? "Not provided"}</DetailField>
-                <DetailField label="Field notes"><ClampedText text={report.fieldNotes ?? "Not provided"} /></DetailField>
                 <DetailField label="Confidence">{typeof report.confidence === "number" ? `${Math.round(report.confidence * 100)}%` : "Not provided"}</DetailField>
                 <DetailField label="Model version">{report.modelVersion ?? "Not provided"}</DetailField>
+                <DetailField label="Submitter role">{submitterRoleLabels[report.submitterRole]}</DetailField>
               </dl>
               {report.modelVersionRecognised === false || report.classScores?.some(({ label }) => !Object.hasOwn(diseaseLabels, label)) ? <div role="status">
                 {report.modelVersionRecognised === false ? <p>Model version not recognised — evidence shown as submitted: {report.modelVersion}</p> : null}
                 <dl>{report.classScores?.map(({ label, score }) => <div key={label}><dt>{Object.hasOwn(diseaseLabels, label) ? diseaseLabels[label as keyof typeof diseaseLabels] : `${label} (unrecognised class)`}</dt><dd>{Math.round(score * 100)}%</dd></div>)}</dl>
               </div> : null}
-            </section>
-            <section aria-labelledby="farm-location-heading">
-              <h3 id="farm-location-heading">Farm and location</h3>
-              <CappedDetailList className="detail-list" limit={4}>
-                <DetailField label="Farmer or farm owner">{report.farmerOrFarmOwnerName ?? "Not provided"}</DetailField>
-                <DetailField label="Farm reference">{report.farmReference ?? "Not provided"}</DetailField>
-                <DetailField label="Location source">{report.locationSource ?? "Not provided"}</DetailField>
-                <DetailField label="Reporter">{report.submittedByName}</DetailField>
-                <DetailField label="Submitter role">{submitterRoleLabels[report.submitterRole]}</DetailField>
-              </CappedDetailList>
             </section>
             <section aria-labelledby="case-information-heading">
               <h3 id="case-information-heading">Case information</h3>
@@ -1118,92 +1133,46 @@ function CaseReviewContent() {
     { id: "history", label: "History", icon: <History aria-hidden="true" />, count: visibleHistoryEntries.length, panel: historyPanel },
   ];
 
-  return (
-    <PageContent>
-      <BackLink
-        preferred={queueContext ? { to: queueContext.returnTo, label: returnLinkLabel(queueContext.returnTo).replace(/^Back to /, "") } : null}
-        fallback={{ to: routes.reports, label: "Cases" }}
-      />
-      <header className="case-bar">
-        <div className="case-bar__identity">
-          <h1>{report.referenceCode}</h1>
-          <p>{humanLocationFor(report)}</p>
-        </div>
-        <div className="case-bar__status">
-          <QueueStatusCell row={report} showIcon />
-        </div>
-        <div className="case-bar__guide review-case-meta">
-          <p className="review-next-line"><strong>Next:</strong> {nextLine}</p>
-          <p className="review-case-meta__queue">
-            {queueContext && Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
-              ? `Loaded position ${queueContext.loadedPosition} · ` : null}
-            {queueLeft.length} more loaded
-            {queueContext && nextCaseId ? <> · <Link to={routes.reportDetail(nextCaseId)} state={{ reviewQueue: {
-              returnTo: queueContext.returnTo, filters: queueContext.filters, remainingIds: queueLeft.slice(1),
-              reviewedIds: queueContext.reviewedIds,
-              ...(Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
-                ? { loadedPosition: queueContext.loadedPosition! + queueContext.remainingIds.indexOf(nextCaseId) + 1 } : {}),
-              ...(queueContext.snapshotOnly ? { snapshotOnly: true } : {}),
-              ...(queueContext.snapshotTruncated ? { snapshotTruncated: true } : {}),
-            } }}>Next case</Link></> : null}
-          </p>
-        </div>
-      </header>
-      <section className="case-toolbar" aria-label="Case actions">
-        <div className="case-toolbar__tools">
-          {!reviewLocked ? (
-            <ReviewHandoffPanel
-              onRelease={async (note) => {
-                await reviewClaim.release(note);
-                navigate(queueContext?.returnTo ?? routes.reports);
-              }}
-            />
+  const attentionItems: CaseAttentionItem[] = [];
+  if (reviewLocked) {
+    attentionItems.push({
+      id: "lock",
+      chip: "Read-only",
+      content: (
+        <div className="detail-refresh-warning" role="status" data-testid="review-claim-banner">
+          <span>
+            {claimHolder?.claimedBy
+              ? `Being reviewed by ${claimHolder.claimedBy.name}${claimHolder.claimedAt ? ` since ${formatClockTime(claimHolder.claimedAt)}` : ""}. This case is read-only until they finish.`
+              : "Another reviewer is reviewing this case. It is read-only until they finish."}
+          </span>
+          {isAdmin ? (
+            <Button type="button" variant="secondary" onClick={() => void reviewClaim.takeOver()}>
+              Take over
+            </Button>
           ) : null}
-          <a className="button button--quiet" href={caseSummaryUrl} target="_blank" rel="noreferrer"><Printer aria-hidden="true" />Print case summary</a>
-          <a className="button button--quiet" href={`${caseSummaryUrl}?download=1`}><Download aria-hidden="true" />Download case summary</a>
-          <Button type="button" variant="quiet" icon={<PencilLine aria-hidden="true" />} onClick={openMetadataCorrectionModal}>
-            Correct case information
-          </Button>
         </div>
-        {awaitingDecision ? <NeedsDecisionBanner targetId="review-decision" /> : null}
-      </section>
-      {duplicateLinked && report.canonicalLinkage ? (
-        <DuplicateLinkedBanner
-          reportId={report.uuid}
-          reviewVersion={report.reviewVersion}
-          linkage={report.canonicalLinkage}
-          blockedMessage={duplicateBlockedMessage}
-          onRemoved={() => setSaveNotice(`${report.referenceCode} - Duplicate link removed. The submitted record remains preserved.`)}
-        />
-      ) : null}
-      {!duplicateLinked && !matchStripDismissed && possibleMatches.length > 0 ? (
-        <DuplicateMatchStrip
-          matches={possibleMatches}
-          windowHours={possibleMatchesQuery.data?.recentWindowHours}
-          blockedMessage={duplicateBlockedMessage}
-          onCompare={() => setDuplicateModalOpen(true)}
-          onDismiss={() => setMatchStripDismissed(true)}
-        />
-      ) : null}
-      {workflowStatus === "resolved" ? (
-        <ResolvedCaseSummary
-          report={report}
-          onReopen={() => {
-            const form = document.getElementById("review-decision");
-            form?.scrollIntoView?.({ block: "start" });
-            form?.focus();
-          }}
-        />
-      ) : null}
-      {reportQuery.isRefetchError ? (
+      ),
+    });
+  }
+  if (reportQuery.isRefetchError) {
+    attentionItems.push({
+      id: "refresh-error",
+      chip: "Refresh failed",
+      content: (
         <div className="detail-refresh-warning" role="alert">
           <span>{detailRefreshMessage}</span>
           <Button type="button" variant="secondary" onClick={() => reportQuery.refetch()}>
             Retry report refresh
           </Button>
         </div>
-      ) : null}
-      {openCaseMutation.isError ? (
+      ),
+    });
+  }
+  if (openCaseMutation.isError) {
+    attentionItems.push({
+      id: "open-error",
+      chip: "Status not recorded",
+      content: (
         <div className="detail-refresh-warning" role="alert">
           <span>
             This case is open, but its first-review status was not recorded. Evidence stays readable.
@@ -1221,49 +1190,142 @@ function CaseReviewContent() {
             Retry status update
           </Button>
         </div>
-      ) : null}
-
-      {reviewLocked ? (
-        <div className="detail-refresh-warning" role="status" data-testid="review-claim-banner">
-          <span>
-            {claimHolder?.claimedBy
-              ? `Being reviewed by ${claimHolder.claimedBy.name}${claimHolder.claimedAt ? ` since ${formatClockTime(claimHolder.claimedAt)}` : ""}. This case is read-only until they finish.`
-              : "Another reviewer is reviewing this case. It is read-only until they finish."}
-          </span>
-          {isAdmin ? (
-            <Button type="button" variant="secondary" onClick={() => void reviewClaim.takeOver()}>
-              Take over
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-
-      {!reviewLocked && report.reviewHandoff ? (
+      ),
+    });
+  }
+  if (!reviewLocked && report.reviewHandoff) {
+    attentionItems.push({
+      id: "handoff",
+      chip: "Handoff note",
+      content: (
         <div className="detail-refresh-warning" role="status" data-testid="review-handoff-banner">
           <span>
             {`${report.reviewHandoff.by?.name ?? "A reviewer"} stepped away at ${formatClockTime(report.reviewHandoff.at)}${report.reviewHandoff.note ? `: ${report.reviewHandoff.note}` : "."}`}
           </span>
         </div>
-      ) : null}
+      ),
+    });
+  }
+  if (duplicateLinked && report.canonicalLinkage) {
+    attentionItems.push({
+      id: "duplicate",
+      chip: "Marked duplicate",
+      content: (
+        <DuplicateLinkedBanner
+          reportId={report.uuid}
+          reviewVersion={report.reviewVersion}
+          linkage={report.canonicalLinkage}
+          blockedMessage={duplicateBlockedMessage}
+          onRemoved={() => setSaveNotice(`${report.referenceCode} - Duplicate link removed. The submitted record remains preserved.`)}
+        />
+      ),
+    });
+  } else if (!matchStripDismissed && possibleMatches.length > 0) {
+    attentionItems.push({
+      id: "duplicate",
+      chip: `${possibleMatches.length} possible ${possibleMatches.length === 1 ? "duplicate" : "duplicates"}`,
+      content: (
+        <DuplicateMatchStrip
+          matches={possibleMatches}
+          windowHours={possibleMatchesQuery.data?.recentWindowHours}
+          blockedMessage={duplicateBlockedMessage}
+          onCompare={() => setDuplicateModalOpen(true)}
+          onDismiss={() => setMatchStripDismissed(true)}
+        />
+      ),
+    });
+  }
+  if (cautions.length > 0) {
+    attentionItems.push({
+      id: "cautions",
+      chip: `${cautions.length} ${cautions.length === 1 ? "caution" : "cautions"}`,
+      content: (
+        <div className="review-status-chips">
+          <p className="review-caution-line" title={cautionSummary} role="status">
+            {cautionSummary}
+          </p>
+          <details className="review-caution-guidance">
+            <summary>Review guidance</summary>
+            <ul>
+              {cautions.map(({ label, guidance }) => (
+                <li key={label}>{guidance}</li>
+              ))}
+            </ul>
+          </details>
+        </div>
+      ),
+    });
+  }
 
-      {/* 1. Case cautions */}
-      <section className="review-status-chips" aria-label="Case cautions">
-        {cautions.length > 0 ? (
-          <>
-            <p className="review-caution-line" title={cautionSummary} role="status">
-              {cautionSummary}
-            </p>
-            <details className="review-caution-guidance">
-              <summary>Review guidance</summary>
-              <ul>
-                {cautions.map(({ label, guidance }) => (
-                  <li key={label}>{guidance}</li>
-                ))}
-              </ul>
-            </details>
-          </>
+  return (
+    <PageContent>
+      <header className="case-bar">
+        <div className="case-bar__row">
+          <BackLink
+            className="back-link case-bar__back"
+            preferred={queueContext ? { to: queueContext.returnTo, label: returnLinkLabel(queueContext.returnTo).replace(/^Back to /, "") } : null}
+            fallback={{ to: routes.reports, label: "Cases" }}
+          />
+          <h1>{report.referenceCode}</h1>
+          <div className="case-bar__status">
+            <QueueStatusCell row={report} showIcon />
+          </div>
+          <div className="case-bar__actions">
+            {queueContext && nextCaseId ? (
+              <Link className="case-bar__next" to={routes.reportDetail(nextCaseId)} state={{ reviewQueue: {
+                returnTo: queueContext.returnTo, filters: queueContext.filters, remainingIds: queueLeft.slice(1),
+                reviewedIds: queueContext.reviewedIds,
+                ...(Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
+                  ? { loadedPosition: queueContext.loadedPosition! + queueContext.remainingIds.indexOf(nextCaseId) + 1 } : {}),
+                ...(queueContext.snapshotOnly ? { snapshotOnly: true } : {}),
+                ...(queueContext.snapshotTruncated ? { snapshotTruncated: true } : {}),
+              } }}>Next case <span aria-hidden="true">→</span></Link>
+            ) : null}
+            {awaitingDecision ? <NeedsDecisionBanner targetId="review-decision" compact /> : null}
+            <CaseMoreMenu
+              items={[
+                ...(!reviewLocked
+                  ? [{ key: "handoff", label: "Step away", onSelect: () => setHandoffOpen(true), icon: <LogOut aria-hidden="true" /> }]
+                  : []),
+                { key: "print", label: "Print case summary", href: caseSummaryUrl, external: true, icon: <Printer aria-hidden="true" /> },
+                { key: "download", label: "Download case summary", href: `${caseSummaryUrl}?download=1`, icon: <Download aria-hidden="true" /> },
+                { key: "correct", label: "Correct case information", onSelect: openMetadataCorrectionModal, icon: <PencilLine aria-hidden="true" /> },
+              ]}
+            />
+          </div>
+        </div>
+        <p className="case-bar__meta">
+          <span>{humanLocationFor(report)}</span>
+          <span>Reported by {report.submittedByName}</span>
+          {report.observedAt ? <span>Seen {formatDateTime(report.observedAt)}</span> : null}
+          <span>
+            {queueContext && Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
+              ? `Loaded position ${queueContext.loadedPosition} · ` : null}
+            {queueLeft.length} more in queue
+          </span>
+        </p>
+        {!reviewLocked ? (
+          <ReviewHandoffPanel
+            open={handoffOpen}
+            onClose={() => setHandoffOpen(false)}
+            onRelease={async (note) => {
+              await reviewClaim.release(note);
+              navigate(queueContext?.returnTo ?? routes.reports);
+            }}
+          />
         ) : null}
-      </section>
+      </header>
+      <CaseAttentionStrip items={attentionItems} />
+      {workflowStatus === "resolved" ? (
+        <ResolvedCaseSummary
+          report={report}
+          onReopen={() => {
+            const form = document.getElementById("review-decision");
+            form?.scrollIntoView?.({ block: "start" });
+            form?.focus();
+          }}
+        />
+      ) : null}
 
       {/* 4. Reading order: photo, Possible Condition, field report, office decision, history */}
       <div className="review-single-column">

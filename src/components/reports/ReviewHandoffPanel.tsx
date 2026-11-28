@@ -6,20 +6,22 @@ export const REVIEW_HANDOFF_NOTE_MAX = 500;
 /**
  * Lets the reviewer holding a case step away on purpose, so the next reviewer
  * does not wait for the lease to run out. The optional note travels with the case.
+ * The case header's More menu opens it; this component renders only the form.
  */
-export function ReviewHandoffPanel({ onRelease }: { onRelease: (note: string) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
+export function ReviewHandoffPanel({
+  open,
+  onClose,
+  onRelease,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onRelease: (note: string) => Promise<void>;
+}) {
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
-  if (!open) {
-    return (
-      <Button type="button" variant="secondary" onClick={() => setOpen(true)}>
-        Step away
-      </Button>
-    );
-  }
+  if (!open) return null;
 
   const release = async () => {
     setPending(true);
@@ -49,7 +51,7 @@ export function ReviewHandoffPanel({ onRelease }: { onRelease: (note: string) =>
         <Button type="button" disabled={pending} onClick={() => void release()}>
           {pending ? "Releasing..." : "Release case"}
         </Button>
-        <Button type="button" variant="secondary" disabled={pending} onClick={() => setOpen(false)}>
+        <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>
           Cancel
         </Button>
       </div>

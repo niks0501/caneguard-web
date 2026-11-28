@@ -59,6 +59,7 @@ async function openModal(user: ReturnType<typeof userEvent.setup>) {
     </QueryClientProvider>,
   );
   await screen.findByRole("heading", { level: 1, name: reportDetailDto.identity.reference_code });
+  await user.click(screen.getByRole("button", { name: "More" }));
   await user.click(screen.getByRole("button", { name: "Correct case information" }));
 }
 
@@ -94,6 +95,7 @@ describe("Metadata correction lost-update guard", () => {
     expect(sent.province).toBeUndefined();
 
     await waitFor(() => expect(screen.queryByRole("textbox", { name: /Correction reason/ })).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     expect(screen.getByRole("textbox", { name: /Correction reason/ })).toHaveValue("");
     expect(screen.getByLabelText("Barangay")).toHaveValue(reportDetailDto.barangay ?? "Balaytigui");
@@ -142,6 +144,7 @@ describe("Metadata correction lost-update guard", () => {
       expect(await screen.findByText(/This report changed after you opened this pop-up/)).toBeInTheDocument();
 
       await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await user.click(screen.getByRole("button", { name: "More" }));
       await user.click(screen.getByRole("button", { name: "Correct case information" }));
 
       expect(screen.getByLabelText("Barangay")).toHaveValue("Malaya");

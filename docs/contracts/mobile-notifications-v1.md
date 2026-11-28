@@ -19,6 +19,18 @@ Follow-up due items are derived by the scheduled `notifications:derive-follow-up
 The derivation requires a target visit date, a date before the API's current date, and incomplete field validation.
 No service-level deadline is invented for assignments without a target date.
 
+## Details-request events
+
+Three additive `event_type` values report the office's request for skipped optional details (`sugarcane_variety`, `crop_age`, `cane_class`). They use the standard item shape, route through `case`, and carry plain-English `title` and `message` so an app that does not know the event still shows something sensible. `assignment_uuid` is `null`.
+
+| `event_type` | Recipient | Title / message example |
+|---|---|---|
+| `details_requested` | The case's field reporter | "Office needs details for CG-2026-0001" / "The office asked for: crop age, sugarcane variety." |
+| `details_request_withdrawn` | The case's field reporter | "Details request withdrawn for CG-2026-0001" / "The office no longer needs: crop age." |
+| `details_received` | The requesting office reviewer | "Details received for CG-2026-0001" / "The reporter supplied: crop age." |
+
+Each item is created once per request (idempotency keys `details-requested|<request uuid>`, `details-request-withdrawn|<request uuid>`, `details-received|<request uuid>`). The structured request, including its state, travels in the v3 status feed's `detail_request`; the notification is the nudge. See [`mobile-report-detail-request-v1.md`](mobile-report-detail-request-v1.md).
+
 ## Read-state actions
 
 The feed is retrieval-oriented, so Mobile acknowledges items through two owner-scoped mutations on the same contract generation:

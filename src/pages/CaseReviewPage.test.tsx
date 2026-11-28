@@ -324,6 +324,7 @@ describe("CaseReviewPage", () => {
     </Routes></MemoryRouter>);
 
     expect(screen.getByTestId("review-handoff-banner")).toHaveTextContent("Maria Reviewer stepped away at 2:14 PM: Photos checked.");
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Step away" }));
     await user.type(screen.getByLabelText("Note for the next reviewer"), "Waiting on the field contact.");
     await user.click(screen.getByRole("button", { name: "Release case" }));
@@ -332,9 +333,11 @@ describe("CaseReviewPage", () => {
     expect(await screen.findByTestId("left-case")).toBeInTheDocument();
   });
 
-  it("offers no step-away control to a reviewer who is locked out", () => {
+  it("offers no step-away control to a reviewer who is locked out", async () => {
     vi.mocked(useReviewClaim).mockReturnValue({ refused: true, takeOver: () => Promise.resolve(), release: () => Promise.resolve() });
     renderPage();
+    await userEvent.setup().click(screen.getByRole("button", { name: "More" }));
+    expect(screen.getByRole("link", { name: "Print case summary" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Step away" })).not.toBeInTheDocument();
   });
 
@@ -356,7 +359,7 @@ describe("CaseReviewPage", () => {
       <Route path={`/reports/${report.uuid}`} element={<CaseReviewPage />} />
       <Route path="/reports/next-a" element={<Destination />} />
     </Routes></MemoryRouter>);
-    expect(screen.getByText(/Loaded position 3/)).toHaveTextContent("1 more loaded");
+    expect(screen.getByText(/Loaded position 3/)).toHaveTextContent("1 more in queue");
     await user.click(screen.getByRole("link", { name: "Next case" }));
     const nextQueue = JSON.parse(screen.getByTestId("next-queue").textContent!).reviewQueue;
     expect(nextQueue.reviewedIds).toEqual(["already-reviewed"]);
@@ -367,32 +370,18 @@ describe("CaseReviewPage", () => {
     render(<MemoryRouter initialEntries={[{ pathname: `/reports/${report.uuid}`, state: { reviewQueue: {
       returnTo: "/reports", filters: {}, remainingIds: [], reviewedIds: [], snapshotTruncated,
     } } }]}><Routes><Route path="/reports/:reportId" element={<CaseReviewPage />} /></Routes></MemoryRouter>);
-    expect(screen.getByText("0 more loaded")).toBeInTheDocument();
+    expect(screen.getByText("0 more in queue")).toBeInTheDocument();
     expect(screen.queryByText(/left in Review/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next case" })).not.toBeInTheDocument();
   });
 
   it("shows zero loaded cases without queue context", () => {
     renderPage();
-    expect(screen.getByText("0 more loaded")).toBeInTheDocument();
+    expect(screen.getByText("0 more in queue")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next case" })).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["unassigned", "referred", false, "Review the case and decide what happens next."],
-    ["unassigned", "not_referred", true, "Review the case and decide what happens next."],
-    ["assigned", "referred", false, "Wait for the field visit, then decide."],
-    ["in_progress", "not_referred", true, "Wait for the field visit, then decide."],
-    ["completed", "referred", false, "Read the visit evidence, then decide."],
-  ] as const)("gives guidance for %s validation and %s referral", (fieldValidationState, referralState, scheduledRevisit, guidance) => {
-    vi.mocked(useReport).mockReturnValue(queryResult({ data: {
-      ...report, scheduledRevisit, lifecycle: { ...report.lifecycle!, fieldValidationState, referralState },
-    } }));
-    renderPage();
-    expect(screen.getByText(/^Next:/).closest("p")).toHaveTextContent(guidance);
-  });
-
-  it("shows the remaining loaded count, Next line, and missing fields", () => {
+  it("shows the remaining queue count, Next case link, and missing fields", () => {
     vi.mocked(useReport).mockReturnValue(queryResult({ data: { ...report, cropAge: undefined, sugarcaneVariety: undefined, caneClass: undefined } }));
     render(
       <MemoryRouter initialEntries={[{ pathname: `/reports/${report.uuid}`, state: { reviewQueue: {
@@ -401,10 +390,9 @@ describe("CaseReviewPage", () => {
         <Routes><Route path="/reports/:reportId" element={<CaseReviewPage />} /></Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByText(/2 more loaded/)).toBeInTheDocument();
+    expect(screen.getByText(/2 more in queue/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Next case" })).toHaveAttribute("href", "/reports/next-a");
-    expect(screen.getByText(/^Next:/)).toBeInTheDocument();
-    expect(screen.getByText("Not provided: crop age, variety, cane class")).toBeInTheDocument();
+    expect(screen.getByText("Not provided: variety, crop age, cane class")).toBeInTheDocument();
     expect(screen.queryByText("Crop age")).not.toBeInTheDocument();
   });
 
@@ -417,6 +405,7 @@ describe("CaseReviewPage", () => {
       <Route path="/reports/:reportId" element={<><CaseReviewPage /><Link to="/reports/next-case">Open other case</Link></>} />
     </Routes></MemoryRouter>);
     fireEvent.error(screen.getByRole("img", { name: `Submitted sugarcane photo for ${report.referenceCode}` }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     const correction = screen.getByRole("dialog", { name: "Correct case information" });
     await user.clear(within(correction).getByLabelText("Farmer or farm owner"));
@@ -425,6 +414,7 @@ describe("CaseReviewPage", () => {
     await user.click(screen.getByRole("link", { name: "Open other case" }));
     expect(screen.getByRole("heading", { level: 1, name: "CG-NEXT" })).toBeInTheDocument();
     expect(screen.queryByText("Image could not be loaded.")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     expect(screen.getByLabelText("Farmer or farm owner")).toHaveValue("Next farm owner");
     discard.mockRestore();
@@ -438,13 +428,13 @@ describe("CaseReviewPage", () => {
     });
     vi.mocked(useReport).mockReturnValue(queryResult({ data: advised("acknowledged", "2026-09-20T06:30:00Z") }));
     const seen = renderPage();
-    await user.click(screen.getByText("View Full Report Details"));
+    await user.click(screen.getByText("Record details"));
     expect(screen.getByText("Advice seen").parentElement).toHaveTextContent("2:30 PM");
     seen.unmount();
 
     vi.mocked(useReport).mockReturnValue(queryResult({ data: advised("delivered", null) }));
     renderPage();
-    await user.click(screen.getByText("View Full Report Details"));
+    await user.click(screen.getByText("Record details"));
     expect(screen.getByText("Advice seen").parentElement).toHaveTextContent("Not seen yet");
   });
 
@@ -458,6 +448,7 @@ describe("CaseReviewPage", () => {
       ],
     }], { initialEntries: [`/reports/${report.uuid}`] });
     render(<RouterProvider router={router} />);
+    await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     const correction = screen.getByRole("dialog", { name: "Correct case information" });
     await user.type(within(correction).getByLabelText("Farmer or farm owner"), " edited");
@@ -509,9 +500,12 @@ describe("CaseReviewPage", () => {
     expect(save.mock.calls[0][0].actionTaken).toBe("advisory_provided");
   });
 
-  it("keeps the printable case summary in the case actions without a handoff note form", () => {
+  it("keeps the printable case summary in the More menu without a handoff note form", async () => {
+    const user = userEvent.setup();
     renderPage();
-    const actions = screen.getByRole("region", { name: "Case actions" });
+    expect(screen.queryByRole("link", { name: "Print case summary" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const actions = screen.getByRole("list", { name: "Case actions" });
     const summaryUrl = `${env.apiBaseUrl.replace(/\/$/, "")}/api/v1/reports/${report.uuid}/referral/summary`;
     expect(within(actions).getByRole("link", { name: "Print case summary" })).toHaveAttribute("href", summaryUrl);
     expect(within(actions).getByRole("link", { name: "Download case summary" })).toHaveAttribute("href", `${summaryUrl}?download=1`);
@@ -688,8 +682,8 @@ describe("CaseReviewPage", () => {
     expect(screen.getByText("Waiting for your decision")).toBeInTheDocument();
     expect(screen.queryByText("Needs decision")).not.toBeInTheDocument();
     expect(caseCautions).not.toHaveTextContent("Referral");
-    await user.click(screen.getByText("View Full Report Details"));
-    const details = screen.getByText("View Full Report Details").closest("details")!;
+    await user.click(screen.getByText("Record details"));
+    const details = screen.getByText("Record details").closest("details")!;
     expect(details).toHaveTextContent("Field validation");
     expect(details).toHaveTextContent("Unassigned");
     expect(details).toHaveTextContent("Verification");
@@ -903,9 +897,51 @@ describe("CaseReviewPage", () => {
     vi.mocked(useReport).mockReturnValue(queryResult({ data: cleanCase }));
     renderPage();
 
-    const caseCautions = screen.getByRole("region", { name: "Case cautions" });
-    expect(within(caseCautions).queryByRole("status")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Case cautions" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Observations differ from result" })).not.toBeInTheDocument();
+  });
+
+  it("leads the attention strip with the handoff note and folds duplicates and cautions into chips", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useReport).mockReturnValue(queryResult({ data: {
+      ...report,
+      locationSource: "unavailable",
+      reviewHandoff: { note: "Check farmer name.", by: { uuid: "u2", name: "Ana" }, at: "2026-11-23T06:14:00.000Z" },
+    } }));
+    withNearbyMatches();
+    renderPage();
+
+    const strip = screen.getByRole("region", { name: "Case cautions" });
+    expect(within(strip).getByTestId("review-handoff-banner")).toHaveTextContent("Check farmer name.");
+    expect(within(strip).queryByRole("button", { name: "Compare & link duplicate" })).not.toBeInTheDocument();
+    expect(within(strip).queryByText(/Location unconfirmed/)).not.toBeInTheDocument();
+    const chips = within(strip).getAllByRole("button").map((chip) => chip.textContent);
+    expect(chips).toEqual([expect.stringMatching(/possible duplicate/), expect.stringMatching(/^\d cautions?$/)]);
+
+    await user.click(within(strip).getByRole("button", { name: /^\d cautions?$/ }));
+    expect(within(strip).getByText(/Location unconfirmed/)).toBeInTheDocument();
+    await user.click(within(strip).getByRole("button", { name: /possible duplicate/ }));
+    expect(within(strip).getByRole("button", { name: "Compare & link duplicate" })).toBeInTheDocument();
+  });
+
+  it("puts the read-only lock ahead of the handoff note and cautions", () => {
+    vi.mocked(useReviewClaim).mockReturnValue({ refused: true, takeOver: () => Promise.resolve(), release: () => Promise.resolve() });
+    vi.mocked(useReport).mockReturnValue(queryResult({ data: { ...report, locationSource: "unavailable" } }));
+    renderPage();
+
+    const strip = screen.getByRole("region", { name: "Case cautions" });
+    expect(within(strip).getByTestId("review-claim-banner")).toBeInTheDocument();
+    expect(within(strip).getByRole("button", { name: /^\d cautions?$/ })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps the case header on two lines of facts with the record actions in More", () => {
+    renderPage();
+    const header = screen.getByRole("banner");
+    expect(within(header).getByRole("heading", { level: 1, name: report.referenceCode })).toBeInTheDocument();
+    expect(within(header).getByText(`Reported by ${report.submittedByName}`)).toBeInTheDocument();
+    expect(within(header).getByText("0 more in queue")).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "More" })).toBeInTheDocument();
+    expect(within(header).queryByRole("link", { name: "Print case summary" })).not.toBeInTheDocument();
   });
 
   it("renders RSSI reporter concern separately from the Possible Condition", () => {
@@ -1500,10 +1536,12 @@ describe("CaseReviewPage", () => {
     expect(screen.queryByRole("dialog", { name: "Compare with original case" })).not.toBeInTheDocument();
   });
 
-  it("disables linking upfront while another reviewer holds the case", () => {
+  it("disables linking upfront while another reviewer holds the case", async () => {
     vi.mocked(useReviewClaim).mockReturnValue({ refused: true, takeOver: () => Promise.resolve(), release: () => Promise.resolve() });
     withNearbyMatches();
     renderPage();
+    // The lock leads the attention strip; the duplicate match waits behind its chip.
+    await userEvent.setup().click(screen.getByRole("button", { name: /possible duplicate/ }));
 
     expect(screen.getByRole("button", { name: "Compare & link duplicate" })).toBeDisabled();
     expect(screen.getByRole("region", { name: /similar case/i })).toHaveTextContent(/Another reviewer is reviewing this case\. Linking is unavailable/);
@@ -2014,7 +2052,8 @@ describe("CaseReviewPage", () => {
     await chooseAdvisory(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
 
-    const moreActions = screen.getByRole("region", { name: "Case actions" });
+    await user.click(screen.getByRole("button", { name: "More" }));
+    const moreActions = screen.getByRole("list", { name: "Case actions" });
     const decision = screen.getByRole("region", { name: "Review Summary" });
     expect(
       within(decision).queryByRole("button", { name: "Correct case information" }),
@@ -2028,6 +2067,7 @@ describe("CaseReviewPage", () => {
 
     expect(screen.queryByLabelText("Farmer or farm owner")).not.toBeInTheDocument();
     await user.click(within(moreActions).getByRole("button", { name: "Correct case information" }));
+    expect(screen.queryByRole("list", { name: "Case actions" })).not.toBeInTheDocument();
     const metaModal = screen.getByRole("dialog", { name: "Correct case information" });
     expect(within(metaModal).getByLabelText("Farmer or farm owner")).toBeInTheDocument();
     await user.click(within(metaModal).getByRole("button", { name: "Cancel" }));
@@ -2415,7 +2455,7 @@ describe("CaseReviewPage", () => {
           </Routes>
         </MemoryRouter>,
       );
-      const location = screen.getByText("Location").closest(".detail-field") as HTMLElement;
+      const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByRole("link", { name: "View Field Map" })).toHaveAttribute(
         "href", `/monitoring?view=boundaries&report=${report.uuid}&boundary=7`,
       );
@@ -2454,7 +2494,7 @@ describe("CaseReviewPage", () => {
         inspectorAttachment: { clientUuid: "c", arrived: false, confirmed: false, boundary: null },
       });
       const { unmount } = renderPage();
-      const location = screen.getByText("Location").closest(".detail-field") as HTMLElement;
+      const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByText("Field map syncing from phone")).toBeInTheDocument();
       expect(within(location).getByRole("link", { name: "View Field Map" }).getAttribute("href")).toBe(
         `/monitoring?view=boundaries&report=${report.uuid}`,
@@ -2462,7 +2502,7 @@ describe("CaseReviewPage", () => {
       unmount();
       withFields({ affectedFields: [], inspectorAttachment: undefined });
       renderPage();
-      const none = screen.getByText("Location").closest(".detail-field") as HTMLElement;
+      const none = screen.getByRole("region", { name: "Place" });
       expect(within(none).queryByText("Field map syncing from phone")).not.toBeInTheDocument();
       expect(within(none).getByRole("link", { name: "View Field Map" }).getAttribute("href")).not.toContain("boundary=");
     });

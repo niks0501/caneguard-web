@@ -45,6 +45,9 @@ export async function listFarmerInquiries(filters: InquiryFilters, signal?: Abor
   const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined };
   return listSchema.parse((await axiosClient.get("/api/v1/farmer-inquiries", { params, signal })).data);
 }
+export async function getFarmerInquiry(uuid: string) {
+  return oneSchema.parse((await axiosClient.get(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}`)).data).data;
+}
 export async function startInquiryReview(uuid: string, expectedLockVersion: number) {
   await initializeCsrf();
   return oneSchema.parse((await axiosClient.post(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}/review`, { expected_lock_version: expectedLockVersion })).data).data;
