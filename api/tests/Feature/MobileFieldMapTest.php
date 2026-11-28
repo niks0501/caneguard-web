@@ -114,6 +114,23 @@ class MobileFieldMapTest extends TestCase
         $this->assertArrayNotHasKey($theirs->client_uuid, $rows->all());
     }
 
+    public function test_phone_reports_a_standalone_map_confirmed_by_the_office(): void
+    {
+        $district = $this->pilotDistrict();
+        $inspector = User::factory()->inDistrict($district)->fieldReporter()->create();
+        $reviewer = User::factory()->reviewer()->create();
+        $survey = $this->survey($district, $inspector);
+        $report = Report::factory()->inDistrict($district)->create(['field_survey_client_uuid' => null]);
+        $this->actingAs($reviewer, 'web')->putJson("/api/v1/reports/{$report->uuid}/affected-fields", [
+            'expected_version' => $report->lock_version ?? 0,
+            'affected_fields' => [['field_survey_id' => $survey->id, 'loss_rate_percent' => 12]],
+        ])->assertOk();
+        $this->app['auth']->forgetGuards();
+        Sanctum::actingAs($inspector, ['report:status']);
+        $this->getJson('/api/v1/mobile/field-surveys/office-status')->assertOk()
+            ->assertJsonFragment(['client_uuid' => $survey->client_uuid, 'verdict' => 'confirmed']);
+    }
+
     public function test_an_assigned_inspector_reads_only_that_cases_map_and_nobody_else_can(): void
     {
         $district = $this->pilotDistrict();

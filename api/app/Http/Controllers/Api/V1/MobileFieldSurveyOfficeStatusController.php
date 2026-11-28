@@ -31,27 +31,32 @@ class MobileFieldSurveyOfficeStatusController extends Controller
                 ->limit(self::LIMIT)
                 ->get(['id', 'client_uuid']);
 
+        $byId = $surveys->keyBy('id');
         $reports = $surveys->isEmpty()
             ? collect()
             : Report::query()
                 ->where('district_id', $districtId)
-                ->whereIn('field_survey_client_uuid', $surveys->pluck('client_uuid')->all())
+                ->where(fn ($query) => $query
+                    ->whereIn('field_survey_client_uuid', $surveys->pluck('client_uuid'))
+                    ->orWhereHas('affectedFieldSurveys', fn ($fields) => $fields->whereIn('field_surveys.id', $byId->keys())))
                 ->with('affectedFieldSurveys:field_surveys.id')
                 ->get(['id', 'field_survey_client_uuid']);
 
-        $rank = ['pending' => 0, 'wrong_field' => 1, 'confirmed' => 2];
         $verdicts = [];
-        foreach ($reports->groupBy('field_survey_client_uuid') as $clientUuid => $attached) {
-            $survey = $surveys->firstWhere('client_uuid', $clientUuid);
-            foreach ($attached as $report) {
-                $linked = $report->affectedFieldSurveys->modelKeys();
-                $verdict = match (true) {
-                    in_array($survey->getKey(), $linked, true) => 'confirmed',
-                    $linked !== [] => 'wrong_field',
-                    default => 'pending',
-                };
-                if (! isset($verdicts[$clientUuid]) || $rank[$verdict] > $rank[$verdicts[$clientUuid]]) {
-                    $verdicts[$clientUuid] = $verdict;
+        $ownedUuids = $surveys->keyBy('client_uuid');
+        foreach ($reports as $report) {
+            $clientUuid = $report->field_survey_client_uuid;
+            if ($ownedUuids->has($clientUuid) && ($verdicts[$clientUuid] ?? null) !== 'confirmed') {
+                if ($report->affectedFieldSurveys->isNotEmpty()) {
+                    $verdicts[$clientUuid] = 'wrong_field';
+                } else {
+                    $verdicts[$clientUuid] ??= 'pending';
+                }
+            }
+            foreach ($report->affectedFieldSurveys as $survey) {
+                $owned = $byId->get($survey->getKey());
+                if ($owned !== null) {
+                    $verdicts[$owned->client_uuid] = 'confirmed';
                 }
             }
         }
