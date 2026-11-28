@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\V1\MobileNotificationController;
 use App\Http\Controllers\Api\V1\MobilePossibleRecentMatchesController;
 use App\Http\Controllers\Api\V1\MobilePreviousEvidencePhotoController;
 use App\Http\Controllers\Api\V1\MobileReportController;
+use App\Http\Controllers\Api\V1\MobileReportDetailRequestResponseController;
 use App\Http\Controllers\Api\V1\MobileReportPhotoController;
 use App\Http\Controllers\Api\V1\MobileReportStatusController;
 use App\Http\Controllers\Api\V1\MonthlyReportSummaryController;
@@ -43,6 +44,7 @@ use App\Http\Controllers\Api\V1\ReferralSummaryController;
 use App\Http\Controllers\Api\V1\ReportAerialAnalysisController;
 use App\Http\Controllers\Api\V1\ReportAnalyticsController;
 use App\Http\Controllers\Api\V1\ReportController;
+use App\Http\Controllers\Api\V1\ReportDetailRequestController;
 use App\Http\Controllers\Api\V1\ReportDocumentController;
 use App\Http\Controllers\Api\V1\ReportExportController;
 use App\Http\Controllers\Api\V1\ReportImageController;
@@ -224,6 +226,10 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::put('/reports/{report}/affected-fields', UpdateReportAffectedFieldsController::class)
             ->name('api.v1.reports.affected-fields.update');
         Route::patch('/reports/{report}/review', ReviewReportController::class);
+        Route::post('/reports/{report}/detail-requests', [ReportDetailRequestController::class, 'store'])
+            ->name('api.v1.reports.detail-requests.store');
+        Route::post('/reports/{report}/detail-requests/{uuid}/withdraw', [ReportDetailRequestController::class, 'withdraw'])
+            ->name('api.v1.reports.detail-requests.withdraw');
         Route::post('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'store'])
             ->name('api.v1.reports.review-claim.store');
         Route::delete('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'destroy'])
@@ -271,6 +277,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
         ->middleware(['throttle:30,1', 'intake.replay:report', 'inspector.access', 'access.identity', 'abilities:report:submit']);
     Route::post('/mobile/assignments/{assignment}/completion', MobileFieldValidationCompletionController::class)
         ->middleware(['throttle:30,1', 'intake.replay:completion', 'inspector.access', 'access.identity', 'abilities:assignment:complete']);
+    Route::post('/mobile/reports/{report_uuid}/detail-requests/{uuid}/response', MobileReportDetailRequestResponseController::class)
+        ->middleware(['throttle:30,1', 'intake.replay:detail_response', 'inspector.access', 'access.identity', 'abilities:report:submit'])
+        ->name('api.v1.mobile.reports.detail-requests.response');
     Route::post('/mobile/assignments/{assignment}/aerial-analyses', [MobileAssignmentAerialAnalysisController::class, 'store'])
         ->middleware(['throttle:6,1', 'intake.replay:aerial', 'inspector.access', 'access.identity', 'abilities:assignment:complete'])
         ->name('api.v1.mobile.assignments.aerial-analyses.store');

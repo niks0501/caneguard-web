@@ -1,0 +1,52 @@
+{
+  "request": {
+    "client_uuid": "0199f2c0-7a10-7000-8000-0000000000a1",
+    "answers": {
+      "crop_age": { "value": "7 months" },
+      "sugarcane_variety": { "unknown": true }
+    }
+  },
+  "response": {
+    "data": {
+      "detail_request": {
+        "uuid": "0199f2c0-7a10-7000-8000-000000000001",
+        "fields": ["crop_age", "sugarcane_variety"],
+        "message": "Age decides if this is early smut.",
+        "status": "answered",
+        "answers": {
+          "crop_age": { "value": "7 months" },
+          "sugarcane_variety": { "unknown": true }
+        },
+        "requested_at": "2026-09-20T10:04:00.000Z",
+        "answered_at": "2026-09-21T01:02:03.000Z"
+      },
+      "ignored_fields": [],
+      "case": { "uuid": "0199f2c0-7a10-7000-8000-0000000000c1", "version": 3 }
+    }
+  },
+  "replay_response": {
+    "data": {
+      "detail_request": {
+        "uuid": "0199f2c0-7a10-7000-8000-000000000001",
+        "fields": ["crop_age", "sugarcane_variety"],
+        "message": "Age decides if this is early smut.",
+        "status": "answered",
+        "answers": {
+          "crop_age": { "value": "7 months" },
+          "sugarcane_variety": { "unknown": true }
+        },
+        "requested_at": "2026-09-20T10:04:00.000Z",
+        "answered_at": "2026-09-21T01:02:03.000Z"
+      },
+      "ignored_fields": [],
+      "case": { "uuid": "0199f2c0-7a10-7000-8000-0000000000c1", "version": 3 }
+    },
+    "replayed": true,
+    "received_at": "2026-09-21T01:02:03.000000Z"
+  },
+  "closed_response": {
+    "message": "This request is no longer open.",
+    "code": "REQUEST_CLOSED",
+    "status": "closed_with_case"
+  }
+}

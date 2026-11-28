@@ -25,7 +25,8 @@
         "delivery_state": "delivered",
         "delivered_at": "2026-09-20T10:00:00.001000Z",
         "validated_at": "2026-09-19T09:00:00.000000Z"
-      }
+      },
+      "detail_request": null
     },
     {
       "uuid": "remote-report-uuid-without-advisory",
@@ -42,10 +43,23 @@
         "referral_state": "not_referred"
       },
       "workflow_status": "needs_review",
-      "advisory": null
+      "advisory": null,
+      "detail_request": {
+        "uuid": "0199f2c0-7a10-7000-8000-000000000001",
+        "fields": [
+          "crop_age",
+          "sugarcane_variety"
+        ],
+        "message": "Age decides if this is early smut.",
+        "status": "open",
+        "requested_at": "2026-09-20T10:04:00.000000Z",
+        "answered_at": null
+      }
     }
   ],
-  "links": { "next": null },
+  "links": {
+    "next": null
+  },
   "meta": {},
   "sync": {
     "before": "2026-09-20T10:00:05.000000Z",
