@@ -209,7 +209,7 @@ describe("Report Evidence Review protected contract", () => {
     expect(within(evidence).getByText(/12.5 ha/)).toBeInTheDocument();
     expect(within(evidence).getByText(/42.75%/)).toBeInTheDocument();
     expect(within(evidence).getByText(/Balaytigui/)).toBeInTheDocument();
-    expect(screen.getByText("View Full Report Details")).toBeInTheDocument();
+    expect(screen.getByText("Record details")).toBeInTheDocument();
     const user = userEvent.setup();
     await clickChoice(user, "No Further Action");
     await user.click(screen.getByRole("button", { name: "Next" }));

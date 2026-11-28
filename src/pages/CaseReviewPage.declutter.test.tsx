@@ -150,10 +150,17 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
       affectedPortionMeasurement: undefined,
     } as typeof baseReport);
 
-    expect(screen.getByText("Crop age")).toBeInTheDocument();
-    expect(screen.queryByText("Cane class")).not.toBeInTheDocument();
-    expect(screen.queryByText("Sugarcane variety")).not.toBeInTheDocument();
-    expect(screen.getByText(/^Not provided: .*variety, cane class/)).toBeInTheDocument();
+    const crop = screen.getByRole("region", { name: "Crop" });
+    expect(within(crop).getByText("Crop age")).toBeInTheDocument();
+    expect(within(crop).queryByText("Cane class")).not.toBeInTheDocument();
+    expect(within(crop).queryByText("Sugarcane variety")).not.toBeInTheDocument();
+    expect(within(crop).getByText("Not provided: variety, cane class")).toBeInTheDocument();
+
+    // Each group folds only its own empty fields.
+    const damage = screen.getByRole("region", { name: "Damage" });
+    expect(within(damage).getByText("Not provided: affected area, affected portion")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Place" })).queryByText(/^Not provided/)).not.toBeInTheDocument();
+    expect(within(crop).queryByText(/affected/)).not.toBeInTheDocument();
   });
 
   it("shows the Possible Condition with a decision-support disclaimer and no prominent confidence", () => {
@@ -175,36 +182,32 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
     expect(possibleCondition).toHaveTextContent("Rust");
   });
 
-  it("asserts that a farm list with more than 4 rows renders a Show remaining control and row count before expand + 1 == row count after expand", async () => {
-    const user = userEvent.setup();
-    // baseReport farm section: Farmer or farm owner, Farm reference, Location,
-    // Reporter, Submitter role (5 rows).
-    const reportWithFarmContext = {
+  it("groups field facts into Place, Farm, Crop and Damage with field notes after them", () => {
+    renderPage({
       ...baseReport,
-      submitterRole: "field_reporter" as const,
       farmerOrFarmOwnerName: "Juan Dela Cruz",
-    };
+      farmReference: undefined,
+      fieldNotes: "Leaves yellowing near the canal.",
+    } as typeof baseReport);
 
-    renderPage(reportWithFarmContext);
+    const evidence = screen.getByRole("region", { name: "Evidence Summary" });
+    const groups = ["Place", "Farm", "Crop", "Damage"].map((name) => within(evidence).getByRole("region", { name }));
+    groups.forEach((group, index) => {
+      if (index > 0) expect(groups[index - 1].compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+    expect(within(groups[1]).getByText("Juan Dela Cruz")).toBeInTheDocument();
+    expect(within(groups[1]).getByText("Not provided: farm reference")).toBeInTheDocument();
+    expect(within(groups[3]).getByText(/12.5 ha/)).toBeInTheDocument();
 
-    const farmSection = screen.getByRole("heading", { name: "Farm and location" }).closest("section");
-    expect(farmSection).toBeInTheDocument();
-
-    const list = farmSection!.querySelector("dl");
-    expect(list).toBeInTheDocument();
-
-    // Query non-hidden detail fields before expand
-    const fieldsBefore = list!.querySelectorAll(".detail-field:not([hidden])");
-    expect(fieldsBefore.length).toBe(4);
-
-    const toggle = within(farmSection!).getByRole("button", { name: /Show remaining 1 row/i });
-    expect(toggle).toBeInTheDocument();
-
-    await user.click(toggle);
-
-    const fieldsAfter = list!.querySelectorAll(".detail-field:not([hidden])");
-    expect(fieldsAfter.length).toBe(5);
-    expect(fieldsBefore.length + 1).toBe(fieldsAfter.length);
+    const notes = within(evidence).getByRole("region", { name: "Field notes" });
+    expect(notes).toHaveTextContent("Leaves yellowing near the canal.");
+    expect(groups[3].compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Promoted facts are no longer inside the collapsed Record details.
+    const record = screen.getByText("Record details").closest("details")!;
+    expect(within(record).queryByText("Farmer or farm owner")).not.toBeInTheDocument();
+    expect(within(record).queryByText("Field notes")).not.toBeInTheDocument();
+    expect(within(record).queryByText("Reporter")).not.toBeInTheDocument();
+    expect(within(record).getByText("Confidence")).toBeInTheDocument();
   });
 });
 
@@ -290,7 +293,8 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("retires the two-column split and reads evidence first: status, photo, condition, field report, office decision, history", () => {
-    renderPage();
+    // The strip renders only when something needs a look, so give the case a caution.
+    renderPage({ ...baseReport, locationSource: "unavailable" } as typeof baseReport);
 
     expect(document.querySelector(".review-layout")).toBeNull();
     expect(document.querySelector(".review-sidebar")).toBeNull();

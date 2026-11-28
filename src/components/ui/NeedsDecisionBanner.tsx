@@ -1,20 +1,18 @@
 import { Button } from "./Button";
 
-export function NeedsDecisionBanner({ targetId }: { targetId: string }) {
-  return (
-    <div className="needs-decision-banner">
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => {
-          const target = document.getElementById(targetId);
-          if (!target) return;
-          target.scrollIntoView({ block: "start" });
-          target.focus({ preventScroll: true });
-        }}
-      >
-        Go to decision
-      </Button>
-    </div>
+function goToTarget(targetId: string) {
+  const target = document.getElementById(targetId);
+  if (!target) return;
+  target.scrollIntoView({ block: "start" });
+  target.focus({ preventScroll: true });
+}
+
+/** `compact` renders only the jump button, for use inside a header row. */
+export function NeedsDecisionBanner({ targetId, compact = false }: { targetId: string; compact?: boolean }) {
+  const button = (
+    <Button type="button" variant="secondary" onClick={() => goToTarget(targetId)}>
+      Go to decision
+    </Button>
   );
+  return compact ? button : <div className="needs-decision-banner">{button}</div>;
 }
