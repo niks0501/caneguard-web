@@ -1113,11 +1113,14 @@ describe("DashboardPage", () => {
 
   it("refreshes on demand and links to the full register", async () => {
     const refetch = vi.fn();
+    const refetchAnalytics = vi.fn();
     vi.mocked(useDashboard).mockReturnValue(dashboardResult({ refetch }));
+    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ refetch: refetchAnalytics }));
     renderDashboard();
 
     fireEvent.click(screen.getByRole("button", { name: "Refresh dashboard" }));
     expect(refetch).toHaveBeenCalledOnce();
+    expect(refetchAnalytics).toHaveBeenCalledOnce();
     expect(
       screen.getByRole("link", { name: "View all reports" }),
     ).toHaveAttribute("href", "/reports");

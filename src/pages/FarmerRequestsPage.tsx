@@ -11,19 +11,18 @@ import { PageContent, PageHeader } from "../components/layout/Page";
 import { env } from "../config/env";
 import { knownBarangays } from "../domain/locationScope";
 import { formatDateTime } from "../lib/formatters";
-import { concernLabels, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
+import { concernLabels, getFarmerInquiry, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
 import type { FarmerInquiry, InquiryFilters } from "../services/farmerInquiries.api";
 
 export function FarmerRequestsPage() {
   const { user } = useAuth();
   const client = useQueryClient();
   const [filters, setFilters] = useState<InquiryFilters>({ page: 1, status: "", barangay: "" });
-  const [openUuid, setOpenUuid] = useState<string | null>(null);
+  const [open, setOpen] = useState<FarmerInquiry | null>(null);
   const [notice, setNotice] = useState("");
   useEffect(() => { document.title = "Farmer requests | CaneGuard"; }, []);
   const query = useQuery({ queryKey: ["farmer-inquiries", user?.uuid, filters], queryFn: ({ signal }) => listFarmerInquiries(filters, signal), retry: false, gcTime: 0 });
   const result = query.data;
-  const open = result?.data.find(item => item.uuid === openUuid) ?? null;
   const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
   return <PageContent className="accounts-page">
     <PageHeader title="Farmer requests" description={result ? `${result.meta.waiting} waiting for a reply. Not part of cases, maps or reports.` : undefined} />
@@ -52,35 +51,52 @@ export function FarmerRequestsPage() {
           <td data-label="AI hint (unverified)">{item.ai_hint ? hintLabels[item.ai_hint.label] ?? item.ai_hint.label : "None"}</td>
           <td data-label="Received">{item.created_at ? formatDateTime(item.created_at) : ""}</td>
           <td data-label="Status">{inquiryStatuses[item.status]}</td>
-          <td data-label="Action"><Button variant="secondary" aria-label={`Open request from ${item.farmer.name}`} onClick={() => { setNotice(""); setOpenUuid(item.uuid); }}>Open</Button></td>
+          <td data-label="Action"><Button variant="secondary" aria-label={`Open request from ${item.farmer.name}`} onClick={() => { setNotice(""); setOpen(item); }}>Open</Button></td>
         </tr>)}</tbody>
       </table>}
       <Pagination currentPage={result.meta.page} pageCount={Math.max(1, Math.ceil(result.meta.total / result.meta.per_page))} itemCount={result.meta.total} itemLabel="farmer requests" onPageChange={page => setFilters({ ...filters, page })} />
     </> : null}
-    {open ? <RequestDialog key={`${open.uuid}:${open.lock_version}`} item={open} onClose={() => setOpenUuid(null)} onNotice={setNotice} onChanged={refresh} /> : null}
+    {open ? <RequestDialog key={open.uuid} initialItem={open} onClose={() => setOpen(null)} onNotice={setNotice} onChanged={refresh} /> : null}
   </PageContent>;
 }
 
-function RequestDialog({ item, onClose, onNotice, onChanged }: { item: FarmerInquiry; onClose: () => void; onNotice: (notice: string) => void; onChanged: () => Promise<void> }) {
+function RequestDialog({ initialItem, onClose, onNotice, onChanged }: { initialItem: FarmerInquiry; onClose: () => void; onNotice: (notice: string) => void; onChanged: () => Promise<void> }) {
+  const [item, setItem] = useState(initialItem);
   const [advisoryUuid, setAdvisoryUuid] = useState("");
   const [body, setBody] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const advisories = useQuery({ queryKey: ["farmer-inquiries", "advisories"], queryFn: ({ signal }) => listValidatedAdvisories(signal), retry: false, enabled: item.status !== "replied" });
   const replied = item.status === "replied";
-  async function run(action: () => Promise<unknown>, done: string) {
-    if (pending) return;
+  async function reloadRequest() {
+    try {
+      const latest = await getFarmerInquiry(item.uuid);
+      setItem(latest);
+      setNeedsRefresh(false);
+      setError(latest.status === "replied" ? "The office already sent a reply to this request." : "This request changed. Review the latest details before sending.");
+    } catch {
+      setError("This request changed and could not be reloaded. Your draft is still here.");
+    }
+  }
+  async function retryReload() {
+    setPending(true);
+    await reloadRequest();
+    setPending(false);
+  }
+  async function run(action: () => Promise<FarmerInquiry>, done: string) {
+    if (pending || needsRefresh) return;
     setPending(true);
     setError("");
     try {
-      await action();
+      setItem(await action());
       onNotice(done);
       await onChanged();
       if (done === "Reply sent.") onClose();
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) {
-        onClose();
-        onNotice("This request changed. Reopen it to see the latest.");
+        setNeedsRefresh(true);
+        await reloadRequest();
         await onChanged();
       } else if (failure instanceof ApiError && failure.status === 422) {
         setError(failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message);
@@ -109,8 +125,9 @@ function RequestDialog({ item, onClose, onNotice, onChanged }: { item: FarmerInq
       </div>
       {item.replies.map(reply => <p key={reply.uuid}><strong>{reply.advisory_title ?? "Office note"}</strong> · {reply.author_name ?? "Office"}: {reply.body}</p>)}
       {error ? <p role="alert">{error}</p> : null}
+      {needsRefresh ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Reload request</Button> : null}
       {replied ? <div className="accounts-actions"><Button type="button" variant="secondary" onClick={onClose}>Close</Button></div> : <form className="settings-form" onSubmit={submit}>
-        {item.status === "new" ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void run(() => startInquiryReview(item.uuid, item.lock_version), "Marked as reviewing.")}>Start reviewing</Button> : <p>Reviewing{item.reviewed_by ? `: ${item.reviewed_by}` : ""}</p>}
+        {item.status === "new" ? <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => startInquiryReview(item.uuid, item.lock_version), "Marked as reviewing.")}>Start reviewing</Button> : <p>Reviewing{item.reviewed_by ? `: ${item.reviewed_by}` : ""}</p>}
         <label className="settings-field"><span>Validated advisory</span>
           <select value={advisoryUuid} disabled={pending} onChange={event => setAdvisoryUuid(event.target.value)}>
             <option value="">None</option>
@@ -122,7 +139,7 @@ function RequestDialog({ item, onClose, onNotice, onChanged }: { item: FarmerInq
         </label>
         <div className="accounts-actions">
           <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>Cancel</Button>
-          <Button type="submit" disabled={pending || (!advisoryUuid && !body.trim())}>{pending ? "Sending…" : "Send reply"}</Button>
+          <Button type="submit" disabled={pending || needsRefresh || (!advisoryUuid && !body.trim())}>{pending ? "Sending…" : "Send reply"}</Button>
         </div>
       </form>}
     </div>
