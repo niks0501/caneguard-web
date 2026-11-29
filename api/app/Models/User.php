@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Auth\RevokeUserAuthentication;
+use App\Actions\Notifications\ClearPushState;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -143,6 +144,12 @@ class User extends Authenticatable implements MustVerifyEmail
         });
         static::updated(function (self $user): void {
             if ($user->wasChanged(['role', 'is_active'])) {
+                // A changed role or a disabled account must stop receiving push, even where the bearer session is kept.
+                ClearPushState::devices($user);
+                if ($user->wasChanged('role')) {
+                    // Preferences are stored as differences from the role defaults; a new role starts from its own.
+                    NotificationPreference::query()->where('user_id', $user->getKey())->delete();
+                }
                 DistrictGrant::query()->where('user_id', $user->id)->update([
                     'revoked_at' => now()->utc(),
                     'revision' => DB::raw('revision + 1'),
