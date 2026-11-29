@@ -1,9 +1,11 @@
 import { CalendarClock, CircleCheckBig, Eye, Footprints, Inbox, Share2, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { routes } from "../../app/routes";
+import { detailRequestChipLabel } from "../../domain/detailRequests";
 import { authorityClassifiedConditionLabels } from "../../domain/report.metadata";
 import type {
   AuthorityClassifiedCondition,
+  DetailRequestFlag,
   DiseaseKey,
   LatestValidationSummary,
   MeasurementProvenance,
@@ -47,6 +49,7 @@ export interface QueueRowView {
   firstReviewedAt?: string | null;
   scheduledRevisit?: boolean | null;
   latestValidation?: LatestValidationSummary | null;
+  detailRequestFlag?: DetailRequestFlag;
 }
 
 /**
@@ -69,6 +72,11 @@ function queueCautions(row: QueueRowView): string[] {
   return cautions;
 }
 
+/** Waiting on the reporter (warning) or answered and not yet reviewed (primary). */
+export function DetailRequestTag({ flag }: { flag: DetailRequestFlag }) {
+  return <span className={`queue-tag queue-tag--detail-${flag}`}>{detailRequestChipLabel(flag)}</span>;
+}
+
 export function QueueCaseCell({ row }: { row: QueueRowView }) {
   const cautions = queueCautions(row);
   return (
@@ -77,6 +85,7 @@ export function QueueCaseCell({ row }: { row: QueueRowView }) {
       <span className="table-secondary">
         {row.farmReference?.trim() ? row.farmReference : "No farm reference"}
       </span>
+      {row.detailRequestFlag ? <DetailRequestTag flag={row.detailRequestFlag} /> : null}
       {cautions.length > 0 ? (
         <span className="queue-caution">
           <span className="queue-tag queue-tag--note">Note</span>{" "}

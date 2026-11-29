@@ -1,9 +1,14 @@
 import { ApiError } from "../api/ApiError";
 import type {
+  DetailRequestFlag,
   DetailRequestField,
   DiseaseReport,
   ReportDetailRequest,
 } from "./report.types";
+
+export function detailRequestChipLabel(flag: DetailRequestFlag): string {
+  return flag === "requested" ? "Details requested" : "Details received";
+}
 
 export const detailRequestFieldLabels: Record<DetailRequestField, string> = {
   sugarcane_variety: "Sugarcane variety",

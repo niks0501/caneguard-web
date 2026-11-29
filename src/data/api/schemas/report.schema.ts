@@ -405,10 +405,21 @@ export const reportReviewEventSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
 });
 
+/** `role` is optional so a web build ahead of the API still validates; any string is accepted and mapped safely. */
+const reporterSchema = userSchema.extend({ role: z.string().optional() });
+
+const listDetailRequestSchema = z.object({
+  flag: z.enum(["requested", "received"]),
+  fields: z.array(z.string()),
+  requested_at: z.iso.datetime({ offset: true }),
+  answered_at: z.iso.datetime({ offset: true }).nullable(),
+});
+
 export const reportListItemSchema = z.object({
   uuid: z.string(),
   reference_code: z.string(),
-  reporter: userSchema.pick({ uuid: true, name: true }),
+  reporter: reporterSchema.pick({ uuid: true, name: true, role: true }),
+  detail_request: listDetailRequestSchema.nullable().optional(),
   barangay: z.string(),
   province: z.string().nullable().optional(),
   municipality: z.string().nullable().optional(),
@@ -480,7 +491,7 @@ export const reportDetailSchema = z.object({
     client_uuid: z.string(),
     scan_record_client_uuid: z.string().nullable().optional(),
   }),
-  reporter: userSchema,
+  reporter: reporterSchema,
   barangay: z.string(),
   timestamps: z.object({
     captured_at: z.iso.datetime({ offset: true }),

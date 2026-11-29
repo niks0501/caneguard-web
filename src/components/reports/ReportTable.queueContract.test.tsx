@@ -168,6 +168,21 @@ describe("queue contract - Case and Condition cells (CASE, COND)", () => {
     expect(within(row).getByText(/mismatch|reporter concern/i)).toBeInTheDocument();
   });
 
+  it("CASE: shows a detail-request chip under the farm reference, before the Note", () => {
+    renderTable([
+      report({ detailRequestFlag: "requested", mismatchReported: true }),
+      report({ uuid: "00000000-0000-4000-8000-000000000002", referenceCode: "CG-2026-0002", detailRequestFlag: "received" }),
+      report({ uuid: "00000000-0000-4000-8000-000000000003", referenceCode: "CG-2026-0003" }),
+    ]);
+
+    const requested = within(rowFor("CG-2026-0001")).getByText("Details requested");
+    expect(requested).toHaveClass("queue-tag--detail-requested");
+    expect(requested.compareDocumentPosition(within(rowFor("CG-2026-0001")).getByText("Note")))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(within(rowFor("CG-2026-0002")).getByText("Details received")).toHaveClass("queue-tag--detail-received");
+    expect(within(rowFor("CG-2026-0003")).queryByText(/Details (requested|received)/)).not.toBeInTheDocument();
+  });
+
   it("COND: keeps the predicted condition and the Staff line when present", () => {
     renderTable([report({ authorityClassifiedCondition: "smut" })]);
 

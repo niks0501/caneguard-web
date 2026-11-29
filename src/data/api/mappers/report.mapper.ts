@@ -1,4 +1,5 @@
 import type {
+  SubmitterRole,
   AerialAnalysis,
   Advisory,
   DiseaseReport,
@@ -16,6 +17,7 @@ import type {
   ReportListResponseDto,
 } from "../schemas/report.schema";
 import { env } from "../../../config/env";
+import { submitterRoleLabels } from "../../../domain/report.metadata";
 import { mapReportLifecycle } from "./lifecycle.mapper";
 
 const humanize = (value: string) =>
@@ -144,6 +146,12 @@ function mapMachineFacts(dto: {
   };
 }
 
+/** A missing role keeps today's behaviour (field reporter); a role this client does not know is `unknown`. */
+export function mapSubmitterRole(role: string | undefined): SubmitterRole {
+  if (role === undefined) return "field_reporter";
+  return Object.hasOwn(submitterRoleLabels, role) && role !== "unknown" ? (role as SubmitterRole) : "unknown";
+}
+
 export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
   return {
     uuid: dto.uuid,
@@ -156,7 +164,8 @@ export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
     observedAt: dto.observed_at ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
+    detailRequestFlag: dto.detail_request?.flag,
     capturedAt: dto.captured_at,
     submittedAt: dto.submitted_at,
     firstReviewedAt: dto.first_reviewed_at ?? undefined,
@@ -310,7 +319,7 @@ export function mapReportDetail(
     municipality: dto.observations.municipality ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
     capturedAt: dto.timestamps.captured_at,
     observedAt: dto.timestamps.observed_at ?? undefined,
     submittedAt: dto.timestamps.submitted_at,
