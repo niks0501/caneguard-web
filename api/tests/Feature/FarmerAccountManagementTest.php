@@ -65,10 +65,10 @@ class FarmerAccountManagementTest extends TestCase
     public function test_the_farmer_directory_lists_only_farmers_and_filters_by_barangay_and_status(): void
     {
         $this->admin();
-        User::factory()->farmer()->create(['name' => 'Marites', 'barangay' => 'Lumbangan']);
-        User::factory()->farmer()->unverified()->create(['name' => 'John Ley', 'barangay' => 'Aga']);
-        User::factory()->farmer()->create(['name' => 'Roberto', 'barangay' => 'Tumalim', 'is_active' => false]);
-        User::factory()->reviewer()->create(['name' => 'Office Reviewer']);
+        User::factory()->farmer()->create(['name' => 'Marites', 'email' => 'marites@example.test', 'barangay' => 'Lumbangan']);
+        User::factory()->farmer()->unverified()->create(['name' => 'John Ley', 'email' => 'john.ley@example.test', 'barangay' => 'Aga']);
+        User::factory()->farmer()->create(['name' => 'Roberto', 'email' => 'roberto@example.test', 'barangay' => 'Tumalim', 'is_active' => false]);
+        User::factory()->reviewer()->create(['name' => 'Office Reviewer', 'email' => 'office.reviewer@example.test']);
 
         $all = $this->getJson('/api/v1/admin/accounts/farmers')->assertOk();
         $this->assertSame(['John Ley', 'Marites', 'Roberto'], collect($all->json('data'))->pluck('name')->all());

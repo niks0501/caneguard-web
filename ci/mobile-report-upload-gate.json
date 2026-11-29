@@ -1,6 +1,6 @@
 {
   "mobile_repository": "niks0501/caneguard-mobile",
-  "mobile_ref": "8e2f0c6a0d17cefb7793df6cb0fadbbd8b004406",
+  "mobile_ref": "f501070b7f104fa96455cdebeddb698ea8cdf354",
   "artifact_path": "docs/contracts/mobile-report-upload-v3.json",
   "producer_test_path": "src/features/sync/mappers/__tests__/reportMultipartMapper.contract.test.ts",
   "assignment_artifact_path": "docs/contracts/mobile-field-validation-assignment-v1.json",
