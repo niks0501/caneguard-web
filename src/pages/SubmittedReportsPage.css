@@ -83,7 +83,7 @@
   white-space: nowrap;
 }
 
-@media (min-width: 681px) {
+@media (min-width: 900px) {
   .recent-cases-workspace .report-table {
     min-width: 1000px;
     table-layout: auto;
@@ -122,7 +122,7 @@
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 899px) {
   .recent-cases-workspace .report-table td {
     padding: 6px var(--space-3);
   }
@@ -131,7 +131,9 @@
     font-size: var(--text-dashboard-table);
     font-weight: 700;
   }
+}
 
+@media (max-width: 680px) {
   .recent-cases-workspace > .workspace-heading {
     padding: var(--space-3);
   }

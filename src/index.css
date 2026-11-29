@@ -372,66 +372,6 @@ a {
   font-size: var(--text-body);
 }
 
-.server-status {
-  display: inline-flex;
-  min-height: 34px;
-  align-items: center;
-  gap: 7px;
-  padding: 0 10px;
-  color: var(--color-primary-dark);
-  font-size: var(--text-body-sm);
-  font-weight: 700;
-  background: var(--color-surface-tint);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
-}
-
-.server-status svg {
-  width: 15px;
-  height: 15px;
-}
-
-.server-status__details {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.server-status__details > span {
-  display: inline-flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.server-status__details small {
-  color: currentColor;
-  font-size: var(--text-body-sm);
-  font-weight: 600;
-  letter-spacing: normal;
-  line-height: 1;
-  opacity: 0.72;
-  text-transform: none;
-}
-
-.server-status__details strong {
-  font-size: var(--text-body-sm);
-  line-height: 1.1;
-}
-
-.server-status--refreshing,
-.server-status--degraded {
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
-  border-color: var(--color-warning-soft);
-}
-
-.server-status--unavailable,
-.server-status--offline {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  border-color: var(--color-danger-soft);
-}
-
 .header-icon {
   position: relative;
   display: flex;
@@ -3969,45 +3909,6 @@ textarea:focus-visible {
   font-family: var(--font-heading);
   font-size: var(--text-body);
   font-weight: 700;
-}
-
-.server-status {
-  min-height: 32px;
-  padding: 0 10px;
-  color: var(--color-success);
-  font-size: var(--text-body-sm);
-  background: var(--color-success-soft);
-  border: 1px solid var(--color-border);
-}
-
-.server-status__summary {
-  display: none;
-}
-
-.server-status__details {
-  gap: 9px;
-}
-
-.server-status__details small {
-  font-size: var(--text-body-sm);
-}
-
-.server-status__details strong {
-  font-size: var(--text-body-sm);
-}
-
-.server-status--refreshing,
-.server-status--degraded {
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
-  border-color: var(--color-warning-soft);
-}
-
-.server-status--unavailable,
-.server-status--offline {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  border-color: var(--color-danger-soft);
 }
 
 .header-icon {
@@ -11929,9 +11830,7 @@ input[type="checkbox"] {
   }
 }
 
-/* Narrow app header: the workspace title truncates instead of overflowing, and
-   the connectivity pill collapses to its coloured icon, so neither pushes past
-   the header edge. The full status stays in the pill's aria-label and title. */
+/* Allow the workspace title to truncate before it pushes past the header edge. */
 @media (max-width: 680px) {
   .app-header { gap: var(--space-2); }
   .app-header__context { flex: 1 1 auto; min-width: 0; }
@@ -11939,10 +11838,6 @@ input[type="checkbox"] {
   .app-header__context span,
   .app-header__context strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header__actions { flex: 0 1 auto; min-width: 0; }
-  .server-status { flex: none; justify-content: center; width: 34px; min-height: 34px; padding: 0; }
-  .server-status svg { flex: none; }
-  .server-status__details,
-  .server-status__summary { display: none; }
 }
 
 /* Barangay broadcasts: toolbar filters, status pills, composer, searchable barangay picker, and farmer phone preview. */

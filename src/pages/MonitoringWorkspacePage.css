@@ -240,7 +240,7 @@
   text-align: center;
 }
 
-@media (min-width: 681px) {
+@media (min-width: 900px) {
   .field-visits-page .report-table {
     min-width: 960px;
     table-layout: auto;

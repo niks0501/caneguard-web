@@ -1,7 +1,7 @@
 import type { VerificationOutcomeSplit } from "../../domain/dashboard.types";
 import { reportCount } from "./countUnits";
 import { kpiBandFillClass, kpiBandForIndex } from "./kpiBandEncoding";
-import { VERIFICATION_LEGEND, verificationLegendName } from "./verificationLegend";
+import { VERIFICATION_LEGEND, verificationLegendName } from "./verificationLegendData";
 
 /**
  * Legend for the staff-verification split printed inside the

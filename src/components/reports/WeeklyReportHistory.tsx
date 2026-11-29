@@ -4,7 +4,7 @@ import { useAuth } from "../../auth/useAuth";
 import { env } from "../../config/env";
 import { recentManilaIsoWeeks } from "../../domain/reportingTime";
 import { formatDateTime } from "../../lib/formatters";
-import { listSchema, versionTimeline, weekStatus, weekStatusLabels } from "./weeklyReportHistory";
+import { listSchema, versionTimeline, weekStatus, weekStatusLabels } from "./weeklyReportHistoryData";
 
 const signed = (value: number | null) => value === null ? "—" : value > 0 ? `+${value}` : String(value);
 

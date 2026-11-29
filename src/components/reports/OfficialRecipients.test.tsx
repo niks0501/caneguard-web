@@ -36,7 +36,8 @@ describe("official recipients", () => {
     await user.click(screen.getByRole("button", { name: "Replace recipients" }));
     expect(await screen.findByText(/"nope" is not a valid email address/)).toBeInTheDocument();
     await user.clear(screen.getByRole("textbox", { name: "Recipient emails" }));
-    await user.type(screen.getByRole("textbox", { name: "Recipient emails" }), Array.from({ length: 21 }, (_, i) => `u${i}@example.test`).join(" "));
+    await user.click(screen.getByRole("textbox", { name: "Recipient emails" }));
+    await user.paste(Array.from({ length: 21 }, (_, i) => `u${i}@example.test`).join(" "));
     await user.click(screen.getByRole("button", { name: "Replace recipients" }));
     expect(await screen.findByText("Enter 1 to 20 email addresses.")).toBeInTheDocument();
     expect(posted).toBe(0);
