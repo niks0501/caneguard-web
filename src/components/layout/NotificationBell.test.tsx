@@ -7,6 +7,7 @@ import {
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
   useNotifications,
+  useUpdateNotification,
 } from "../../hooks/useNotifications";
 import { NotificationBell } from "./NotificationBell";
 
@@ -14,6 +15,7 @@ vi.mock("../../hooks/useNotifications", () => ({
   useMarkAllNotificationsRead: vi.fn(),
   useMarkNotificationRead: vi.fn(),
   useNotifications: vi.fn(),
+  useUpdateNotification: vi.fn(),
 }));
 
 const notifications: AppNotification[] = [
@@ -63,6 +65,8 @@ const notifications: AppNotification[] = [
   },
 ];
 
+const GENERATED_AT = "2026-11-29T06:48:48.272901Z";
+
 function renderBell() {
   return render(
     <MemoryRouter>
@@ -75,14 +79,19 @@ describe("NotificationBell", () => {
   const refetch = vi.fn();
   const markRead = vi.fn();
   const markAllRead = vi.fn();
+  const updateNotification = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     refetch.mockResolvedValue(undefined);
     markRead.mockResolvedValue(notifications[0]);
     markAllRead.mockResolvedValue(undefined);
+    updateNotification.mockResolvedValue(undefined);
+    vi.mocked(useUpdateNotification).mockReturnValue({
+      mutateAsync: updateNotification,
+    } as never);
     vi.mocked(useNotifications).mockReturnValue({
-      data: { notifications, unreadCount: 1 },
+      data: { notifications, unreadCount: 1, generatedAt: GENERATED_AT },
       isFetching: false,
       isPending: false,
       isError: false,
@@ -181,7 +190,9 @@ describe("NotificationBell", () => {
     ]);
 
     await user.click(screen.getByRole("tab", { name: /^Unread/ }));
-    expect(screen.getAllByRole("button", { name: /New case|Unread\./ })).toHaveLength(1);
+    expect(
+      screen.getAllByRole("button").filter((el) => el.hasAttribute("data-notification-id")),
+    ).toHaveLength(1);
     expect(screen.queryByRole("button", { name: /Field visit overdue/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: /^Reminders/ }));
@@ -304,6 +315,23 @@ describe("NotificationBell", () => {
       expect(markAllRead).toHaveBeenCalledOnce();
     });
 
+    it("sends the watermark of the feed the user was looking at", async () => {
+      await clickMarkAll();
+      // A refetch during the Undo window must not move the watermark.
+      vi.mocked(useNotifications).mockReturnValue({
+        data: { notifications, unreadCount: 1, generatedAt: "2026-11-29T06:49:00.000000Z" },
+        isFetching: false,
+        isPending: false,
+        isError: false,
+        refetch,
+      } as never);
+      await act(async () => {
+        vi.advanceTimersByTime(5100);
+      });
+
+      expect(markAllRead).toHaveBeenCalledWith({ before: GENERATED_AT });
+    });
+
     it("Undo cancels the call and restores the unread state", async () => {
       const user = await clickMarkAll();
       await user.click(screen.getByRole("button", { name: "Undo" }));
@@ -352,5 +380,56 @@ describe("NotificationBell", () => {
       expect(screen.getByRole("alert")).toHaveTextContent("could not be updated");
       expect(screen.getByText("1 unread item")).toBeInTheDocument();
     });
+  });
+
+  it("links to the full inbox page", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    expect(screen.getByRole("link", { name: "View all notifications" })).toHaveAttribute(
+      "href",
+      "/notifications",
+    );
+  });
+
+  it("hides archived items and offers the server action as a button", async () => {
+    const withAction: AppNotification = {
+      ...notifications[0],
+      actions: [
+        { id: "review_case", primary: true, target: { type: "case", uuid: "report-1" } },
+      ],
+    };
+    const unknownAction: AppNotification = {
+      ...notifications[1],
+      actions: [
+        { id: "from_the_future", primary: true, target: { type: "case", uuid: "report-2" } },
+      ],
+    };
+    const archived: AppNotification = {
+      ...notifications[2],
+      archivedAt: "2026-08-18T00:00:00.000Z",
+    };
+    vi.mocked(useNotifications).mockReturnValue({
+      data: { notifications: [withAction, unknownAction, archived], unreadCount: 1 },
+      isFetching: false,
+      isPending: false,
+      isError: false,
+      refetch,
+    } as never);
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    expect(screen.queryByRole("button", { name: /Field visit overdue/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Review case:/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /from_the_future/ })).not.toBeInTheDocument();
+    // An unknown id still leaves the row itself openable.
+    expect(
+      screen.getByRole("button", { name: /CG-20260817-EFGH was submitted/ }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Review case:/ }));
+    expect(markRead).toHaveBeenCalledWith("notification-1");
   });
 });

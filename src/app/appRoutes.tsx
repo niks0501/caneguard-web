@@ -18,6 +18,7 @@ import { UnsavedWorkProvider } from "../components/ui/UnsavedWorkGuard";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { MonitoringWorkspacePage } from "../pages/MonitoringWorkspacePage";
 import { FarmerRequestsPage } from "../pages/FarmerRequestsPage";
+import { NotificationsPage } from "../pages/NotificationsPage";
 import { TodoPage } from "../pages/TodoPage";
 import { FarmerBroadcastsPage } from "../pages/FarmerBroadcastsPage";
 import { LoginPage } from "../pages/LoginPage";
@@ -82,6 +83,7 @@ export const appRoutes: RouteObject[] = [
                   { path: "reports/print", element: <PrintableReportsPage /> },
                   { path: "monitoring", element: <MonitoringWorkspacePage /> },
                   { path: "todo", element: <TodoPage /> },
+                  { path: "notifications", element: <NotificationsPage /> },
                   { path: "farmer-requests", element: <FarmerRequestsPage /> },
                   { path: "needs-assessment", element: <Navigate replace to={routes.todo} /> },
                   { path: "farmer-broadcasts", element: <FarmerBroadcastsPage /> },

@@ -1,12 +1,19 @@
 import type {
   AppNotification,
+  NotificationUpdate,
   NotificationsFeed,
+  NotificationsQuery,
 } from "../../domain/notification.types";
+import { getNotificationPresentation } from "../../domain/notificationPresentation";
+import type { NotificationCategory } from "../../domain/notificationPresentation";
 import type { NotificationsRepository } from "../contracts/NotificationsRepository";
 
 const cloneNotification = (notification: AppNotification): AppNotification => ({
   ...notification,
 });
+
+const categoryOf = (notification: AppNotification) =>
+  notification.category ?? getNotificationPresentation(notification.eventType).category;
 
 export class MockNotificationsRepository implements NotificationsRepository {
   private notifications: AppNotification[];
@@ -16,19 +23,46 @@ export class MockNotificationsRepository implements NotificationsRepository {
   }
 
   async listNotifications(limit = 20): Promise<NotificationsFeed> {
-    const notifications = this.notifications
-      .slice(0, limit)
-      .map(cloneNotification);
+    return this.listNotificationsPage({ limit });
+  }
+
+  async listNotificationsPage(query: NotificationsQuery): Promise<NotificationsFeed> {
+    const size = query.perPage ?? query.limit ?? 20;
+    const offset = query.cursor ? Number(query.cursor) || 0 : 0;
+    const matching = this.notifications.filter(
+      (item) =>
+        Boolean(item.archivedAt) === Boolean(query.archived) &&
+        (!query.category || categoryOf(item) === query.category) &&
+        (!query.unread || !item.isRead) &&
+        (!query.caseQuery ||
+          (item.referenceCode ?? "").toLowerCase().startsWith(query.caseQuery.toLowerCase())),
+    );
+    const active = this.notifications.filter((item) => !item.isRead && !item.archivedAt);
+    const unreadCounts = {
+      total: active.length,
+      action_needed: active.filter((item) => categoryOf(item) === "action_needed").length,
+      advisory: active.filter((item) => categoryOf(item) === "advisory").length,
+      update: active.filter((item) => categoryOf(item) === "update").length,
+      reminder: active.filter((item) => categoryOf(item) === "reminder").length,
+    };
 
     return {
-      notifications,
-      unreadCount: this.notifications.filter(
-        (notification) => !notification.isRead,
-      ).length,
+      notifications: matching.slice(offset, offset + size).map(cloneNotification),
+      unreadCount: unreadCounts.total,
+      unreadCounts,
+      generatedAt: new Date().toISOString(),
+      nextCursor: offset + size < matching.length ? String(offset + size) : null,
     };
   }
 
   async markNotificationRead(notificationId: string): Promise<AppNotification> {
+    return this.updateNotification(notificationId, { isRead: true });
+  }
+
+  async updateNotification(
+    notificationId: string,
+    update: NotificationUpdate,
+  ): Promise<AppNotification> {
     const notification = this.notifications.find(
       (item) => item.id === notificationId,
     );
@@ -37,14 +71,28 @@ export class MockNotificationsRepository implements NotificationsRepository {
       throw new Error(`Notification ${notificationId} was not found.`);
     }
 
-    notification.isRead = true;
-    notification.readAt = notification.readAt ?? new Date().toISOString();
+    const now = new Date().toISOString();
+    if (update.isRead === true) {
+      notification.isRead = true;
+      notification.readAt = notification.readAt ?? now;
+    } else if (update.isRead === false) {
+      notification.isRead = false;
+      notification.readAt = null;
+    }
+    if (update.archived === true) notification.archivedAt = notification.archivedAt ?? now;
+    else if (update.archived === false) notification.archivedAt = null;
+
     return cloneNotification(notification);
   }
 
-  async markAllNotificationsRead(): Promise<void> {
+  async markAllNotificationsRead(
+    options: { before?: string | null; category?: NotificationCategory } = {},
+  ): Promise<void> {
     const readAt = new Date().toISOString();
     this.notifications.forEach((notification) => {
+      if (notification.archivedAt) return;
+      if (options.category && categoryOf(notification) !== options.category) return;
+      if (options.before && notification.createdAt && notification.createdAt > options.before) return;
       notification.isRead = true;
       notification.readAt = notification.readAt ?? readAt;
     });
