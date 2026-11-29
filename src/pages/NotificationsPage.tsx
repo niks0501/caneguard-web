@@ -46,6 +46,7 @@ export function NotificationsPage() {
   const caseQuery = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
   const [now] = useState(() => new Date());
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsCategory, setPrefsCategory] = useState<NotificationCategory | undefined>();
   const { actions, toast } = useNotificationRowActions();
   useEffect(() => {
     document.title = "Notifications | CaneGuard";
@@ -105,7 +106,10 @@ export function NotificationsPage() {
             type="button"
             variant="secondary"
             icon={<Settings aria-hidden="true" />}
-            onClick={() => setPrefsOpen(true)}
+            onClick={() => {
+              setPrefsCategory(undefined);
+              setPrefsOpen(true);
+            }}
           >
             Notification settings
           </Button>
@@ -184,7 +188,16 @@ export function NotificationsPage() {
           )
         ) : null}
         {showList ? (
-          <NotificationList items={items} now={now} actions={actions} emptyFocusLabel="Notification list" />
+          <NotificationList
+            items={items}
+            now={now}
+            actions={actions}
+            emptyFocusLabel="Notification list"
+            onOpenSettings={(category) => {
+              setPrefsCategory(category);
+              setPrefsOpen(true);
+            }}
+          />
         ) : null}
         {query.hasNextPage ? (
           <div className="notifications-page__more">
@@ -207,7 +220,11 @@ export function NotificationsPage() {
       </div>
       {toast}
       {prefsOpen ? (
-        <NotificationPreferencesDialog open onClose={() => setPrefsOpen(false)} />
+        <NotificationPreferencesDialog
+          open
+          initialCategory={prefsCategory}
+          onClose={() => setPrefsOpen(false)}
+        />
       ) : null}
     </PageContent>
   );

@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,8 +19,14 @@ vi.mock("../../hooks/useNotifications", () => ({
 }));
 
 vi.mock("../notifications/NotificationPreferencesDialog", () => ({
-  NotificationPreferencesDialog: ({ onClose }: { onClose: () => void }) => (
-    <div role="dialog" aria-label="Notification settings dialog">
+  NotificationPreferencesDialog: ({
+    onClose,
+    initialCategory,
+  }: {
+    onClose: () => void;
+    initialCategory?: string;
+  }) => (
+    <div role="dialog" aria-label="Notification settings dialog" data-initial-category={initialCategory}>
       <button type="button" onClick={onClose}>
         Close settings
       </button>
@@ -455,5 +461,109 @@ describe("NotificationBell", () => {
 
     await user.click(screen.getByRole("button", { name: /^Review case:/ }));
     expect(markRead).toHaveBeenCalledWith("notification-1");
+  });
+});
+
+describe("NotificationBell usability extras", () => {
+  const refetch = vi.fn();
+
+  const mockFeed = (overrides: Record<string, unknown> = {}) =>
+    vi.mocked(useNotifications).mockReturnValue({
+      data: { notifications, unreadCount: 1, generatedAt: GENERATED_AT },
+      dataUpdatedAt: Date.now(),
+      isFetching: false,
+      isPending: false,
+      isError: false,
+      refetch,
+      ...overrides,
+    } as never);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    refetch.mockResolvedValue(undefined);
+    vi.mocked(useUpdateNotification).mockReturnValue({ mutateAsync: vi.fn() } as never);
+    vi.mocked(useMarkNotificationRead).mockReturnValue({ mutateAsync: vi.fn() } as never);
+    vi.mocked(useMarkAllNotificationsRead).mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+      isError: false,
+    } as never);
+    mockFeed();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const openRowMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole("button", { name: /^Notifications/ }));
+    const [menuButton] = screen.getAllByRole("button", { name: /^More actions for/ });
+    await user.click(menuButton);
+  };
+
+  it("reveals why a notification arrived and opens settings on its category", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await openRowMenu(user);
+
+    await user.click(screen.getByRole("menuitem", { name: "Why am I seeing this?" }));
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent("You review new cases in your district.");
+
+    await user.click(within(note).getByRole("button", { name: "Notification settings" }));
+    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toHaveAttribute(
+      "data-initial-category",
+      "action_needed",
+    );
+  });
+
+  it("offers per-category settings from the row menu", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await openRowMenu(user);
+
+    await user.click(screen.getByRole("menuitem", { name: "Settings for Action needed" }));
+    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toHaveAttribute(
+      "data-initial-category",
+      "action_needed",
+    );
+  });
+
+  it("shows how fresh the feed is, refreshes the label while open and gives the exact time", () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    vi.setSystemTime(new Date("2026-11-29T06:00:00.000Z"));
+    mockFeed({ dataUpdatedAt: Date.now() });
+    renderBell();
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+
+    const label = screen.getByText("Updated just now");
+    expect(label).toHaveAttribute("title", expect.stringMatching(/2026/));
+
+    act(() => {
+      vi.advanceTimersByTime(150_000);
+    });
+    expect(screen.getByText("Updated 2m ago")).toBeInTheDocument();
+  });
+
+  it("offers Try again when the list fails to load", async () => {
+    const user = userEvent.setup();
+    mockFeed({ data: undefined, isError: true });
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /^Notifications/ }));
+    refetch.mockClear();
+
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Notifications are temporarily unavailable. Refresh to try again.");
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("advertises the g then n shortcut on the View all link", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /^Notifications/ }));
+    const link = screen.getByRole("link", { name: "View all notifications" });
+    expect(link).toHaveAttribute("aria-keyshortcuts", "g n");
+    expect(link).toHaveAttribute("title", expect.stringContaining("g"));
   });
 });

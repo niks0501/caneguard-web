@@ -1,6 +1,7 @@
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { AuthContext } from "../../auth/auth.context";
 import type { AppNotification } from "../../domain/notification.types";
 import { resolvePrimaryAction } from "../../domain/notificationActions";
 import { groupByCase } from "../../domain/notificationGrouping";
@@ -11,6 +12,8 @@ import {
   getNotificationPresentation,
   groupByDay,
 } from "../../domain/notificationPresentation";
+import { getNotificationReason } from "../../domain/notificationReason";
+import type { NotificationCategory } from "../../domain/notificationPresentation";
 import { formatCalendarDaysInText, formatDateTime } from "../../lib/formatters";
 import { NotificationMenu } from "./NotificationMenu";
 import type { NotificationRowActions } from "./useNotificationRowActions";
@@ -56,6 +59,9 @@ interface RowProps {
   onArchive: (notification: AppNotification) => void;
   onFocusRow: (id: string) => void;
   onRowKeyDown: (event: ReactKeyboardEvent, id: string) => void;
+  /** Opens the notification settings dialog focused on a category. */
+  onOpenSettings?: (category: NotificationCategory) => void;
+  viewerRole?: string | null;
 }
 
 export function NotificationRow({
@@ -71,7 +77,11 @@ export function NotificationRow({
   onArchive,
   onFocusRow,
   onRowKeyDown,
+  onOpenSettings,
+  viewerRole,
 }: RowProps) {
+  const [showReason, setShowReason] = useState(false);
+  const reasonId = useId();
   const { category, priority, icon: Icon } = getNotificationPresentation(
     notification.eventType,
     { category: notification.category, priority: notification.priority },
@@ -131,8 +141,32 @@ export function NotificationRow({
             label: archived ? "Unarchive" : "Archive",
             onSelect: () => onArchive(notification),
           },
+          {
+            key: "why",
+            label: "Why am I seeing this?",
+            onSelect: () => setShowReason((current) => !current),
+          },
+          ...(onOpenSettings
+            ? [
+                {
+                  key: "settings",
+                  label: `Settings for ${categoryLabels[category]}`,
+                  onSelect: () => onOpenSettings(category),
+                },
+              ]
+            : []),
         ]}
       />
+      {showReason ? (
+        <div className="notification-row__reason" id={reasonId} role="note">
+          <p>{getNotificationReason(notification, viewerRole)}</p>
+          {onOpenSettings ? (
+            <button type="button" className="pref-link" onClick={() => onOpenSettings(category)}>
+              Notification settings
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {primary || moreCount > 0 ? (
         <div className="notification-row__footer">
           {primary ? (
@@ -178,12 +212,15 @@ export function NotificationList({
   now,
   actions,
   emptyFocusLabel = "Notifications",
+  onOpenSettings,
 }: {
   items: AppNotification[];
   now: Date;
   actions: NotificationRowActions;
   emptyFocusLabel?: string;
+  onOpenSettings?: (category: NotificationCategory) => void;
 }) {
+  const viewerRole = use(AuthContext)?.user?.role ?? null;
   const containerRef = useRef<HTMLDivElement>(null);
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
@@ -265,6 +302,8 @@ export function NotificationList({
     onArchive: archive,
     onFocusRow: setActiveRowId,
     onRowKeyDown,
+    onOpenSettings,
+    viewerRole,
   };
 
   return (

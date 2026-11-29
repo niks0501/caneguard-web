@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { categoryLabels } from "../../domain/notificationPresentation";
 import type { NotificationCategory } from "../../domain/notificationPresentation";
 import { to12Hour } from "../../domain/notificationPreferences.types";
@@ -88,9 +88,12 @@ function TimeField({
 export function NotificationPreferencesDialog({
   open,
   onClose,
+  initialCategory,
 }: {
   open: boolean;
   onClose: () => void;
+  /** Highlights this category's row and moves focus to its first control. */
+  initialCategory?: NotificationCategory;
 }) {
   const query = useNotificationPreferences(open);
   const update = useUpdateNotificationPreferences();
@@ -99,6 +102,19 @@ export function NotificationPreferencesDialog({
   const [timeError, setTimeError] = useState<string | null>(null);
   const noteId = useId();
   const preferences = query.data;
+  const tableRef = useRef<HTMLTableElement>(null);
+  const focusedInitial = useRef(false);
+
+  // The rows exist only once the settings load, so focus the category then (once).
+  const loaded = Boolean(preferences);
+  useEffect(() => {
+    if (!open || !loaded || !initialCategory || focusedInitial.current) return;
+    const row = tableRef.current?.querySelector<HTMLElement>(`[data-category="${initialCategory}"]`);
+    const control = row?.querySelector<HTMLElement>("button:not([disabled])");
+    if (!control) return;
+    focusedInitial.current = true;
+    control.focus();
+  }, [open, loaded, initialCategory]);
 
   const save = (patch: NotificationPreferencesPatch, confirmation: string) => {
     setFailure(null);
@@ -149,7 +165,7 @@ export function NotificationPreferencesDialog({
 
         {preferences ? (
           <>
-            <table className="pref-table">
+            <table className="pref-table" ref={tableRef}>
               <caption className="sr-only">Delivery by notification category</caption>
               <thead>
                 <tr>
@@ -162,7 +178,11 @@ export function NotificationPreferencesDialog({
                 {CATEGORIES.map((category) => {
                   const label = categoryLabels[category];
                   return (
-                    <tr key={category}>
+                    <tr
+                      key={category}
+                      data-category={category}
+                      className={category === initialCategory ? "pref-table__row--focus" : undefined}
+                    >
                       <th scope="row">
                         <span className="pref-table__name">{label}</span>
                         <span className="pref-table__hint">{categoryHints[category]}</span>

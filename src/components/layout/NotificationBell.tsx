@@ -4,7 +4,13 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link } from "react-router";
 import { routes } from "../../app/routes";
 import type { AppNotification } from "../../domain/notification.types";
-import { getNotificationPresentation } from "../../domain/notificationPresentation";
+import {
+  formatUpdatedAgo,
+  getNotificationPresentation,
+} from "../../domain/notificationPresentation";
+import type { NotificationCategory } from "../../domain/notificationPresentation";
+import { formatDateTime } from "../../lib/formatters";
+import { Button } from "../ui/Button";
 import {
   useMarkAllNotificationsRead,
   useNotifications,
@@ -21,6 +27,7 @@ const categoryOf = (item: AppNotification) =>
   }).category;
 
 export const MARK_ALL_UNDO_MS = 5000;
+const UPDATED_REFRESH_MS = 30_000;
 
 type NotificationFilter = "all" | "unread" | "action" | "reminders";
 
@@ -45,6 +52,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
   const panelRef = useRef<HTMLElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const [prefsOpen, setPrefsOpen] = useState(false);
+  const [prefsCategory, setPrefsCategory] = useState<NotificationCategory | undefined>();
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [now, setNow] = useState(() => new Date());
   const [announcement, setAnnouncement] = useState("");
@@ -185,6 +193,19 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
     if (isOpen) panelRef.current?.focus();
   }, [isOpen]);
 
+  // Keep "Updated 2m ago" (and the rows' relative times) fresh while the panel is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    const timer = window.setInterval(() => setNow(new Date()), UPDATED_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [isOpen]);
+
+  const openSettings = (category?: NotificationCategory) => {
+    setPrefsCategory(category);
+    setIsOpen(false);
+    setPrefsOpen(true);
+  };
+
   const toggleNotifications = () => {
     if (!isOpen) {
       setNow(new Date());
@@ -272,6 +293,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
       {prefsOpen ? (
         <NotificationPreferencesDialog
           open
+          initialCategory={prefsCategory}
           onClose={() => {
             setPrefsOpen(false);
             bellRef.current?.focus();
@@ -296,6 +318,16 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
                   ? `${unreadCount} unread ${unreadCount === 1 ? "item" : "items"}`
                   : "All caught up"}
               </span>
+              {notificationsQuery.dataUpdatedAt > 0 ? (
+                <span className="notification-panel__updated">
+                  <time
+                    dateTime={new Date(notificationsQuery.dataUpdatedAt).toISOString()}
+                    title={formatDateTime(new Date(notificationsQuery.dataUpdatedAt).toISOString())}
+                  >
+                    {formatUpdatedAgo(notificationsQuery.dataUpdatedAt, now)}
+                  </time>
+                </span>
+              ) : null}
             </div>
             <div className="notification-panel__actions">
               <button
@@ -314,10 +346,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
                 className="notification-panel__icon notification-panel__settings"
                 type="button"
                 aria-label="Notification settings"
-                onClick={() => {
-                  setIsOpen(false);
-                  setPrefsOpen(true);
-                }}
+                onClick={() => openSettings()}
               >
                 <Settings aria-hidden="true" />
               </button>
@@ -363,9 +392,17 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
             </p>
           ) : null}
           {notificationsQuery.isError ? (
-            <p className="notification-panel__state notification-panel__state--error" role="alert">
-              Notifications are temporarily unavailable. Refresh to try again.
-            </p>
+            <div className="notification-panel__state notification-panel__state--error" role="alert">
+              <p>Notifications are temporarily unavailable. Refresh to try again.</p>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={notificationsQuery.isFetching}
+                onClick={() => void notificationsQuery.refetch()}
+              >
+                Try again
+              </Button>
+            </div>
           ) : null}
           {markAllRead.isError || markAllFailed ? (
             <p className="notification-panel__state notification-panel__state--error" role="alert">
@@ -381,13 +418,20 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
             aria-labelledby={`notification-tab-${filter}`}
           >
             {visible.length > 0 ? (
-              <NotificationList items={visible} now={now} actions={rowActions} />
+              <NotificationList
+                items={visible}
+                now={now}
+                actions={rowActions}
+                onOpenSettings={openSettings}
+              />
             ) : null}
           </div>
           <div className="notification-panel__footer">
             <Link
               className="notification-panel__view-all"
               to={routes.notifications}
+              aria-keyshortcuts="g n"
+              title="View all notifications (press g, then n)"
               onClick={() => setIsOpen(false)}
             >
               View all notifications

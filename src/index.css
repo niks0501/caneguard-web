@@ -13070,3 +13070,56 @@ input[type="checkbox"] {
 @media (max-width: 480px) {
   .farmer-case-panel__item > .button, .farmer-case-panel__actions > .button { width: 100%; }
 }
+
+/* Notification extras: freshness line, "why am I seeing this" panel, focused settings row. */
+.notification-panel__header > div:first-child > .notification-panel__updated {
+  margin-top: 2px;
+  font-size: var(--text-body-sm);
+}
+
+.notification-panel__state p {
+  margin: 0 0 var(--space-2, 8px);
+}
+
+.notification-row__reason {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0 10px 10px 52px;
+  padding: 8px 10px;
+  color: var(--color-text);
+  font-size: var(--text-body-sm);
+  line-height: 1.45;
+  background: var(--color-surface-muted);
+  border-left: 3px solid var(--color-primary);
+  border-radius: var(--radius-sm);
+}
+
+.notification-row__reason p {
+  margin: 0;
+}
+
+.notification-row__reason .pref-link {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+}
+
+.pref-table__row--focus th,
+.pref-table__row--focus td {
+  background: var(--color-primary-tint);
+}
+
+@media (pointer: coarse) {
+  .notification-row__reason .pref-link {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 420px) {
+  .notification-row__reason {
+    margin-left: 10px;
+  }
+}
