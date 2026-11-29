@@ -1,0 +1,102 @@
+{
+  "$id": "https://github.com/niks0501/caneguard-web/blob/main/docs/contracts/mobile-push-v1.json",
+  "artifact_format": "caneguard-json-contract",
+  "contract": "mobile-push-v1",
+  "version": 1,
+  "ability": "device:write",
+  "errors": {
+    "shape": { "message": "string", "code": "string" },
+    "codes": {
+      "UNAUTHENTICATED": 401,
+      "FORBIDDEN": 403,
+      "VALIDATION_ERROR": 422,
+      "UNKNOWN_CATEGORY": 422,
+      "IN_APP_ALWAYS_ON": 422,
+      "INVALID_TIME": 422
+    },
+    "throttled_status": 429
+  },
+  "devices": {
+    "put": {
+      "method": "PUT",
+      "path": "/api/v1/mobile/devices/{installation_id}",
+      "idempotent": true,
+      "throttle_per_minute": 20,
+      "request": {
+        "installation_id": { "in": "path", "type": "uuid", "required": true },
+        "expo_push_token": {
+          "type": "string",
+          "required": true,
+          "pattern": "^Expo(nent)?PushToken\\[[A-Za-z0-9_-]{8,}\\]$",
+          "max_length": 255
+        },
+        "platform": { "type": "string", "required": true, "enum": ["ios", "android"] },
+        "app_version": { "type": "string", "required": false, "nullable": true, "max_length": 32 }
+      },
+      "response": {
+        "status": 200,
+        "data_keys": ["installation_id", "platform", "app_version", "last_registered_at"],
+        "echoes_token": false
+      }
+    },
+    "delete": {
+      "method": "DELETE",
+      "path": "/api/v1/mobile/devices/{installation_id}",
+      "idempotent": true,
+      "throttle_per_minute": 20,
+      "response": { "status": 204, "body": "empty" }
+    }
+  },
+  "preferences": {
+    "paths": {
+      "mobile": "/api/v1/mobile/me/notification-preferences",
+      "web": "/api/v1/me/notification-preferences"
+    },
+    "methods": ["GET", "PATCH"],
+    "categories": ["action_needed", "advisory", "update", "reminder"],
+    "in_app": "always true; sending in_app false answers 422 IN_APP_ALWAYS_ON",
+    "defaults": {
+      "field_reporter": { "action_needed": true, "advisory": true, "update": false, "reminder": false },
+      "farmer": { "action_needed": true, "advisory": true, "update": false, "reminder": false },
+      "office": { "action_needed": false, "advisory": false, "update": false, "reminder": false },
+      "quiet_hours": { "enabled": true, "start": "21:00", "end": "06:00", "timezone": "Asia/Manila" }
+    },
+    "patch": {
+      "partial": true,
+      "time_pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+      "timezone": "IANA identifier",
+      "empty_body": "no change, 200"
+    },
+    "response_shape": {
+      "data": {
+        "categories": { "<category>": { "in_app": true, "push": "boolean" } },
+        "quiet_hours": { "enabled": "boolean", "start": "HH:MM", "end": "HH:MM", "timezone": "string" }
+      }
+    }
+  },
+  "push": {
+    "transport": "Expo push service",
+    "data": {
+      "kinds": ["single", "group", "summary"],
+      "keys": {
+        "single": ["kind", "notification_id", "event_type", "category", "case_uuid", "assignment_uuid", "action_id"],
+        "group": ["kind", "count", "event_type", "category"],
+        "summary": ["kind", "count", "category"]
+      },
+      "optional_keys": ["case_uuid", "assignment_uuid", "action_id"],
+      "single_destination": "resolve exactly as an inbox item with the same notification_id",
+      "group_and_summary_destination": "open the notification inbox"
+    },
+    "android_channel_ids": ["action_needed", "advisory", "update", "reminder"],
+    "priority": { "high": ["urgent", "high"], "default": ["normal", "low"] },
+    "push_events": [
+      "follow_up_due",
+      "field_validation_assigned",
+      "details_requested",
+      "advisory_available",
+      "office_review_completed",
+      "field_validation_assignment_changed"
+    ],
+    "privacy": "title and body carry only generic wording and the case reference code; never names, locations or free text"
+  }
+}
