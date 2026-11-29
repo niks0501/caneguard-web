@@ -170,6 +170,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+        Route::patch('/notifications/{notification}', [NotificationController::class, 'update'])
+            ->name('api.v1.notifications.update');
         Route::get('/reports', [ReportController::class, 'index']);
         Route::get('/reports/export', ReportExportController::class)
             ->name('api.v1.reports.export');
@@ -328,6 +330,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::patch('/mobile/notifications/{notification}/read', [MobileNotificationController::class, 'markRead'])
         ->middleware(['abilities:notification:read'])
         ->name('api.v1.mobile.notifications.read');
+    Route::patch('/mobile/notifications/{notification}', [MobileNotificationController::class, 'update'])
+        ->middleware(['abilities:notification:read'])
+        ->name('api.v1.mobile.notifications.update');
 });
 
 Route::prefix('v2')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->group(function () {

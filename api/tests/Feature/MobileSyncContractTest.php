@@ -293,6 +293,13 @@ class MobileSyncContractTest extends TestCase
                 $this->assertIsString($value, $path);
                 $this->assertContractDateTime($value, $path);
                 break;
+            case 'array':
+                $this->assertIsArray($value, $path);
+                $this->assertTrue(array_is_list($value), "{$path} is not a list");
+                foreach ($value as $index => $item) {
+                    $this->assertValue($spec['items'], $item, "{$path}[{$index}]");
+                }
+                break;
             case 'object':
                 $this->assertIsArray($value, $path);
                 foreach ($spec['required_keys'] as $key) {

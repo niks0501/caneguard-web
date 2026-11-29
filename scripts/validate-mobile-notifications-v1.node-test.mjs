@@ -40,6 +40,7 @@ const valid = {
       read_history_days: 60,
       max_rows: 500,
       cap_order: 'created_at descending, id descending',
+      archived: 'excluded',
     },
   },
   fields: {
@@ -66,6 +67,21 @@ const valid = {
     is_read: { type: 'boolean', required: true, nullable: false },
     read_at: { type: 'date-time', required: true, nullable: true },
     created_at: { type: 'date-time', required: true, nullable: true },
+    category: { type: 'string', required: false, nullable: false },
+    priority: { type: 'string', required: false, nullable: false },
+    title_key: { type: 'string', required: false, nullable: false },
+    params: { type: 'object', required: false, nullable: false },
+    actions: {
+      type: 'array',
+      required: false,
+      nullable: false,
+      unknown_ids: 'Clients must ignore an actions[].id they do not recognise.',
+      items: {
+        properties: { target: { properties: { type: { enum: ['assignment', 'case', 'report'] } } } },
+      },
+    },
+    group_key: { type: 'string', required: false, nullable: false },
+    archived_at: { type: 'date-time', required: false, nullable: true },
   },
   versioning: {},
 };
@@ -145,5 +161,35 @@ test('rejects a notification artifact missing a declared sync stamp key', () => 
       envelope: { ...valid.envelope, sync: { ...valid.envelope.sync, required_keys: ['before'] } },
     }),
     (error) => error.issues.some((issue) => issue.startsWith('envelope.sync.required_keys')),
+  );
+});
+
+test('rejects an additive notification field declared as required', () => {
+  assert.throws(
+    () => validateMobileNotificationsArtifact({
+      ...valid,
+      fields: { ...valid.fields, category: { ...valid.fields.category, required: true } },
+    }),
+    (error) => error.issues.includes('field category.required must be false (additive optional field)'),
+  );
+});
+
+test('rejects an actions field that does not tell clients to ignore unknown ids', () => {
+  assert.throws(
+    () => validateMobileNotificationsArtifact({
+      ...valid,
+      fields: { ...valid.fields, actions: { ...valid.fields.actions, unknown_ids: 'n/a' } },
+    }),
+    (error) => error.issues.includes('field actions.unknown_ids must tell clients to ignore unrecognised action ids'),
+  );
+});
+
+test('rejects a selection bound that stops excluding archived items', () => {
+  assert.throws(
+    () => validateMobileNotificationsArtifact({
+      ...valid,
+      envelope: { ...valid.envelope, selection: { ...valid.envelope.selection, archived: 'included' } },
+    }),
+    (error) => error.issues.includes('envelope.selection.archived must be excluded'),
   );
 });

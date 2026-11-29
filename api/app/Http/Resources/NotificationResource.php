@@ -2,6 +2,8 @@
 
 namespace App\Http\Resources;
 
+use App\Notifications\NotificationTaxonomy;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Notifications\DatabaseNotification;
@@ -16,6 +18,9 @@ class NotificationResource extends JsonResource
     {
         $data = is_array($this->data) ? $this->data : [];
         $title = $this->text($data['title'] ?? null) ?? 'CaneGuard notification';
+        $eventType = is_string($data['event_type'] ?? null) ? $data['event_type'] : null;
+        $taxonomy = NotificationTaxonomy::classify($eventType);
+        $caseUuid = is_string($data['report_uuid'] ?? null) ? $data['report_uuid'] : null;
 
         return [
             'id' => $this->id,
@@ -32,6 +37,13 @@ class NotificationResource extends JsonResource
             'is_read' => $this->read_at !== null,
             'read_at' => $this->read_at?->utc()->toISOString(),
             'created_at' => $this->created_at?->utc()->toISOString(),
+            'category' => $this->category ?? $taxonomy['category'],
+            'priority' => $this->priority ?? $taxonomy['priority'],
+            'title_key' => $eventType ?? 'unknown',
+            'params' => (object) NotificationTaxonomy::params($data),
+            'actions' => NotificationTaxonomy::actions($data),
+            'group_key' => $this->group_key ?? NotificationTaxonomy::groupKey($eventType, $caseUuid),
+            'archived_at' => $this->archived_at === null ? null : Carbon::parse($this->archived_at)->utc()->toISOString(),
         ];
     }
 

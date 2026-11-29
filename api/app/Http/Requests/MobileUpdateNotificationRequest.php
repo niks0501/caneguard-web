@@ -1,0 +1,13 @@
+<?php
+
+namespace App\Http\Requests;
+
+use App\Models\User;
+
+class MobileUpdateNotificationRequest extends UpdateNotificationRequest
+{
+    public function authorize(): bool
+    {
+        return $this->user()?->role === User::ROLE_FIELD_REPORTER;
+    }
+}
