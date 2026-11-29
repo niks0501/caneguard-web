@@ -783,4 +783,42 @@ describe("ApiReportsRepository", () => {
       await expect(repository().deleteAdvisory(advisoryDto.uuid)).rejects.toMatchObject({ status: 404 });
     });
   });
+
+  it("creates and withdraws detail requests", async () => {
+    const wire = {
+      uuid: "req-1", fields: ["crop_age"], message: "Needed", status: "open", answers: [], ignored_fields: [],
+      requested_by: { uuid: "u1", name: "Ana" }, answered_by: null,
+      requested_at: "2026-11-28T06:00:00Z", answered_at: null, closed_at: null,
+    };
+    const bodies: unknown[] = [];
+    const reportUuid = reportDetailDto.identity.uuid;
+    server.use(
+      http.post(`${baseUrl}/api/v1/reports/${reportUuid}/detail-requests`, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ data: wire, meta: { report_version: 3, report_updated_at: "2026-11-28T06:00:00Z" } }, { status: 201 });
+      }),
+      http.post(`${baseUrl}/api/v1/reports/${reportUuid}/detail-requests/req-1/withdraw`, () =>
+        HttpResponse.json({ data: { ...wire, status: "withdrawn", closed_at: "2026-11-28T07:00:00Z" } })),
+    );
+    const repository = new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+
+    const created = await repository.createDetailRequest(reportUuid, { fields: ["crop_age"], message: " Needed ", expectedVersion: 3 });
+    const withdrawn = await repository.withdrawDetailRequest(reportUuid, "req-1");
+
+    expect(bodies[0]).toEqual({ fields: ["crop_age"], message: "Needed", expected_version: 3 });
+    expect(created).toMatchObject({ uuid: "req-1", status: "open", requestedBy: { name: "Ana" } });
+    expect(withdrawn.status).toBe("withdrawn");
+  });
+
+  it("surfaces the detail request error code", async () => {
+    const reportUuid = reportDetailDto.identity.uuid;
+    server.use(
+      http.post(`${baseUrl}/api/v1/reports/${reportUuid}/detail-requests`, () =>
+        HttpResponse.json({ message: "open", code: "OPEN_REQUEST_EXISTS", detail_request_uuid: "x" }, { status: 409 })),
+    );
+    const repository = new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+
+    await expect(repository.createDetailRequest(reportUuid, { fields: ["crop_age"], expectedVersion: 1 }))
+      .rejects.toMatchObject({ status: 409, code: "OPEN_REQUEST_EXISTS" });
+  });
 });

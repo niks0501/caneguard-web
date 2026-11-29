@@ -545,4 +545,47 @@ describe("report mappers", () => {
     expect(legacyParsed.plotAreaMeasurement).toBeUndefined();
     expect(legacyParsed.affectedAreaHectares).toBe(12.5);
   });
+
+  it("maps detail requests, including unknown answers and PHP's empty-array answers", () => {
+    const person = { uuid: "u1", name: "Ana" };
+    const open = {
+      uuid: "r2", fields: ["crop_age"], message: "Needed", status: "open", answers: [], ignored_fields: [],
+      requested_by: person, answered_by: null, requested_at: "2026-11-28T06:00:00Z", answered_at: null, closed_at: null,
+    };
+    const answered = {
+      ...open, uuid: "r1", fields: ["crop_age", "cane_class"], status: "answered",
+      answers: { crop_age: { value: "7 months" }, cane_class: { unknown: true } },
+      ignored_fields: ["cane_class"], answered_by: person, answered_at: "2026-11-29T01:00:00Z",
+    };
+    const report = mapReportDetail(
+      reportDetailResponseSchema.parse({ data: { ...reportDetailDto, detail_requests: [open, answered] } }).data,
+    );
+
+    expect(report.detailRequests?.[0]).toMatchObject({ uuid: "r2", status: "open", answers: {}, requestedBy: person });
+    expect(report.detailRequests?.[1].answers).toEqual({ crop_age: { value: "7 months" }, cane_class: { unknown: true } });
+    expect(report.detailRequests?.[1].ignoredFields).toEqual(["cane_class"]);
+  });
+
+  it("accepts detail_request history entries", () => {
+    const parsed = reportDetailResponseSchema.parse({
+      data: {
+        ...reportDetailDto,
+        case_history: {
+          entries: [{
+            id: "details-requested-r1", type: "detail_request", type_label: "Details requested",
+            timestamp: "2026-11-28T06:00:00Z", actor: "Ana", fields: [{ label: "Details", value: "Crop age" }],
+          }],
+          available: true,
+          sources: { review_events: true, corrections: true, assignments: true, consults: true },
+        },
+      },
+    });
+    expect(mapReportDetail(parsed.data).caseHistory?.entries[0].type).toBe("detail_request");
+  });
+
+  it("rejects an unknown request status", () => {
+    expect(() => reportDetailResponseSchema.parse({
+      data: { ...reportDetailDto, detail_requests: [{ uuid: "x", fields: [], message: null, status: "nope", answers: null, ignored_fields: [], requested_by: null, answered_by: null, requested_at: "2026-11-28T06:00:00Z", answered_at: null, closed_at: null }] },
+    })).toThrow();
+  });
 });

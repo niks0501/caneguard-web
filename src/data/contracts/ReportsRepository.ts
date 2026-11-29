@@ -6,9 +6,11 @@ import type {
   AdvisoryDeleteResult,
   AdvisoryInput,
   AdvisoryUpdateInput,
+  DetailRequestInput,
   DiseaseReport,
   PaginatedReports,
   PossibleRecentMatches,
+  ReportDetailRequest,
   ReportFilters,
 } from "../../domain/report.types";
 import type {
@@ -58,6 +60,10 @@ export interface ReportsRepository {
     reportId: string,
     input: UpdateAffectedFieldsInput,
   ): Promise<UpdateAffectedFieldsResult>;
+  /** Asks the field reporter for missing details; never bumps the review version. */
+  createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest>;
+  /** Withdraws an open request; repeating the call is safe. */
+  withdrawDetailRequest(reportId: string, requestUuid: string): Promise<ReportDetailRequest>;
   /** Experimental aerial canopy check; supporting evidence only. */
   addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis>;
   removeAerialAnalysis(reportId: string, analysisUuid: string): Promise<{ removalId: string }>;
