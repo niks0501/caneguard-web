@@ -97,4 +97,27 @@ What a farmer is served:
 - Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Lock-screen push carries the reference code only, in the same language.
 - `PATCH .../read` and `read-all` mark the farmer's own items read and nothing else. They never change the inspector's Seen state.
 
+### Detecting the farmer feed
+
+A farmer app does not infer the feature from the role. It turns the inbox on when `user.capabilities` contains `farmer:notification`, in the sign-in response and in `GET /api/v1/mobile/auth/me`. The list is `["farmer:inquiry", "farmer:advisory", "farmer:notification"]` while all three switches are on; the third is absent while `caneguard.farmer.notifications_enabled` is off. Re-read `/auth/me` on launch: an existing farmer token gains the ability when the switch is turned on, and loses it when it is turned off (the routes answer `403` again, so the app should hide the inbox). Inspector sessions never carry this ability.
+
+### What a farmer item looks like
+
+The standard item shape, with the farmer-safe differences above. For example:
+
+```json
+{
+  "id": "...", "is_read": false, "created_at": "...", "category": "advisory", "priority": "normal", "group_key": "case:...",
+  "event_type": "advisory_available",
+  "title": "May payo mula sa opisina",
+  "message": "May payo ang opisina para sa inyong bukid (CG-20261202-AB12CD34). I-tap para basahin.",
+  "case": { "uuid": "...", "reference_code": "CG-20261202-AB12CD34" },
+  "assignment_uuid": null,
+  "advisory": { "uuid": "...", "title": "Cut and burn infected stalks", "content": "Remove infected stalks and keep tools clean." },
+  "actions": [ { "id": "read_advisory", "primary": true, "target": { "type": "case", "uuid": "..." } } ]
+}
+```
+
+A farmer has no case screen: `case` targets open a read-only advice page showing the advisory text and the reference code. Do not call any report, assignment or status route for a farmer.
+
 `GET /api/v1/mobile/auth/me` and the sign-in response add `user.notices.case_link` for a farmer while the switch is on: `{ en, tl, language }`. It is the privacy notice the farmer app shows (the screen is mobile work); the text is in [`farmer-case-link-v1.md`](farmer-case-link-v1.md).
