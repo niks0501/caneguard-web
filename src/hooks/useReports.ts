@@ -5,6 +5,7 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FarmerSearchInput,
   ReportFilters,
 } from "../domain/report.types";
 import type { UpdateAffectedFieldsInput } from "../domain/fieldSurvey.types";
@@ -271,5 +272,57 @@ export function useWithdrawDetailRequest(reportId: string) {
   return useMutation({
     mutationFn: (requestUuid: string) => reportsRepository.withdrawDetailRequest(reportId, requestUuid),
     onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+  });
+}
+
+const farmerSuggestionsKey = (reportId: string) => [...reportKeys.detail(reportId), "farmer-suggestions"] as const;
+const farmerSearchKey = (reportId: string) => [...reportKeys.detail(reportId), "farmer-search"] as const;
+
+function refreshFarmerLinks(queryClient: ReturnType<typeof useQueryClient>, reportId: string) {
+  return Promise.all([
+    invalidateReportDependentQueries(queryClient, { reportId }),
+    queryClient.invalidateQueries({ queryKey: farmerSuggestionsKey(reportId) }),
+    queryClient.invalidateQueries({ queryKey: farmerSearchKey(reportId) }),
+  ]);
+}
+
+/** Ranked hints from the typed farmer name. Never links anyone on its own. */
+export function useFarmerSuggestions(reportId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: farmerSuggestionsKey(reportId),
+    queryFn: () => reportsRepository.getFarmerSuggestions(reportId),
+    enabled,
+    staleTime: 30_000,
+  });
+}
+
+export function useFarmerSearch(reportId: string, input: FarmerSearchInput, enabled: boolean) {
+  const { query = "", barangay = "" } = input;
+
+  return useQuery({
+    queryKey: [...farmerSearchKey(reportId), query, barangay],
+    queryFn: () => reportsRepository.searchFarmers(reportId, { query, barangay }),
+    enabled,
+    staleTime: 15_000,
+  });
+}
+
+/** Linking changes the case's farmers and timeline, never its review version. */
+export function useLinkFarmer(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (farmerUuid: string) => reportsRepository.linkFarmer(reportId, farmerUuid),
+    onSuccess: () => refreshFarmerLinks(queryClient, reportId),
+  });
+}
+
+export function useUnlinkFarmer(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: { farmerUuid: string; reason: string }) =>
+      reportsRepository.unlinkFarmer(reportId, input.farmerUuid, input.reason),
+    onSuccess: () => refreshFarmerLinks(queryClient, reportId),
   });
 }

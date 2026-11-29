@@ -821,4 +821,80 @@ describe("ApiReportsRepository", () => {
     await expect(repository.createDetailRequest(reportUuid, { fields: ["crop_age"], expectedVersion: 1 }))
       .rejects.toMatchObject({ status: 409, code: "OPEN_REQUEST_EXISTS" });
   });
+
+  describe("farmer link", () => {
+    const reportId = "11111111-1111-4111-8111-111111111111";
+    const farmerUuid = "22222222-2222-4222-8222-222222222222";
+    const repository = () => new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+
+    it("sends the no-farmer-linked filter", async () => {
+      server.use(
+        http.get(`${baseUrl}/api/v1/reports`, ({ request }) => {
+          expect(new URL(request.url).searchParams.get("farmer_link")).toBe("none");
+          return HttpResponse.json(paginatedReportsDto);
+        }),
+      );
+
+      await repository().listReports({ farmerLink: "none" });
+    });
+
+    it("maps suggestions and search results without any email beyond the masked one", async () => {
+      const row = { uuid: farmerUuid, name: "Ana Reyes", barangay: "Aga", masked_email: "a***@example.test", barangay_match: true };
+      server.use(
+        http.get(`${baseUrl}/api/v1/reports/${reportId}/farmer-suggestions`, () => HttpResponse.json({ data: [row] })),
+        http.get(`${baseUrl}/api/v1/reports/${reportId}/farmer-search`, ({ request }) => {
+          const query = new URL(request.url).searchParams;
+          expect(query.get("q")).toBe("Ana");
+          expect(query.get("barangay")).toBe("Aga");
+          return HttpResponse.json({ data: [{ ...row, linked: true }] });
+        }),
+      );
+
+      expect(await repository().getFarmerSuggestions(reportId)).toEqual([
+        { uuid: farmerUuid, name: "Ana Reyes", barangay: "Aga", maskedEmail: "a***@example.test", barangayMatch: true },
+      ]);
+      const found = await repository().searchFarmers(reportId, { query: " Ana ", barangay: "Aga" });
+      expect(found[0]).toMatchObject({ linked: true, maskedEmail: "a***@example.test" });
+    });
+
+    it("links with 201 as changed, 200 as already linked, and carries warnings", async () => {
+      const data = { uuid: farmerUuid, name: "Ana Reyes", barangay: "Bilaran", masked_email: "a***@example.test", method: "office_linked", linked_at: "2026-12-02T01:00:00.000000Z" };
+      const warnings = [{ code: "BARANGAY_MISMATCH", message: "Differs." }];
+      let status = 201;
+      server.use(
+        http.post(`${baseUrl}/api/v1/reports/${reportId}/farmers`, async ({ request }) => {
+          expect(await request.json()).toEqual({ farmer_uuid: farmerUuid });
+          return HttpResponse.json({ data, warnings }, { status });
+        }),
+      );
+
+      const created = await repository().linkFarmer(reportId, farmerUuid);
+      expect(created).toMatchObject({ changed: true, warnings, farmer: { name: "Ana Reyes", maskedEmail: "a***@example.test" } });
+      status = 200;
+      expect((await repository().linkFarmer(reportId, farmerUuid)).changed).toBe(false);
+    });
+
+    it("unlinks with a trimmed reason and reports whether anything changed", async () => {
+      server.use(
+        http.delete(`${baseUrl}/api/v1/reports/${reportId}/farmers/${farmerUuid}`, async ({ request }) => {
+          expect(await request.json()).toEqual({ reason: "Wrong person" });
+          return HttpResponse.json({ data: null, meta: { changed: false } });
+        }),
+      );
+
+      expect(await repository().unlinkFarmer(reportId, farmerUuid, "  Wrong person ")).toEqual({ changed: false });
+    });
+
+    it("surfaces a refusal code from the server", async () => {
+      server.use(
+        http.post(`${baseUrl}/api/v1/reports/${reportId}/farmers`, () =>
+          HttpResponse.json({ message: "This farmer account is disabled.", code: "FARMER_DISABLED" }, { status: 422 })),
+      );
+
+      await expect(repository().linkFarmer(reportId, farmerUuid)).rejects.toMatchObject({
+        code: "FARMER_DISABLED",
+        status: 422,
+      });
+    });
+  });
 });

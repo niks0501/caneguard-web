@@ -20,6 +20,10 @@ export const cloneMockReport = (report: DiseaseReport): DiseaseReport => ({
     },
     inspector: { ...field.inspector },
   })) ?? [],
+  farmers: report.farmers?.map((farmer) => ({ ...farmer })),
+  caseHistory: report.caseHistory
+    ? { ...report.caseHistory, entries: report.caseHistory.entries.map((entry) => ({ ...entry })) }
+    : report.caseHistory,
   referral: report.referral
     ? {
         ...report.referral,

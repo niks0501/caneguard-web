@@ -6036,6 +6036,11 @@ body {
   color: var(--badge-correction-text);
 }
 
+.timeline-item--farmer_link .timeline-item__badge {
+  background: var(--badge-field-validation-bg);
+  color: var(--badge-field-validation-text);
+}
+
 
 /* T12 work-first surfaces. Operational links lead; history and technical evidence stay available. */
 
@@ -13029,4 +13034,39 @@ input[type="checkbox"] {
   .pref-table td { display: flex; gap: var(--space-2); justify-content: space-between; align-items: center; }
   .pref-table td::before { content: attr(data-label); color: var(--color-secondary-text); font-size: var(--text-body-sm); }
   .pref-times { flex-direction: column; }
+}
+
+/* Farmer on this case: link panel, dialogs and undo toast. Tokens only, so light and dark both follow. */
+.farmer-case-panel { display: grid; gap: var(--space-4); min-width: 0; }
+.farmer-case-panel__typed { display: grid; gap: var(--space-1); margin: 0; }
+.farmer-case-panel__typed dt { color: var(--color-secondary-text); font-size: var(--text-body-sm); }
+.farmer-case-panel__typed dd { margin: 0; overflow-wrap: anywhere; font-weight: 600; }
+.farmer-case-panel__list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.farmer-case-panel__item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); background: var(--color-surface-muted); border: 1px solid var(--color-border); border-radius: var(--radius-md); }
+.farmer-case-panel__item > div { min-width: 0; flex: 1 1 14rem; }
+.farmer-case-panel__name { margin: 0; overflow-wrap: anywhere; font-weight: 700; }
+.farmer-case-panel__meta { margin: var(--space-1) 0 0; overflow-wrap: anywhere; color: var(--color-secondary-text); font-size: var(--text-body-sm); }
+.farmer-case-panel__empty { margin: 0; color: var(--color-secondary-text); }
+.farmer-case-panel__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.farmer-toast { z-index: 70; }
+.farmer-search { display: grid; gap: var(--space-3); margin-bottom: var(--space-4); }
+.farmer-search__field { display: grid; gap: var(--space-1); }
+.farmer-search__field input { min-height: 44px; padding: var(--space-2) var(--space-3); color: var(--color-text); font: inherit; background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); }
+.farmer-pick-section { display: grid; gap: var(--space-2); margin-top: var(--space-4); }
+.farmer-pick-section h3 { margin: 0; font-size: var(--text-body); }
+.farmer-pick-list { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.farmer-pick { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); width: 100%; min-height: 44px; padding: var(--space-3); color: var(--color-text); font: inherit; text-align: left; background: var(--color-surface); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); cursor: pointer; }
+.farmer-pick:hover:not(:disabled) { background: var(--color-surface-soft); }
+.farmer-pick:disabled { color: var(--color-secondary-text); cursor: not-allowed; }
+.farmer-pick__name { font-weight: 700; overflow-wrap: anywhere; }
+.farmer-pick__meta { flex: 1 1 12rem; color: var(--color-secondary-text); font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.farmer-pick__tag { padding: 0 var(--space-2); color: var(--color-secondary-text); font-size: var(--text-body-sm); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); }
+.farmer-pick__tag--match { color: var(--color-success); background: var(--color-success-soft); border-color: var(--color-success); }
+.farmer-hint { margin: 0; color: var(--color-secondary-text); font-size: var(--text-body-sm); }
+.farmer-warning { margin: var(--space-3) 0; padding: var(--space-3); color: var(--color-warning); font-weight: 600; background: var(--color-warning-soft); border: 1px solid var(--color-warning); border-radius: var(--radius-md); }
+.farmer-confirm__question { margin: 0 0 var(--space-2); overflow-wrap: anywhere; }
+.farmer-confirm__area, .farmer-confirm__typed, .farmer-confirm__note { margin: var(--space-1) 0; color: var(--color-secondary-text); font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.farmer-pick:focus-visible, .farmer-search__field input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 480px) {
+  .farmer-case-panel__item > .button, .farmer-case-panel__actions > .button { width: 100%; }
 }

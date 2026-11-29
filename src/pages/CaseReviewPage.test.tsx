@@ -43,6 +43,10 @@ vi.mock("../hooks/useReports", () => ({
   useReport: vi.fn(),
   useUpdateReportReview: vi.fn(),
   useUpdateReportAffectedFields: vi.fn(),
+  useFarmerSuggestions: vi.fn(() => ({ data: [], isPending: false })),
+  useFarmerSearch: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useLinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useUnlinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
 }));
 vi.mock("../hooks/useFieldReporters", () => ({
   useFieldReporters: vi.fn(() => ({ data: [], isError: false })),
@@ -647,7 +651,8 @@ describe("CaseReviewPage", () => {
     expect(screen.getByText(report.modelVersion!)).not.toBeVisible();
     expect(screen.queryByText("Machine facts")).not.toBeInTheDocument();
     expect(screen.queryByText("Checklist consistency")).not.toBeInTheDocument();
-    expect(screen.getByText("Juan Dela Cruz")).toBeInTheDocument();
+    // The typed name appears in the farm facts and in the Farmer on this case panel.
+    expect(screen.getAllByText("Juan Dela Cruz")).toHaveLength(2);
     const locationField = screen.getByText("Location").closest(".detail-field");
     expect(locationField).toHaveTextContent("Brgy. Balaytigui, Nasugbu, Batangas");
     expect(screen.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(

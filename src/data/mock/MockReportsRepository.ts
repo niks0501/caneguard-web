@@ -10,6 +10,10 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FarmerCandidate,
+  FarmerLinkResult,
+  FarmerSearchInput,
+  LinkedFarmer,
   PaginatedReports,
   PossibleRecentMatch,
   PossibleRecentMatches,
@@ -146,6 +150,19 @@ function mockPossibleMatch(candidate: DiseaseReport, distanceMeters: number): Po
   };
 }
 
+/** Demo farmer accounts. Only name, barangay and a masked email are ever exposed. */
+const mockFarmerDirectory: ReadonlyArray<{ uuid: string; name: string; barangay: string; maskedEmail: string; eligible: boolean }> = [
+  { uuid: "00000000-0000-4000-8000-00000000f001", name: "Roberto Mendoza", barangay: "Balaytigui", maskedEmail: "r***@example.test", eligible: true },
+  { uuid: "00000000-0000-4000-8000-00000000f002", name: "Roberto M. Mendoza Jr.", barangay: "Bucana", maskedEmail: "r***@example.test", eligible: true },
+  { uuid: "00000000-0000-4000-8000-00000000f003", name: "Dante Alonzo", barangay: "Banilad", maskedEmail: "d***@example.test", eligible: true },
+  { uuid: "00000000-0000-4000-8000-00000000f004", name: "Maria Alonzo", barangay: "Banilad", maskedEmail: "m***@example.test", eligible: true },
+  { uuid: "00000000-0000-4000-8000-00000000f005", name: "Liza Bautista", barangay: "Bilaran", maskedEmail: "l***@example.test", eligible: true },
+  { uuid: "00000000-0000-4000-8000-00000000f006", name: "Roberto Disabled", barangay: "Balaytigui", maskedEmail: "r***@example.test", eligible: false },
+];
+
+const mockFarmerTokens = (value: string) =>
+  value.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((token) => token.length >= 2);
+
 export class MockReportsRepository implements ReportsRepository {
   private reports = mockReportStore;
   private advisories: MockAdvisory[] = seededAdvisories.map((advisory) => ({ ...advisory }));
@@ -261,6 +278,8 @@ export class MockReportsRepository implements ReportsRepository {
         const matchesReviewer =
           !filters?.reviewer ||
           report.fieldValidationAssignment?.assignee.uuid === filters.reviewer;
+        const matchesFarmerLink = filters?.farmerLink !== "none"
+          || (Boolean(report.farmerOrFarmOwnerName?.trim()) && (report.farmers?.length ?? 0) === 0);
         const matchesQueue = !filters?.queue
           || isInOperationalQueue(report, filters.queue, today);
         const matchesDisease =
@@ -291,6 +310,7 @@ export class MockReportsRepository implements ReportsRepository {
           matchesStatus &&
           matchesWorkflowStatus &&
           matchesReviewer &&
+          matchesFarmerLink &&
           matchesQueue &&
           matchesDisease &&
           matchesBarangay &&
@@ -626,6 +646,133 @@ export class MockReportsRepository implements ReportsRepository {
     };
     this.reports[duplicateIndex] = updated;
     return cloneMockReport(updated);
+  }
+
+  private candidate(report: DiseaseReport, farmer: (typeof mockFarmerDirectory)[number]): FarmerCandidate {
+    return {
+      uuid: farmer.uuid,
+      name: farmer.name,
+      barangay: farmer.barangay,
+      maskedEmail: farmer.maskedEmail,
+      barangayMatch: farmer.barangay.toLowerCase() === report.barangay.toLowerCase(),
+    };
+  }
+
+  private findReport(reportId: string): { index: number; report: DiseaseReport } {
+    const index = this.reports.findIndex((report) => report.uuid === reportId);
+    if (index === -1) throw new ApiError(`Report ${reportId} was not found.`, { status: 404 });
+    return { index, report: this.reports[index] };
+  }
+
+  async getFarmerSuggestions(reportId: string): Promise<FarmerCandidate[]> {
+    const { report } = this.findReport(reportId);
+    const typed = mockFarmerTokens(report.farmerOrFarmOwnerName ?? "");
+    const linked = new Set((report.farmers ?? []).map((farmer) => farmer.uuid));
+
+    return mockFarmerDirectory
+      .filter((farmer) => farmer.eligible && !linked.has(farmer.uuid))
+      .map((farmer) => ({
+        farmer,
+        overlap: mockFarmerTokens(farmer.name).filter((token) => typed.includes(token)).length,
+      }))
+      .filter((row) => row.overlap > 0)
+      .map((row) => ({ candidate: this.candidate(report, row.farmer), score: row.overlap * 2 }))
+      .sort((a, b) =>
+        b.score + Number(b.candidate.barangayMatch) - (a.score + Number(a.candidate.barangayMatch))
+        || a.candidate.name.localeCompare(b.candidate.name))
+      .slice(0, 5)
+      .map((row) => row.candidate);
+  }
+
+  async searchFarmers(reportId: string, input: FarmerSearchInput): Promise<FarmerCandidate[]> {
+    const { report } = this.findReport(reportId);
+    const query = input.query?.trim().toLowerCase() ?? "";
+    const barangay = input.barangay && input.barangay !== "all" ? input.barangay : "";
+    if (!query && !barangay) return [];
+    if (query && query.length < 3) {
+      throw new ApiError("The given data was invalid.", { status: 422, code: "VALIDATION_ERROR" });
+    }
+    const linked = new Set((report.farmers ?? []).map((farmer) => farmer.uuid));
+
+    return mockFarmerDirectory
+      .filter((farmer) => farmer.eligible)
+      .filter((farmer) => (!query || farmer.name.toLowerCase().includes(query)) && (!barangay || farmer.barangay === barangay))
+      .map((farmer) => ({ ...this.candidate(report, farmer), linked: linked.has(farmer.uuid) }));
+  }
+
+  async linkFarmer(reportId: string, farmerUuid: string): Promise<FarmerLinkResult> {
+    const { index, report } = this.findReport(reportId);
+    const account = mockFarmerDirectory.find((farmer) => farmer.uuid === farmerUuid);
+    if (!account) throw new ApiError("That farmer account was not found.", { status: 404, code: "FARMER_NOT_FOUND" });
+    if (!account.eligible) throw new ApiError("This farmer account is disabled.", { status: 422, code: "FARMER_DISABLED" });
+
+    const warnings = account.barangay.toLowerCase() === report.barangay.toLowerCase()
+      ? []
+      : [{
+          code: "BARANGAY_MISMATCH",
+          message: `This farmer's home barangay (${account.barangay}) differs from the case barangay (${report.barangay}). Check that this is the right person.`,
+        }];
+    const existing = report.farmers?.find((farmer) => farmer.uuid === farmerUuid);
+    if (existing) return { farmer: { ...existing }, warnings, changed: false };
+
+    const now = new Date().toISOString();
+    const farmer: LinkedFarmer = {
+      uuid: account.uuid,
+      name: account.name,
+      barangay: account.barangay,
+      maskedEmail: account.maskedEmail,
+      method: "office_linked",
+      linkedAt: now,
+    };
+    this.reports[index] = {
+      ...report,
+      farmers: [...(report.farmers ?? []), farmer],
+      caseHistory: this.withFarmerEvent(report, "Linked", `Linked farmer ${account.name}.`, now),
+    };
+
+    return { farmer: { ...farmer }, warnings, changed: true };
+  }
+
+  async unlinkFarmer(reportId: string, farmerUuid: string, reason: string): Promise<{ changed: boolean }> {
+    const { index, report } = this.findReport(reportId);
+    const trimmed = reason.trim();
+    if (!trimmed || trimmed.length > 200) {
+      throw new ApiError("The given data was invalid.", { status: 422, code: "VALIDATION_ERROR" });
+    }
+    const existing = report.farmers?.find((farmer) => farmer.uuid === farmerUuid);
+    if (!existing) return { changed: false };
+
+    this.reports[index] = {
+      ...report,
+      farmers: (report.farmers ?? []).filter((farmer) => farmer.uuid !== farmerUuid),
+      caseHistory: this.withFarmerEvent(report, "Unlinked", `Unlinked farmer ${existing.name}. Reason: ${trimmed}`),
+    };
+
+    return { changed: true };
+  }
+
+  private withFarmerEvent(report: DiseaseReport, action: string, notes: string, at = new Date().toISOString()) {
+    const history = report.caseHistory ?? {
+      entries: [],
+      available: true,
+      sources: { reviewEvents: true, corrections: true, assignments: true, consults: true },
+    };
+
+    return {
+      ...history,
+      entries: [
+        {
+          id: `farmer-link-${history.entries.length + 1}-${at}`,
+          type: "farmer_link" as const,
+          typeLabel: "Farmer link",
+          timestamp: at,
+          actor: "Maria Santos",
+          fields: [{ label: "Action", value: action }],
+          notes,
+        },
+        ...history.entries,
+      ],
+    };
   }
 
   async addAerialAnalysis(): Promise<AerialAnalysis> {
