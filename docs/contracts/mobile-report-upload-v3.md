@@ -41,11 +41,21 @@ The upload response and `GET /api/v1/reports/{report}` expose `plot_area_hectare
 
 ## Idempotency
 
-Idempotency is keyed on the reporter and `client_uuid`, exactly as in v2. A retry returns the original report (`200`) and writes nothing, including a different or missing `field_survey_client_uuid` or `farmer_user_uuid`; the first accepted link stands, a replay never adds a second farmer link, and a replay carries no `meta.warnings`. A corrected submission needs a new `client_uuid`.
+Idempotency is keyed on the reporter and `client_uuid`, exactly as in v2. A retry returns the original report (`200`) and writes nothing, including a different or missing `field_survey_client_uuid` or `farmer_user_uuid`; the first accepted link stands and a replay never adds a second farmer link. A replay carries the original farmer-link outcome (`data.farmer_link`, and the same `meta.warnings` when the link was rejected), stored with the report as the upload receipt, so a lost `201` loses nothing. A corrected submission needs a new `client_uuid`.
 
 ## Response
 
-The response is the v2 upload resource with one addition, `data.identity.field_survey_client_uuid` (UUID string or `null`), and an optional top-level `meta.warnings` (present only on the first, `201` response when the farmer link was rejected).
+The response is the v2 upload resource with one addition, `data.identity.field_survey_client_uuid` (UUID string or `null`), `data.farmer_link`, and an optional top-level `meta.warnings`.
+
+`data.farmer_link` is the upload receipt's link outcome, identical on the first `201` response and on every replay (`200`, including the minimal receipt a reporter who lost access gets, which also carries `replayed: true`):
+
+| `status` | `reason_code` | `meta.warnings` |
+|---|---|---|
+| `linked` | `null` | absent |
+| `rejected` | `NOT_A_FARMER`, `FARMER_DISABLED` or `FARMER_UNVERIFIED` | `[{ code: "FARMER_LINK_REJECTED", message }]` |
+| `not_requested` | `null` | absent |
+
+A report accepted before the receipt was recorded replays without `data.farmer_link`; read that as "unknown", not as "not requested". Older phones ignore the field. A replay never changes the outcome, whatever `farmer_user_uuid` the retry sends or however the farmer account changed since.
 
 ## Example
 

@@ -9,7 +9,7 @@ const repositoryRoot = path.resolve(
 const phpCommand = process.platform === 'win32' ? 'php.exe' : 'php';
 const result = spawnSync(
   phpCommand,
-  ['artisan', 'test', '--filter=MobileReportUpload(ContractTest|V2|V3)'],
+  ['artisan', 'test', '--filter=MobileReportUpload(ContractTest|V2|V3|FarmerLinkTest)'],
   {
     cwd: path.join(repositoryRoot, 'api'),
     stdio: 'inherit',
@@ -26,6 +26,6 @@ if (result.error) {
   process.exitCode = result.status || 1;
 } else {
   console.log(
-    '[consumer] PASS Laravel mobile report upload contract tests accepted the v1, V2 and V3 boundaries (including V3 upload and replay cases).',
+    '[consumer] PASS Laravel mobile report upload contract tests accepted the v1, V2 and V3 boundaries (including V3 upload, replay and farmer-link receipt cases).',
   );
 }

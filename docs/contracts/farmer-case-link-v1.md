@@ -63,7 +63,8 @@ Optional nullable UUID text part, added to `mobile-report-upload-v3` under `same
 ```
 
   `meta` is additive and present only when there is a warning. The link never fails the upload. A value that is not a UUID is still a normal `422` on `farmer_user_uuid`.
-- Replay (same `client_uuid`): returns the original report with `200`, creates no second link and carries no warning, whatever `farmer_user_uuid` the retry sends. A phone that lost the `201` should treat a missing link on the office side as "the office can link later".
+- Receipt: every v3 upload response carries `data.farmer_link`: `{ "status": "linked" | "rejected" | "not_requested", "reason_code": null | "NOT_A_FARMER" | "FARMER_DISABLED" | "FARMER_UNVERIFIED" }`. The outcome is stored with the report when it is accepted.
+- Replay (same `client_uuid`): returns the original report with `200`, creates no second link and returns the **original** `data.farmer_link` and the same `meta.warnings`, whatever `farmer_user_uuid` the retry sends and whatever happened to the farmer account since. A reporter who lost inspector access still gets the outcome in the minimal receipt. A report accepted before the receipt existed replays without `data.farmer_link` (unknown).
 
 ### Farmer capability
 

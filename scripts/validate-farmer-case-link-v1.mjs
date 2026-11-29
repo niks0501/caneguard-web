@@ -21,6 +21,8 @@ export function validateFarmerCaseLinkArtifact(contract, sources = {
   lookup: read('api/app/Actions/Reports/LookupInspectorFarmers.php'),
   lookupRequest: read('api/app/Http/Requests/MobileFarmerLookupRequest.php'),
   persist: read('api/app/Actions/Reports/PersistReport.php'),
+  reportModel: read('api/app/Models/Report.php'),
+  replay: read('api/app/Http/Middleware/ReplayAcceptedIntake.php'),
   upload: JSON.parse(read('docs/contracts/mobile-report-upload-v3.json')),
   notifications: JSON.parse(read('docs/contracts/mobile-notifications-v1.json')),
 }) {
@@ -82,6 +84,12 @@ export function validateFarmerCaseLinkArtifact(contract, sources = {
   }
   if (!sources.persist.includes(`FARMER_LINK_REJECTED = '${uploadField.rejected?.warning_code}'`) || uploadField.rejected?.warning_code !== 'FARMER_LINK_REJECTED') issues.push('warning code');
   if (uploadField.rejected?.report_saved !== true || uploadField.rejected?.link_created !== false) issues.push('a rejected link must never fail the upload');
+  const receipt = uploadField.receipt ?? {};
+  if (receipt.path !== 'data.farmer_link' || receipt.stored_with_report !== true || !same(receipt.statuses, ['linked', 'rejected', 'not_requested'])) issues.push('upload receipt');
+  for (const status of receipt.statuses ?? []) {
+    if (!sources.reportModel.includes(`'${status}'`)) issues.push(`receipt status ${status} is not declared by Report`);
+  }
+  if (!sources.replay.includes('farmer_link') || !String(uploadField.replay).includes('original receipt')) issues.push('replay must carry the stored receipt');
   if (!sources.model.includes("METHOD_INSPECTOR_CONFIRMED = 'inspector_confirmed'") || uploadField.link_method !== 'inspector_confirmed') issues.push('link method');
   const capability = inspector.farmer_capability ?? {};
   if (capability.detect !== `user.capabilities includes ${farmer.ability}` || capability.present_only_when_switch_on !== true) issues.push('capability detection');
