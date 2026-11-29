@@ -98,6 +98,14 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Report extends Model
 {
+    /**
+     * Non-fatal notes raised while the upload was persisted (for example a rejected
+     * farmer link). Never stored; read once by the upload response.
+     *
+     * @var array<int, array{code: string, message: string}>
+     */
+    public array $uploadWarnings = [];
+
     /** @use HasFactory<ReportFactory> */
     use HasFactory, HasUuids;
 

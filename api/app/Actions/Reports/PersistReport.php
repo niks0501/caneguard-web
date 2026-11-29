@@ -4,6 +4,7 @@ namespace App\Actions\Reports;
 
 use App\Actions\Notifications\CreateNewCaseNotifications;
 use App\Models\Report;
+use App\Models\ReportFarmer;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use Carbon\CarbonImmutable;
@@ -12,8 +13,11 @@ use Illuminate\Support\Facades\DB;
 
 class PersistReport
 {
+    public const FARMER_LINK_REJECTED = 'FARMER_LINK_REJECTED';
+
     public function __construct(
         private readonly CreateNewCaseNotifications $createNewCaseNotifications,
+        private readonly LinkReportFarmer $linkReportFarmer,
     ) {}
 
     /**
@@ -127,9 +131,39 @@ class PersistReport
                     ->all(),
             );
 
+            $this->linkInspectorConfirmedFarmer($reporter, $report, $data['farmer_user_uuid'] ?? null);
+
             $this->createNewCaseNotifications->handle($report);
 
             return $report;
         }, attempts: 3);
+    }
+
+    /**
+     * The inspector picked a registered farmer in person. The server still checks that
+     * the account is an active, verified farmer, but a bad pick never fails the upload:
+     * the report is kept, no link is made and the response carries a warning.
+     */
+    private function linkInspectorConfirmedFarmer(User $reporter, Report $report, mixed $farmerUuid): void
+    {
+        if (! is_string($farmerUuid) || $farmerUuid === '') {
+            return;
+        }
+
+        $farmer = User::query()->where('uuid', strtolower($farmerUuid))->first();
+
+        try {
+            if ($farmer === null) {
+                throw new FarmerLinkRefused('That farmer account was not found.', FarmerLinkRefused::NOT_A_FARMER);
+            }
+
+            $this->linkReportFarmer->handle($reporter, $report, $farmer, ReportFarmer::METHOD_INSPECTOR_CONFIRMED);
+        } catch (FarmerLinkRefused $refused) {
+            $report->uploadWarnings[] = [
+                'code' => self::FARMER_LINK_REJECTED,
+                'message' => 'The report was saved, but the farmer could not be linked: '.$refused->getMessage()
+                    .' The office can link a farmer later.',
+            ];
+        }
     }
 }
