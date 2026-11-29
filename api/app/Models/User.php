@@ -231,6 +231,16 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Cases an office reviewer has connected this farmer to.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function farmerCaseLinks(): HasMany
+    {
+        return $this->hasMany(ReportFarmer::class, 'farmer_user_id');
+    }
+
+    /**
      * @return HasMany<Report, $this>
      */
     public function submittedReports(): HasMany
