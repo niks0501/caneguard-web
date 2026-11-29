@@ -91,3 +91,51 @@ describe("mock advisory library", () => {
     })).rejects.toMatchObject({ status: 422, errors: { advisory_uuid: ["This advisory was removed from the office library. Pick another one."] } });
   });
 });
+
+describe("mock farmer link", () => {
+  const caseId = "00000000-0000-4000-8000-000000000001";
+  const roberto = "00000000-0000-4000-8000-00000000f001";
+  const disabled = "00000000-0000-4000-8000-00000000f006";
+
+  it("links idempotently, refuses a disabled farmer, and writes timeline entries", async () => {
+    const repository = new MockReportsRepository();
+
+    const first = await repository.linkFarmer(caseId, roberto);
+    const again = await repository.linkFarmer(caseId, roberto);
+    await expect(repository.linkFarmer(caseId, disabled)).rejects.toMatchObject({ code: "FARMER_DISABLED" });
+
+    expect(first.changed).toBe(true);
+    expect(again.changed).toBe(false);
+    const report = await repository.getReportById(caseId);
+    expect(report?.farmers).toHaveLength(1);
+    expect(report?.caseHistory?.entries.filter((entry) => entry.type === "farmer_link")).toHaveLength(1);
+
+    await repository.unlinkFarmer(caseId, roberto, "Wrong person");
+    expect(await repository.unlinkFarmer(caseId, roberto, "Again")).toEqual({ changed: false });
+    expect((await repository.getReportById(caseId))?.farmers).toHaveLength(0);
+  });
+
+  it("drives the backfill filter and its remaining count", async () => {
+    const repository = new MockReportsRepository();
+    const before = await repository.listReports({ farmerLink: "none", perPage: 100 });
+    expect(before.reports.every((report) => Boolean(report.farmerOrFarmOwnerName?.trim()))).toBe(true);
+    expect(before.reports.some((report) => report.uuid === caseId)).toBe(true);
+
+    await repository.linkFarmer(caseId, roberto);
+    const after = await repository.listReports({ farmerLink: "none", perPage: 100 });
+
+    expect(after.meta.total).toBe(before.meta.total - 1);
+    expect(after.reports.some((report) => report.uuid === caseId)).toBe(false);
+    await repository.unlinkFarmer(caseId, roberto, "Reset");
+  });
+
+  it("requires a reason and three letters to search", async () => {
+    const repository = new MockReportsRepository();
+    await repository.linkFarmer(caseId, roberto);
+
+    await expect(repository.unlinkFarmer(caseId, roberto, "  ")).rejects.toMatchObject({ status: 422 });
+    await expect(repository.searchFarmers(caseId, { query: "ro" })).rejects.toMatchObject({ status: 422 });
+    expect(await repository.searchFarmers(caseId, {})).toEqual([]);
+    await repository.unlinkFarmer(caseId, roberto, "Reset");
+  });
+});

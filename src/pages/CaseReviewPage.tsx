@@ -32,6 +32,7 @@ import { CropFactsGroup, FactGroup, type FactField } from "../components/reports
 import { summarizeCaseFieldMaps } from "../components/boundaries/fieldMapFreshness";
 import { createReturnContext, withReturnContext } from "../components/navigation/mapNavigationContext";
 import { returnLinkLabel, reviewQueueContext } from "../components/reports/reviewQueueContext";
+import { FarmerOnCasePanel } from "../components/reports/FarmerOnCasePanel";
 import { HistoricalReferralPanel } from "../components/reports/HistoricalReferralPanel";
 import { AskReporterModal, DetailRequestWaiting } from "../components/reports/DetailRequestParts";
 import { canAskReporter, detailProvenanceFor, detailRequestFieldLabels, openDetailRequest } from "../domain/detailRequests";
@@ -609,6 +610,7 @@ function CaseReviewContent() {
     correction: visibleHistoryEntries.filter((e) => e.type === "correction").length,
     aerial: visibleHistoryEntries.filter((e) => e.type === "aerial").length,
     detail_request: visibleHistoryEntries.filter((e) => e.type === "detail_request").length,
+    farmer_link: visibleHistoryEntries.filter((e) => e.type === "farmer_link").length,
   };
 
   const mapUrl = report ? mapUrlFor(report) : null;
@@ -1114,6 +1116,16 @@ function CaseReviewContent() {
                         Details ({historyCounts.detail_request})
                       </button>
                     ) : null}
+                    {historyCounts.farmer_link > 0 ? (
+                      <button
+                        type="button"
+                        className={`filter-chip ${historyFilter === "farmer_link" ? "is-active" : ""}`}
+                        aria-pressed={historyFilter === "farmer_link"}
+                        onClick={() => setHistoryFilter("farmer_link")}
+                      >
+                        Farmer link ({historyCounts.farmer_link})
+                      </button>
+                    ) : null}
                     {report.aerialAnalyses !== undefined || historyCounts.aerial > 0 ? (
                       <button
                         type="button"
@@ -1400,6 +1412,8 @@ function CaseReviewContent() {
                     <BeforeAfterPanels report={report} completion={report.fieldValidationAssignment.completion} />
                   </section>
                 ) : null}
+
+        <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} />
 
         <ReviewDecisionForm
           key={report.uuid}

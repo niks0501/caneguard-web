@@ -3,7 +3,9 @@ import type {
   AerialAnalysis,
   Advisory,
   DiseaseReport,
+  FarmerCandidate,
   IdentificationGap,
+  LinkedFarmer,
   PaginationMeta,
   ReportCaseHistory,
   ReportDetailRequest,
@@ -11,6 +13,8 @@ import type {
 import type { InspectorBoundaryAttachment, ReportAffectedField } from "../../../domain/fieldSurvey.types";
 import type {
   AdvisoryDto,
+  FarmerCandidateDto,
+  LinkedFarmerDto,
   ReportDetailDto,
   ReportDetailRequestDto,
   ReportListItemDto,
@@ -91,6 +95,28 @@ export function mapDetailRequest(dto: ReportDetailRequestDto): ReportDetailReque
     requestedAt: dto.requested_at,
     answeredAt: dto.answered_at,
     closedAt: dto.closed_at,
+  };
+}
+
+export function mapLinkedFarmer(dto: LinkedFarmerDto): LinkedFarmer {
+  return {
+    uuid: dto.uuid,
+    name: dto.name,
+    barangay: dto.barangay,
+    maskedEmail: dto.masked_email ?? null,
+    method: dto.method,
+    linkedAt: dto.linked_at,
+  };
+}
+
+export function mapFarmerCandidate(dto: FarmerCandidateDto): FarmerCandidate {
+  return {
+    uuid: dto.uuid,
+    name: dto.name,
+    barangay: dto.barangay,
+    maskedEmail: dto.masked_email ?? null,
+    barangayMatch: dto.barangay_match,
+    ...(dto.linked === undefined ? {} : { linked: dto.linked }),
   };
 }
 
@@ -371,6 +397,7 @@ export function mapReportDetail(
     machineFacts: mapMachineFacts(dto.machine_facts),
     caseHistory: mapCaseHistory(dto.case_history),
     detailRequests: dto.detail_requests?.map(mapDetailRequest),
+    farmers: dto.farmers?.map(mapLinkedFarmer),
     attentionBand: dto.attention_band ?? null,
     attentionBandReasons: dto.attention_band_reasons ?? [],
     identificationGap: mapIdentificationGap(dto.identification_gap),

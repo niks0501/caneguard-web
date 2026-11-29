@@ -370,6 +370,38 @@ export const detailRequestResponseSchema = z.object({
   }).optional(),
 });
 
+export const linkedFarmerSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  barangay: z.string().nullable(),
+  masked_email: z.string().nullable().optional(),
+  method: z.string(),
+  linked_at: z.iso.datetime({ offset: true }),
+});
+
+export const farmerCandidateSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  barangay: z.string().nullable(),
+  masked_email: z.string().nullable().optional(),
+  barangay_match: z.boolean(),
+  linked: z.boolean().optional(),
+});
+
+export type LinkedFarmerDto = z.infer<typeof linkedFarmerSchema>;
+export type FarmerCandidateDto = z.infer<typeof farmerCandidateSchema>;
+
+export const farmerCandidatesResponseSchema = z.object({ data: z.array(farmerCandidateSchema) });
+
+export const farmerLinkResponseSchema = z.object({
+  data: linkedFarmerSchema,
+  warnings: z.array(z.object({ code: z.string(), message: z.string() })).default([]),
+});
+
+export const farmerUnlinkResponseSchema = z.object({
+  meta: z.object({ changed: z.boolean() }),
+});
+
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
   type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link"]),
@@ -600,6 +632,7 @@ export const reportDetailSchema = z.object({
   referral: reportReferralSchema.nullable().optional(),
   consults: z.array(reportConsultSchema).optional(),
   review_events: z.array(reportReviewEventSchema).optional(),
+  farmers: z.array(linkedFarmerSchema).optional(),
   version: z.number().int().nonnegative(),
   review_claim: z.object({
     claimed_by: z.object({ uuid: z.string(), name: z.string() }).nullable(),

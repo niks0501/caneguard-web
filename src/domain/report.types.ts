@@ -487,6 +487,47 @@ export interface DiseaseReport {
   /** Latest first. Absent on mock and older payloads. */
   detailRequests?: ReportDetailRequest[];
   identificationGap?: IdentificationGap;
+  /** Registered farmer accounts an office reviewer connected to this case. Absent on older payloads. */
+  farmers?: LinkedFarmer[];
+}
+
+/** A farmer connected to a case. Only name, barangay and a masked email are ever shown. */
+export interface LinkedFarmer {
+  uuid: string;
+  name: string;
+  barangay: string | null;
+  maskedEmail: string | null;
+  method: string;
+  linkedAt: string;
+}
+
+/** A farmer the office may connect to a case. */
+export interface FarmerCandidate {
+  uuid: string;
+  name: string;
+  barangay: string | null;
+  maskedEmail: string | null;
+  /** The farmer's home barangay equals the case barangay. */
+  barangayMatch: boolean;
+  /** Search results only: already connected to this case. */
+  linked?: boolean;
+}
+
+export interface FarmerLinkWarning {
+  code: string;
+  message: string;
+}
+
+export interface FarmerLinkResult {
+  farmer: LinkedFarmer;
+  warnings: FarmerLinkWarning[];
+  /** False when the farmer was already connected. */
+  changed: boolean;
+}
+
+export interface FarmerSearchInput {
+  query?: string;
+  barangay?: string;
 }
 
 export interface ReportReviewEvent {
@@ -531,6 +572,8 @@ export interface ReportFilters {
   /** Map handoff: matching reports split by usable coordinate availability. */
   location?: "located" | "unlocated" | "all";
   barangay?: string | "all";
+  /** Backfill queue: cases that name a farmer but have no linked farmer account. */
+  farmerLink?: "none";
   dateFrom?: string;
   dateTo?: string;
   sort?: ReportSort;

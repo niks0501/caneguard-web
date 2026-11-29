@@ -41,6 +41,7 @@ const staffClassifiedConditionSchema = z.enum([
   "unable_to_classify",
 ]);
 const reportedConcernSchema = z.enum(["rssi"]);
+const farmerLinkSchema = z.enum(["none"]);
 const workflowStatusSchema = z.enum(workflowStatusValues);
 const reviewerSchema = z.string().trim().min(1).max(120);
 const calendarMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
@@ -86,6 +87,7 @@ export function parseReportListUrl(
     "authority_classified_condition",
   );
   const rawReportedConcern = optionalValue(searchParams, "concern");
+  const rawFarmerLink = optionalValue(searchParams, "farmer_link");
   const rawWorkflowStatus = optionalValue(searchParams, "workflow_status");
   const rawReviewer = optionalValue(searchParams, "reviewer");
   const rawCalendarMonth = optionalValue(searchParams, "calendar_month");
@@ -109,6 +111,7 @@ export function parseReportListUrl(
   const reportedConcern = rawReportedConcern
     ? reportedConcernSchema.safeParse(rawReportedConcern)
     : null;
+  const farmerLink = rawFarmerLink ? farmerLinkSchema.safeParse(rawFarmerLink) : null;
   const workflowStatus = rawWorkflowStatus
     ? workflowStatusSchema.safeParse(rawWorkflowStatus)
     : null;
@@ -135,6 +138,7 @@ export function parseReportListUrl(
     Boolean(fieldValidationState && !fieldValidationState.success) ||
     Boolean(staffClassifiedCondition && !staffClassifiedCondition.success) ||
     Boolean(reportedConcern && !reportedConcern.success) ||
+    Boolean(farmerLink && !farmerLink.success) ||
     Boolean(workflowStatus && !workflowStatus.success) ||
     Boolean(reviewer && !reviewer.success) ||
     Boolean(calendarMonth && !calendarMonth.success) ||
@@ -173,6 +177,7 @@ export function parseReportListUrl(
       reportedConcern: reportedConcern?.success
         ? reportedConcern.data
         : undefined,
+      farmerLink: farmerLink?.success ? farmerLink.data : undefined,
       workflowStatus: workflowStatus?.success
         ? workflowStatus.data
         : undefined,
@@ -194,6 +199,7 @@ export function parseReportListUrl(
         rawFieldValidationState ||
         rawStaffClassifiedCondition ||
         rawReportedConcern ||
+        rawFarmerLink ||
         rawWorkflowStatus ||
         rawReviewer,
     ),

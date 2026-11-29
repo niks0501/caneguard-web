@@ -71,6 +71,7 @@ type FilterKey =
   | "field_validation_state"
   | "authority_classified_condition"
   | "concern"
+  | "farmer_link"
   | "predicted_label"
   | "barangay"
   | "location"
@@ -134,6 +135,7 @@ type ReportFilterChip = Omit<AppliedFilterChip, "key"> & { key: FilterKey };
 /** URL filter keys the side panel hosts. */
 const panelFilterKeys: ReadonlySet<FilterKey> = new Set<FilterKey>([
   "concern",
+  "farmer_link",
   "workflow_status",
   "predicted_label",
   "authority_classified_condition",
@@ -155,6 +157,7 @@ function appliedFilterChips(
   if (filters.queue) add("queue", `Queue: ${queueLabels[filters.queue]}`);
   if (filters.search?.trim()) add("search", `Search: ${filters.search.trim()}`);
   if (filters.reportedConcern) add("concern", "Reported concern: RSSI");
+  if (filters.farmerLink === "none") add("farmer_link", "No farmer linked");
   if (filters.workflowStatus && filters.workflowStatus !== "all") {
     add("workflow_status", `Status: ${workflowStatusLabels[filters.workflowStatus]}`);
   }
@@ -473,7 +476,9 @@ export function SubmittedReportsPage({
             <h2 id="report-table-heading">{activeQueueLabel ?? (isMonitoring ? "List" : "Recent cases")}</h2>
           </div>
           <span>
-            {activeQueueLabel
+            {urlState.filters.farmerLink === "none" && meta && hasDisplayableData
+              ? `${meta.total} ${meta.total === 1 ? "case still needs" : "cases still need"} a farmer linked`
+              : activeQueueLabel
               ? "Filtered operational workspace"
               : meta && hasDisplayableData
                 ? `${meta.total} matching ${
@@ -547,6 +552,14 @@ export function SubmittedReportsPage({
             >
               <option value="">Any reported concern</option>
               <option value="rssi">RSSI</option>
+            </SelectFilter>
+            <SelectFilter
+              label="Farmer account"
+              value={urlState.filters.farmerLink ?? ""}
+              onChange={(event) => updateFilter("farmer_link", event.target.value)}
+            >
+              <option value="">Any case</option>
+              <option value="none">No farmer linked</option>
             </SelectFilter>
             <SelectFilter
               label="Status"

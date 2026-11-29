@@ -13,6 +13,9 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FarmerCandidate,
+  FarmerLinkResult,
+  FarmerSearchInput,
   PaginatedReports,
   PossibleRecentMatches,
   ReportDetailRequest,
@@ -27,6 +30,8 @@ import { mapPossibleRecentMatches } from "./mappers/duplicate.mapper";
 import {
   mapAdvisory,
   mapAerialAnalysis,
+  mapFarmerCandidate,
+  mapLinkedFarmer,
   mapPaginationMeta,
   mapReportAffectedField,
   mapDetailRequest,
@@ -41,6 +46,9 @@ import {
   aerialAnalysisResponseSchema,
   aerialRemovalResponseSchema,
   detailRequestResponseSchema,
+  farmerCandidatesResponseSchema,
+  farmerLinkResponseSchema,
+  farmerUnlinkResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
   reportListResponseSchema,
@@ -86,6 +94,7 @@ function toQueryParams(
       filters.barangay && filters.barangay !== "all"
         ? filters.barangay
         : undefined,
+    farmer_link: filters.farmerLink,
     location:
       filters.location && filters.location !== "all"
         ? filters.location
@@ -370,6 +379,51 @@ export class ApiReportsRepository implements ReportsRepository {
     );
 
     return mapDetailRequest(detailRequestResponseSchema.parse(response.data).data);
+  }
+
+  async getFarmerSuggestions(reportId: string): Promise<FarmerCandidate[]> {
+    const response = await this.client.get(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmer-suggestions`,
+    );
+
+    return farmerCandidatesResponseSchema.parse(response.data).data.map(mapFarmerCandidate);
+  }
+
+  async searchFarmers(reportId: string, input: FarmerSearchInput): Promise<FarmerCandidate[]> {
+    const response = await this.client.get(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmer-search`,
+      {
+        params: {
+          q: input.query?.trim() || undefined,
+          barangay: input.barangay && input.barangay !== "all" ? input.barangay : undefined,
+        },
+      },
+    );
+
+    return farmerCandidatesResponseSchema.parse(response.data).data.map(mapFarmerCandidate);
+  }
+
+  async linkFarmer(reportId: string, farmerUuid: string): Promise<FarmerLinkResult> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmers`,
+      { farmer_uuid: farmerUuid },
+    );
+    const body = farmerLinkResponseSchema.parse(response.data);
+
+    return {
+      farmer: mapLinkedFarmer(body.data),
+      warnings: body.warnings,
+      changed: response.status === 201,
+    };
+  }
+
+  async unlinkFarmer(reportId: string, farmerUuid: string, reason: string): Promise<{ changed: boolean }> {
+    const response = await this.client.delete(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmers/${encodeURIComponent(farmerUuid)}`,
+      { data: { reason: reason.trim() } },
+    );
+
+    return { changed: farmerUnlinkResponseSchema.parse(response.data).meta.changed };
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

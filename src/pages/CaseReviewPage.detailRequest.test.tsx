@@ -39,6 +39,10 @@ vi.mock("../hooks/useReports", () => ({
   useReport: vi.fn(),
   useUpdateReportReview: vi.fn(),
   useUpdateReportAffectedFields: vi.fn(),
+  useFarmerSuggestions: vi.fn(() => ({ data: [], isPending: false })),
+  useFarmerSearch: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useLinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useUnlinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useCreateDetailRequest: vi.fn(() => ({ mutateAsync: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
   useWithdrawDetailRequest: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
 }));
