@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\MobileAuthController;
 use App\Http\Controllers\Api\V1\MobileDeviceController;
 use App\Http\Controllers\Api\V1\MobileFarmerAdvisoryController;
 use App\Http\Controllers\Api\V1\MobileFarmerInquiryController;
+use App\Http\Controllers\Api\V1\MobileFarmerLookupController;
 use App\Http\Controllers\Api\V1\MobileFieldSurveyController;
 use App\Http\Controllers\Api\V1\MobileFieldSurveyOfficeStatusController;
 use App\Http\Controllers\Api\V1\MobileFieldValidationAssignmentController;
@@ -334,6 +335,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/reports/possible-matches', MobilePossibleRecentMatchesController::class)
         ->middleware(['abilities:report:submit'])
         ->name('api.v1.mobile.reports.possible-matches');
+    Route::get('/mobile/farmers/lookup', MobileFarmerLookupController::class)
+        ->middleware(['abilities:report:submit', 'throttle:30,1'])
+        ->name('api.v1.mobile.farmers.lookup');
     Route::get('/mobile/reports/statuses', MobileReportStatusController::class)
         ->middleware(['abilities:report:status']);
     Route::get('/mobile/map-tiles/{z}/{x}/{y}.png', MobileMapTileController::class)

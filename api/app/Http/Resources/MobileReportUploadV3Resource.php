@@ -13,4 +13,17 @@ class MobileReportUploadV3Resource extends MobileReportUploadResource
 
         return $payload;
     }
+
+    /**
+     * Top-level, additive: `meta.warnings` is present only when the upload raised a
+     * non-fatal warning, such as a rejected farmer link.
+     *
+     * @return array<string, mixed>
+     */
+    public function with(Request $request): array
+    {
+        return $this->resource->uploadWarnings === []
+            ? []
+            : ['meta' => ['warnings' => $this->resource->uploadWarnings]];
+    }
 }
