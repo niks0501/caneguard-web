@@ -18,6 +18,10 @@ export function validateFarmerCaseLinkArtifact(contract, sources = {
   model: read('api/app/Models/ReportFarmer.php'),
   suggestions: read('api/app/Actions/Reports/FindReportFarmerCandidates.php'),
   copy: read('api/app/Support/FarmerNotificationCopy.php'),
+  lookup: read('api/app/Actions/Reports/LookupInspectorFarmers.php'),
+  lookupRequest: read('api/app/Http/Requests/MobileFarmerLookupRequest.php'),
+  persist: read('api/app/Actions/Reports/PersistReport.php'),
+  upload: JSON.parse(read('docs/contracts/mobile-report-upload-v3.json')),
   notifications: JSON.parse(read('docs/contracts/mobile-notifications-v1.json')),
 }) {
   const issues = [];
@@ -57,6 +61,30 @@ export function validateFarmerCaseLinkArtifact(contract, sources = {
     if (typeof farmer.notice?.[language] !== 'string' || farmer.notice[language].length < 40) issues.push(`notice ${language}`);
     if (!sources.copy.includes(farmer.notice[language].replaceAll("'", "\\'"))) issues.push(`notice ${language} differs from FarmerNotificationCopy`);
   }
+
+  const inspector = contract.inspector ?? {};
+  const lookup = inspector.lookup ?? {};
+  const lookupRoute = sources.routes.match(/Route::get\('\/mobile\/farmers\/lookup'.*?;/s)?.[0] ?? '';
+  if (lookup.path !== '/api/v1/mobile/farmers/lookup' || lookupRoute === '') issues.push('lookup route');
+  if (!lookupRoute.includes(`throttle:${lookup.throttle_per_minute},1`) || lookup.throttle_per_minute !== 30) issues.push('lookup throttle');
+  if (!lookupRoute.includes('abilities:report:submit')) issues.push('lookup ability');
+  if (sources.routes.indexOf(lookupRoute) < sources.routes.indexOf("'inspector.access'")) issues.push('lookup must sit in an inspector.access group');
+  if (lookup.max_results !== 20 || !sources.lookup.includes('MAX_RESULTS = 20')) issues.push('lookup cap');
+  if (lookup.request?.q?.min_length_after_trim !== 3 || !sources.lookup.includes('MIN_QUERY_LENGTH = 3')) issues.push('lookup minimum');
+  if (!sources.lookupRequest.includes("'QUERY_TOO_SHORT'") || lookup.errors?.QUERY_TOO_SHORT !== 422) issues.push('QUERY_TOO_SHORT');
+  if (!same(lookup.item_fields, ['uuid', 'name', 'barangay']) || !same(inspector.pii_in_results, ['name', 'barangay'])) issues.push('lookup must return only uuid, name and barangay');
+  const uploadField = inspector.upload_field ?? {};
+  const v3Field = sources.upload.fields?.[uploadField.field];
+  if (uploadField.field !== 'farmer_user_uuid' || uploadField.required !== false || uploadField.nullable !== true || v3Field?.type !== 'uuid' || v3Field?.required !== false || v3Field?.nullable !== true) issues.push('upload field differs from mobile-report-upload-v3');
+  if (!sources.upload.authority?.client_owned?.includes(uploadField.field)) issues.push('upload field is not client-owned in v3');
+  for (const older of ['v1', 'v2']) {
+    if (JSON.parse(read(`docs/contracts/mobile-report-upload-${older}.json`)).fields?.[uploadField.field] !== undefined) issues.push(`${older} must not declare the farmer link`);
+  }
+  if (!sources.persist.includes(`FARMER_LINK_REJECTED = '${uploadField.rejected?.warning_code}'`) || uploadField.rejected?.warning_code !== 'FARMER_LINK_REJECTED') issues.push('warning code');
+  if (uploadField.rejected?.report_saved !== true || uploadField.rejected?.link_created !== false) issues.push('a rejected link must never fail the upload');
+  if (!sources.model.includes("METHOD_INSPECTOR_CONFIRMED = 'inspector_confirmed'") || uploadField.link_method !== 'inspector_confirmed') issues.push('link method');
+  const capability = inspector.farmer_capability ?? {};
+  if (capability.detect !== `user.capabilities includes ${farmer.ability}` || capability.present_only_when_switch_on !== true) issues.push('capability detection');
 
   if (issues.length > 0) {
     throw new Error(`farmer-case-link-v1 is invalid: ${issues.join('; ')}`);

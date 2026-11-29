@@ -299,6 +299,7 @@
       "switch": "caneguard.farmer.notifications_enabled",
       "switch_default": false,
       "ability": "farmer:notification",
+      "detect": "user.capabilities includes farmer:notification (sign-in response and GET /api/v1/mobile/auth/me)",
       "event_types": [
         "advisory_available",
         "office_review_completed"

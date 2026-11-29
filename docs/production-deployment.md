@@ -222,5 +222,8 @@ To reverse a row by hand, read its old value from the audit table (`WHERE reason
 
 Bucket E lists each affected sealed week with its code (for example `2026-W40`), version and the change in affected hectares that week would see. The command never edits those versions. If the office wants the corrected figures in an official report, it reissues a new version for that week by hand. A survey that says it was measured but has no figure is reported as needing manual review and left unchanged; the command then exits non-zero.
 
+## Farmer notifications switch
+`CANEGUARD_FARMER_NOTIFICATIONS_ENABLED` ships `false`. Do not turn it on until the product owner has approved the Tagalog copy and a farmer app is released; the steps, checks and rollback are in [`farmer-notifications-runbook.md`](farmer-notifications-runbook.md).
+
 ## Explicit exclusions
 No Android app build, Mobile integration, SRA roster provisioning, district changes, seeding, Reverb launch, or database reset. District and first-admin creation happen only through `caneguard:bootstrap` above.

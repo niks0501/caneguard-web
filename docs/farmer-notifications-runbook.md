@@ -1,0 +1,50 @@
+# Farmer notifications runbook
+
+Farmers the office has linked to a case can receive two notifications: advice the office chose (`advisory_available`) and the end of the office review (`office_review_completed`). The feature ships off. This runbook turns it on, checks it, and turns it off. The rules are in [`contracts/farmer-case-link-v1.md`](contracts/farmer-case-link-v1.md) and [`contracts/mobile-notifications-v1.md`](contracts/mobile-notifications-v1.md#farmer-audience).
+
+## Before you turn it on
+
+Do all of these first. Turning the switch on is a production change that reaches farmers' phones.
+
+1. **The product owner approves the Tagalog copy.** Every Tagalog string a farmer reads lives in `api/app/Support/FarmerNotificationCopy.php` (inbox titles and messages, lock-screen push, the grouped and summary lines, and the privacy notice). They are drafts until approved. Change them in that file only, and print the full list with `FarmerNotificationCopy::approvalList()` to review them beside the English. Farmers default to Tagalog when they have not chosen a language, so unapproved copy is what most farmers would see.
+2. **A farmer app is released** that reads `farmer:notification` from `user.capabilities` and shows the inbox. Without it, turning the switch on does nothing visible, and farmers' tokens only gain a new ability.
+3. **Push is ready** if you want lock-screen alerts. Production runs no queue worker today, so push needs one first: a supervised worker, the scheduler running (see the scheduler section of [`production-deployment.md`](production-deployment.md#scheduler-for-reminders-follow-up-due-notifications-and-pruning)), and `EXPO_PUSH_ENABLED=true` with FCM/APNs credentials uploaded to Expo. Without push the in-app inbox still works.
+4. **Linking has started.** Nothing reaches a farmer until the office or an inspector links them to a case. Linking never replays older events.
+5. The privacy question for the link (Data Privacy Act notice or consent) is answered by the owner. The farmer account shows a short notice (`user.notices.case_link`) while the switch is on.
+
+## Turn it on
+
+1. Set in the server's shared `.env` (`api/.env.example` documents the key):
+
+   ```
+   CANEGUARD_FARMER_NOTIFICATIONS_ENABLED=true
+   ```
+
+2. Make the release pick it up. Each deploy runs `config:cache` in the new release, so the value applies with the next deploy. To apply it sooner, run `php artisan config:cache` from `/var/www/caneguard/current/api` as `deploy` (see [`production-deployment.md`](production-deployment.md) on editing the shared `.env`). If a queue worker is running, restart it so it reads the new config.
+
+No migration, redeploy or token reset is needed. Existing farmer sessions gain the ability the next time the app calls the API.
+
+## Verify it is on
+
+1. Print the effective value: `php artisan tinker --execute="var_dump(config('caneguard.farmer.notifications_enabled'));"` should print `bool(true)`.
+2. Sign in as a test farmer on the farmer app, or call `GET /api/v1/mobile/auth/me` with a farmer token. `user.capabilities` must include `farmer:notification` and `user.notices.case_link` must be present.
+3. Link that test farmer to a case from the case review screen, then choose an advisory for the case. The farmer's `GET /api/v1/mobile/notifications` returns one `advisory_available` item. Check that the item has no inspector name and `assignment_uuid: null`.
+4. An unlinked or other farmer gets an empty list, and a field reporter's list is unchanged.
+
+## Turn it off
+
+1. Set `CANEGUARD_FARMER_NOTIFICATIONS_ENABLED=false` (or remove the line) and apply it as in the last step of turning it on: the next deploy, or `php artisan config:cache` (and a queue worker restart if one runs).
+2. Check that a farmer token no longer lists `farmer:notification` in `/auth/me` and that `GET /api/v1/mobile/notifications` answers `403`.
+
+Off means: farmers get no new items, no pushes (queued pushes are dropped at send time), no feed and no privacy notice. Links stay in the database, so turning it on again resumes for the linked cases without replaying what was missed. Inspector and office notifications never read this switch.
+
+To stop one farmer, unlink them from the case (office) or disable the account.
+
+## What farmers see
+
+- An inbox with only these two items, and only for cases they are linked to right now. Unlinking a farmer removes their earlier items from the feed.
+- `advisory_available`: "May payo mula sa opisina" with the case reference code, and the advice text on a read-only page. English: "Advice from the office".
+- `office_review_completed`: "Tapos na ang pagsusuri ng opisina". English: "The office finished checking". It states that the review is done and makes no claim about the outcome.
+- Push is on by default for advice and off for review updates. Quiet hours are 21:00 to 06:00 Asia/Manila. The lock screen shows only a generic title and the reference code.
+- Language follows `preferred_language`, Tagalog when unset.
+- Never shown: the inspector, the reviewer, notes, coordinates, the farmer name typed on the report, other farmers, or any case detail.
