@@ -308,7 +308,10 @@ export interface ReportLifecycle {
   referralState: ReferralState;
 }
 
-export type SubmitterRole = "field_reporter" | "reviewer" | "admin";
+/** `unknown` is any role string this client does not recognise; it can never be asked for details. */
+export type SubmitterRole = "farmer" | "field_reporter" | "reviewer" | "admin" | "unknown";
+
+export type DetailRequestFlag = "requested" | "received";
 
 export type ImageStatus = "available" | "pending_sync" | "unavailable";
 
@@ -328,7 +331,38 @@ export interface ReportMachineFacts {
   reporterMismatch?: boolean | null;
 }
 
-export type CaseHistoryEntryType = "review" | "field_validation" | "referral" | "correction" | "aerial";
+export type CaseHistoryEntryType =
+  | "review"
+  | "field_validation"
+  | "referral"
+  | "correction"
+  | "aerial"
+  | "detail_request";
+
+export const DETAIL_REQUEST_FIELDS = ["sugarcane_variety", "crop_age", "cane_class"] as const;
+export type DetailRequestField = (typeof DETAIL_REQUEST_FIELDS)[number];
+export type DetailRequestStatus = "open" | "answered" | "withdrawn" | "closed_with_case";
+export type DetailRequestAnswer = { value: string } | { unknown: true };
+
+export interface ReportDetailRequest {
+  uuid: string;
+  fields: DetailRequestField[];
+  message: string | null;
+  status: DetailRequestStatus;
+  answers: Partial<Record<DetailRequestField, DetailRequestAnswer>>;
+  ignoredFields: DetailRequestField[];
+  requestedBy: { uuid: string; name: string } | null;
+  answeredBy: { uuid: string; name: string } | null;
+  requestedAt: string;
+  answeredAt: string | null;
+  closedAt: string | null;
+}
+
+export interface DetailRequestInput {
+  fields: DetailRequestField[];
+  message?: string;
+  expectedVersion: number;
+}
 
 export interface ReportCaseHistoryEntry {
   id: string;
@@ -362,6 +396,8 @@ export interface DiseaseReport {
   submittedByName: string;
   submitterUuid?: string;
   submitterRole: SubmitterRole;
+  /** Queue chip: a detail request is waiting on the reporter, or its answer has not been reviewed yet. */
+  detailRequestFlag?: DetailRequestFlag;
   capturedAt: string;
   observedAt?: string;
   submittedAt: string;
@@ -447,6 +483,8 @@ export interface DiseaseReport {
   attentionBand?: AttentionBand | null;
   attentionBandReasons?: string[];
   caseHistory?: ReportCaseHistory;
+  /** Latest first. Absent on mock and older payloads. */
+  detailRequests?: ReportDetailRequest[];
   identificationGap?: IdentificationGap;
 }
 

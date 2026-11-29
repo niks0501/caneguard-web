@@ -30,6 +30,7 @@ class QueryReports
                 'fieldValidationAssignment.assignedBy',
                 'fieldValidationAssignment.completion',
                 'qualityWarnings',
+                'latestDetailRequest',
             ]);
         $this->applyReportFilters->handle($query, $filters, 'submitted_at');
         if (isset($filters['queue'])) {

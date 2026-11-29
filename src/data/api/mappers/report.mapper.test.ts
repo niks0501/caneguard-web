@@ -73,6 +73,40 @@ describe("report mappers", () => {
     expect(report.confidence).toBeUndefined();
   });
 
+  it("maps the reporter role, falling back for a missing or unrecognised one", () => {
+    const withRole = (role?: string) => ({
+      ...paginatedReportsDto.data[0],
+      reporter: { ...paginatedReportsDto.data[0].reporter, role },
+    });
+    for (const role of ["farmer", "field_reporter", "reviewer", "admin"] as const) {
+      expect(mapReportListItem(withRole(role)).submitterRole).toBe(role);
+    }
+    expect(mapReportListItem(withRole(undefined)).submitterRole).toBe("field_reporter");
+    expect(mapReportListItem(withRole("surveyor")).submitterRole).toBe("unknown");
+    expect(mapReportListItem(withRole("constructor")).submitterRole).toBe("unknown");
+
+    const detail = reportDetailResponseSchema.parse({
+      data: { ...reportDetailDto, reporter: { ...reportDetailDto.reporter, role: "reviewer" } },
+    }).data;
+    expect(mapReportDetail(detail).submitterRole).toBe("reviewer");
+    const legacy = reportDetailResponseSchema.parse({ data: reportDetailDto }).data;
+    expect(mapReportDetail(legacy).submitterRole).toBe("field_reporter");
+  });
+
+  it("maps the list detail_request flag", () => {
+    const chip = (flag: "requested" | "received") => ({
+      flag,
+      fields: ["crop_age"],
+      requested_at: "2026-11-28T09:40:00.000Z",
+      answered_at: flag === "received" ? "2026-11-28T10:00:00.000Z" : null,
+    });
+    const base = paginatedReportsDto.data[0];
+    expect(mapReportListItem({ ...base, detail_request: chip("requested") }).detailRequestFlag).toBe("requested");
+    expect(mapReportListItem({ ...base, detail_request: chip("received") }).detailRequestFlag).toBe("received");
+    expect(mapReportListItem({ ...base, detail_request: null }).detailRequestFlag).toBeUndefined();
+    expect(mapReportListItem(base).detailRequestFlag).toBeUndefined();
+  });
+
   it("normalizes legacy list completion evidence for the workflow track", () => {
     const report = mapReportListItem({
       ...paginatedReportsDto.data[0],
@@ -544,5 +578,48 @@ describe("report mappers", () => {
     expect(legacyParsed.plotAreaHectares).toBeUndefined();
     expect(legacyParsed.plotAreaMeasurement).toBeUndefined();
     expect(legacyParsed.affectedAreaHectares).toBe(12.5);
+  });
+
+  it("maps detail requests, including unknown answers and PHP's empty-array answers", () => {
+    const person = { uuid: "u1", name: "Ana" };
+    const open = {
+      uuid: "r2", fields: ["crop_age"], message: "Needed", status: "open", answers: [], ignored_fields: [],
+      requested_by: person, answered_by: null, requested_at: "2026-11-28T06:00:00Z", answered_at: null, closed_at: null,
+    };
+    const answered = {
+      ...open, uuid: "r1", fields: ["crop_age", "cane_class"], status: "answered",
+      answers: { crop_age: { value: "7 months" }, cane_class: { unknown: true } },
+      ignored_fields: ["cane_class"], answered_by: person, answered_at: "2026-11-29T01:00:00Z",
+    };
+    const report = mapReportDetail(
+      reportDetailResponseSchema.parse({ data: { ...reportDetailDto, detail_requests: [open, answered] } }).data,
+    );
+
+    expect(report.detailRequests?.[0]).toMatchObject({ uuid: "r2", status: "open", answers: {}, requestedBy: person });
+    expect(report.detailRequests?.[1].answers).toEqual({ crop_age: { value: "7 months" }, cane_class: { unknown: true } });
+    expect(report.detailRequests?.[1].ignoredFields).toEqual(["cane_class"]);
+  });
+
+  it("accepts detail_request history entries", () => {
+    const parsed = reportDetailResponseSchema.parse({
+      data: {
+        ...reportDetailDto,
+        case_history: {
+          entries: [{
+            id: "details-requested-r1", type: "detail_request", type_label: "Details requested",
+            timestamp: "2026-11-28T06:00:00Z", actor: "Ana", fields: [{ label: "Details", value: "Crop age" }],
+          }],
+          available: true,
+          sources: { review_events: true, corrections: true, assignments: true, consults: true },
+        },
+      },
+    });
+    expect(mapReportDetail(parsed.data).caseHistory?.entries[0].type).toBe("detail_request");
+  });
+
+  it("rejects an unknown request status", () => {
+    expect(() => reportDetailResponseSchema.parse({
+      data: { ...reportDetailDto, detail_requests: [{ uuid: "x", fields: [], message: null, status: "nope", answers: null, ignored_fields: [], requested_by: null, answered_by: null, requested_at: "2026-11-28T06:00:00Z", answered_at: null, closed_at: null }] },
+    })).toThrow();
   });
 });

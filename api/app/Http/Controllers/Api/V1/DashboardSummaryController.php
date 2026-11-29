@@ -71,7 +71,7 @@ class DashboardSummaryController extends Controller
         if (in_array('recent', $include, true)) {
             $recentReports = Report::query()->visibleTo(request()->user())
                 ->whereNull('canonical_report_id')
-                ->with(['reporter', 'reviewer', 'fieldValidationAssignment', 'qualityWarnings'])
+                ->with(['reporter', 'reviewer', 'fieldValidationAssignment', 'qualityWarnings', 'latestDetailRequest'])
                 ->latest('submitted_at')
                 ->limit($recentLimit)
                 ->get();

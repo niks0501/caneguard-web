@@ -60,6 +60,34 @@ beforeEach(() => {
   vi.mocked(reportsRepository.listReports).mockReset();
 });
 
+describe("Close with an open details request", () => {
+  const openRequest = {
+    uuid: "request-1", fields: ["crop_age" as const], message: null, status: "open" as const, answers: {},
+    ignoredFields: [], requestedBy: null, answeredBy: null,
+    requestedAt: "2026-11-28T06:00:00Z", answeredAt: null, closedAt: null,
+  };
+
+  async function toSummary(report: DiseaseReport) {
+    const user = userEvent.setup();
+    renderForm(report);
+    await user.click(screen.getByRole("radio", { name: /No Further Action/ }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+  }
+
+  it("adds one line to the summary and does not block the close", async () => {
+    await toSummary({ ...base, detailRequests: [openRequest] });
+    expect(screen.getByText("This also closes the open details request.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("checkbox", { name: /Close this case/ }));
+    expect(screen.getByRole("button", { name: "Confirm decision" })).toBeEnabled();
+  });
+
+  it("stays silent when no request is open", async () => {
+    await toSummary({ ...base, detailRequests: [{ ...openRequest, status: "withdrawn" }] });
+    expect(screen.queryByText("This also closes the open details request.")).not.toBeInTheDocument();
+  });
+});
+
 describe("Mark as duplicate card", () => {
   it("is absent unless the page wires the duplicate comparison", () => {
     renderForm();

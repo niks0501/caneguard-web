@@ -7,6 +7,7 @@ import { routes } from "../../app/routes";
 import { Button } from "../ui/Button";
 import { SelectFilter, TextArea } from "../ui/FormControls";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
+import { openDetailRequest } from "../../domain/detailRequests";
 import { activeAuthorityClassifiedConditions, authorityClassifiedConditionLabels, caseStateLabels, isLegacyAuthorityClassifiedCondition, predictedDiseaseLabel, verificationOutcomeLabels } from "../../domain/report.metadata";
 import type { AuthorityClassifiedCondition, DiseaseReport, VerificationOutcome } from "../../domain/report.types";
 import type { ReportReviewInput } from "../../domain/review.types";
@@ -581,6 +582,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
         </li>
       </ul>
       {action === "close" ? <>
+        {openDetailRequest(effectiveReport) ? <p className="review-consequence" data-testid="close-closes-detail-request">This also closes the open details request.</p> : null}
         <label className="case-confirmation"><input type="checkbox" checked={closedConfirmed} disabled={mutation.isPending || saved}
           aria-describedby={showsError("close") ? "review-error-close" : undefined}
           onChange={(event) => { setClosedConfirmed(event.target.checked); changed(); }} /><span>I've checked the evidence. Close this case.</span></label>{error("close")}

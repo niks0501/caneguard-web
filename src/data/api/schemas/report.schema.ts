@@ -340,9 +340,39 @@ export const reportMachineFactsSchema = z.object({
   reporter_mismatch: z.boolean().nullable().optional(),
 });
 
+const detailRequestFieldSchema = z.enum(["sugarcane_variety", "crop_age", "cane_class"]);
+const detailRequestAnswerSchema = z.union([
+  z.object({ value: z.string() }),
+  z.object({ unknown: z.literal(true) }),
+]);
+const detailRequestPersonSchema = z.object({ uuid: z.string(), name: z.string() });
+
+export const reportDetailRequestSchema = z.object({
+  uuid: z.string(),
+  fields: z.array(detailRequestFieldSchema),
+  message: z.string().nullable(),
+  status: z.enum(["open", "answered", "withdrawn", "closed_with_case"]),
+  // PHP encodes an empty map as [] rather than {}.
+  answers: z.union([z.record(z.string(), detailRequestAnswerSchema), z.array(z.never()).length(0)]).nullable(),
+  ignored_fields: z.array(detailRequestFieldSchema),
+  requested_by: detailRequestPersonSchema.nullable(),
+  answered_by: detailRequestPersonSchema.nullable(),
+  requested_at: z.iso.datetime({ offset: true }),
+  answered_at: z.iso.datetime({ offset: true }).nullable(),
+  closed_at: z.iso.datetime({ offset: true }).nullable(),
+});
+
+export const detailRequestResponseSchema = z.object({
+  data: reportDetailRequestSchema,
+  meta: z.object({
+    report_version: z.number().int().nonnegative(),
+    report_updated_at: z.iso.datetime({ offset: true }),
+  }).optional(),
+});
+
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
-  type: z.enum(["review", "field_validation", "referral", "correction", "aerial"]),
+  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request"]),
   type_label: z.string(),
   timestamp: z.iso.datetime({ offset: true }),
   actor: z.string(),
@@ -375,10 +405,21 @@ export const reportReviewEventSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
 });
 
+/** `role` is optional so a web build ahead of the API still validates; any string is accepted and mapped safely. */
+const reporterSchema = userSchema.extend({ role: z.string().optional() });
+
+const listDetailRequestSchema = z.object({
+  flag: z.enum(["requested", "received"]),
+  fields: z.array(z.string()),
+  requested_at: z.iso.datetime({ offset: true }),
+  answered_at: z.iso.datetime({ offset: true }).nullable(),
+});
+
 export const reportListItemSchema = z.object({
   uuid: z.string(),
   reference_code: z.string(),
-  reporter: userSchema.pick({ uuid: true, name: true }),
+  reporter: reporterSchema.pick({ uuid: true, name: true, role: true }),
+  detail_request: listDetailRequestSchema.nullable().optional(),
   barangay: z.string(),
   province: z.string().nullable().optional(),
   municipality: z.string().nullable().optional(),
@@ -450,7 +491,7 @@ export const reportDetailSchema = z.object({
     client_uuid: z.string(),
     scan_record_client_uuid: z.string().nullable().optional(),
   }),
-  reporter: userSchema,
+  reporter: reporterSchema,
   barangay: z.string(),
   timestamps: z.object({
     captured_at: z.iso.datetime({ offset: true }),
@@ -550,6 +591,7 @@ export const reportDetailSchema = z.object({
   first_reviewed_at: z.iso.datetime({ offset: true }).nullable().optional(),
   scheduled_revisit: z.boolean().optional(),
   case_history: reportCaseHistorySchema.optional(),
+  detail_requests: z.array(reportDetailRequestSchema).optional(),
   attention_band: attentionBandSchema.nullable().optional(),
   attention_band_reasons: z.array(z.string()).optional(),
   identification_gap: identificationGapSchema.optional(),
@@ -603,6 +645,7 @@ export type AdvisoryDto = z.infer<typeof advisorySchema>;
 export type ReportLifecycleDto = z.infer<typeof reportLifecycleSchema>;
 export type ReportListItemDto = z.infer<typeof reportListItemSchema>;
 export type ReportListResponseDto = z.infer<typeof reportListResponseSchema>;
+export type ReportDetailRequestDto = z.infer<typeof reportDetailRequestSchema>;
 export type ReportDetailDto = z.infer<typeof reportDetailSchema>;
 export type PossibleRecentMatchDto = z.infer<typeof possibleRecentMatchSchema>;
 export type PossibleRecentMatchesResponseDto = z.infer<

@@ -12,6 +12,7 @@ import type { ReviewQueueContext } from "../components/reports/reviewQueueContex
 import { PageContent, PageHeader } from "../components/layout/Page";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import { oldestServerReadAt } from "../hooks/oldestServerRead";
+import { DetailRequestTag } from "../components/reports/QueueRowCells";
 import { Button } from "../components/ui/Button";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { followUpOutcomeLabels } from "../domain/report.metadata";
@@ -77,6 +78,7 @@ function TodoCard({ report, queueContext, action, isNew, reassignTo, onAssign }:
       </div>
       <div className="needs-assessment-row__outcome">
         <span className={`outcome-pill outcome-pill--${outcome ?? "missing"}`}>{visited ? outcomeLabel(outcome) : "Not visited"}</span>
+        {report.detailRequestFlag ? <DetailRequestTag flag={report.detailRequestFlag} /> : null}
         {report.latestValidation?.visitedAt ? <span className="table-secondary">Visited {formatDateTime(report.latestValidation.visitedAt)}</span> : null}
         {waiting ? <span className="table-secondary todo-waiting">{waiting}</span> : null}
       </div>

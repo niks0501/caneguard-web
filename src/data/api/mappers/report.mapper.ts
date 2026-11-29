@@ -1,19 +1,23 @@
 import type {
+  SubmitterRole,
   AerialAnalysis,
   Advisory,
   DiseaseReport,
   IdentificationGap,
   PaginationMeta,
   ReportCaseHistory,
+  ReportDetailRequest,
 } from "../../../domain/report.types";
 import type { InspectorBoundaryAttachment, ReportAffectedField } from "../../../domain/fieldSurvey.types";
 import type {
   AdvisoryDto,
   ReportDetailDto,
+  ReportDetailRequestDto,
   ReportListItemDto,
   ReportListResponseDto,
 } from "../schemas/report.schema";
 import { env } from "../../../config/env";
+import { submitterRoleLabels } from "../../../domain/report.metadata";
 import { mapReportLifecycle } from "./lifecycle.mapper";
 
 const humanize = (value: string) =>
@@ -64,6 +68,30 @@ export function resolveReportImageUrl(
   apiBaseUrl: string,
 ): string | undefined {
   return resolveApiUrl(imageUrl, apiBaseUrl);
+}
+
+export function mapDetailRequest(dto: ReportDetailRequestDto): ReportDetailRequest {
+  const answers: ReportDetailRequest["answers"] = {};
+  if (dto.answers && !Array.isArray(dto.answers)) {
+    for (const field of dto.fields) {
+      const answer = dto.answers[field];
+      if (answer) answers[field] = answer;
+    }
+  }
+
+  return {
+    uuid: dto.uuid,
+    fields: dto.fields,
+    message: dto.message,
+    status: dto.status,
+    answers,
+    ignoredFields: dto.ignored_fields,
+    requestedBy: dto.requested_by,
+    answeredBy: dto.answered_by,
+    requestedAt: dto.requested_at,
+    answeredAt: dto.answered_at,
+    closedAt: dto.closed_at,
+  };
 }
 
 function mapCaseHistory(dto: ReportDetailDto["case_history"]): ReportCaseHistory | undefined {
@@ -118,6 +146,12 @@ function mapMachineFacts(dto: {
   };
 }
 
+/** A missing role keeps today's behaviour (field reporter); a role this client does not know is `unknown`. */
+export function mapSubmitterRole(role: string | undefined): SubmitterRole {
+  if (role === undefined) return "field_reporter";
+  return Object.hasOwn(submitterRoleLabels, role) && role !== "unknown" ? (role as SubmitterRole) : "unknown";
+}
+
 export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
   return {
     uuid: dto.uuid,
@@ -130,7 +164,8 @@ export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
     observedAt: dto.observed_at ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
+    detailRequestFlag: dto.detail_request?.flag,
     capturedAt: dto.captured_at,
     submittedAt: dto.submitted_at,
     firstReviewedAt: dto.first_reviewed_at ?? undefined,
@@ -284,7 +319,7 @@ export function mapReportDetail(
     municipality: dto.observations.municipality ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
     capturedAt: dto.timestamps.captured_at,
     observedAt: dto.timestamps.observed_at ?? undefined,
     submittedAt: dto.timestamps.submitted_at,
@@ -335,6 +370,7 @@ export function mapReportDetail(
     authorityClassifiedCondition: dto.review.authority_classified_condition,
     machineFacts: mapMachineFacts(dto.machine_facts),
     caseHistory: mapCaseHistory(dto.case_history),
+    detailRequests: dto.detail_requests?.map(mapDetailRequest),
     attentionBand: dto.attention_band ?? null,
     attentionBandReasons: dto.attention_band_reasons ?? [],
     identificationGap: mapIdentificationGap(dto.identification_gap),

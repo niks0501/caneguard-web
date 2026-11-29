@@ -75,6 +75,20 @@ describe("TodoPage", () => {
     });
   });
 
+  it("shows the detail-request chip on a card only when one applies", () => {
+    vi.mocked(useReportsQueue).mockImplementation(() => result([
+      { ...report("asked", null, "unassigned"), detailRequestFlag: "requested" },
+      { ...report("answered", null, "unassigned"), detailRequestFlag: "received" },
+      report("plain", null, "unassigned"),
+    ]));
+    render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
+
+    const review = screen.getByRole("region", { name: "Review" });
+    expect(within(review).getByText("Details requested")).toBeInTheDocument();
+    expect(within(review).getByText("Details received")).toBeInTheDocument();
+    expect(within(review).getAllByText(/^Details (requested|received)$/)).toHaveLength(2);
+  });
+
   it("shows the four lanes in work order, each card with one primary button", () => {
     render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
 

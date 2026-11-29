@@ -11,9 +11,11 @@ import type {
   AdvisoryDeleteResult,
   AdvisoryInput,
   AdvisoryUpdateInput,
+  DetailRequestInput,
   DiseaseReport,
   PaginatedReports,
   PossibleRecentMatches,
+  ReportDetailRequest,
   ReportFilters,
 } from "../../domain/report.types";
 import type {
@@ -27,6 +29,7 @@ import {
   mapAerialAnalysis,
   mapPaginationMeta,
   mapReportAffectedField,
+  mapDetailRequest,
   mapReportDetail,
   mapReportListItem,
 } from "./mappers/report.mapper";
@@ -37,6 +40,7 @@ import {
   advisoryResponseSchema,
   aerialAnalysisResponseSchema,
   aerialRemovalResponseSchema,
+  detailRequestResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
   reportListResponseSchema,
@@ -345,6 +349,27 @@ export class ApiReportsRepository implements ReportsRepository {
       version: data.version,
       updatedAt: data.updated_at,
     };
+  }
+
+  async createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/detail-requests`,
+      {
+        fields: input.fields,
+        message: input.message?.trim() || undefined,
+        expected_version: input.expectedVersion,
+      },
+    );
+
+    return mapDetailRequest(detailRequestResponseSchema.parse(response.data).data);
+  }
+
+  async withdrawDetailRequest(reportId: string, requestUuid: string): Promise<ReportDetailRequest> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/detail-requests/${encodeURIComponent(requestUuid)}/withdraw`,
+    );
+
+    return mapDetailRequest(detailRequestResponseSchema.parse(response.data).data);
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

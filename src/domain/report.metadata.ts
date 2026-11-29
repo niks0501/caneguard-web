@@ -158,9 +158,11 @@ export const advisoryCategoryShortLabels: Record<AdvisoryCategory, string> = {
 };
 
 export const submitterRoleLabels: Record<SubmitterRole, string> = {
+  farmer: "Farmer",
   field_reporter: "Field Inspector",
   reviewer: "Reviewer",
   admin: "Administrator",
+  unknown: "Unknown",
 };
 
 export const imageStatusLabels: Record<ImageStatus, string> = {
