@@ -308,7 +308,10 @@ export interface ReportLifecycle {
   referralState: ReferralState;
 }
 
-export type SubmitterRole = "field_reporter" | "reviewer" | "admin";
+/** `unknown` is any role string this client does not recognise; it can never be asked for details. */
+export type SubmitterRole = "farmer" | "field_reporter" | "reviewer" | "admin" | "unknown";
+
+export type DetailRequestFlag = "requested" | "received";
 
 export type ImageStatus = "available" | "pending_sync" | "unavailable";
 
@@ -393,6 +396,8 @@ export interface DiseaseReport {
   submittedByName: string;
   submitterUuid?: string;
   submitterRole: SubmitterRole;
+  /** Queue chip: a detail request is waiting on the reporter, or its answer has not been reviewed yet. */
+  detailRequestFlag?: DetailRequestFlag;
   capturedAt: string;
   observedAt?: string;
   submittedAt: string;

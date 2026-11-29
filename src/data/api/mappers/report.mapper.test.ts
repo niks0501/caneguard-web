@@ -73,6 +73,40 @@ describe("report mappers", () => {
     expect(report.confidence).toBeUndefined();
   });
 
+  it("maps the reporter role, falling back for a missing or unrecognised one", () => {
+    const withRole = (role?: string) => ({
+      ...paginatedReportsDto.data[0],
+      reporter: { ...paginatedReportsDto.data[0].reporter, role },
+    });
+    for (const role of ["farmer", "field_reporter", "reviewer", "admin"] as const) {
+      expect(mapReportListItem(withRole(role)).submitterRole).toBe(role);
+    }
+    expect(mapReportListItem(withRole(undefined)).submitterRole).toBe("field_reporter");
+    expect(mapReportListItem(withRole("surveyor")).submitterRole).toBe("unknown");
+    expect(mapReportListItem(withRole("constructor")).submitterRole).toBe("unknown");
+
+    const detail = reportDetailResponseSchema.parse({
+      data: { ...reportDetailDto, reporter: { ...reportDetailDto.reporter, role: "reviewer" } },
+    }).data;
+    expect(mapReportDetail(detail).submitterRole).toBe("reviewer");
+    const legacy = reportDetailResponseSchema.parse({ data: reportDetailDto }).data;
+    expect(mapReportDetail(legacy).submitterRole).toBe("field_reporter");
+  });
+
+  it("maps the list detail_request flag", () => {
+    const chip = (flag: "requested" | "received") => ({
+      flag,
+      fields: ["crop_age"],
+      requested_at: "2026-11-28T09:40:00.000Z",
+      answered_at: flag === "received" ? "2026-11-28T10:00:00.000Z" : null,
+    });
+    const base = paginatedReportsDto.data[0];
+    expect(mapReportListItem({ ...base, detail_request: chip("requested") }).detailRequestFlag).toBe("requested");
+    expect(mapReportListItem({ ...base, detail_request: chip("received") }).detailRequestFlag).toBe("received");
+    expect(mapReportListItem({ ...base, detail_request: null }).detailRequestFlag).toBeUndefined();
+    expect(mapReportListItem(base).detailRequestFlag).toBeUndefined();
+  });
+
   it("normalizes legacy list completion evidence for the workflow track", () => {
     const report = mapReportListItem({
       ...paginatedReportsDto.data[0],

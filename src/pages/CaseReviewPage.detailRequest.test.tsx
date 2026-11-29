@@ -114,6 +114,14 @@ describe("Detail requests in the Crop group", () => {
     expect(screen.getByRole("dialog", { name: /for missing details/ })).toBeInTheDocument();
   });
 
+  it("hides Ask reporter on an office-made case and on an unrecognised role", () => {
+    const { unmount } = renderPage({ ...missing, submitterRole: "reviewer" });
+    expect(screen.queryByRole("button", { name: "Ask reporter" })).not.toBeInTheDocument();
+    unmount();
+    renderPage({ ...missing, submitterRole: "unknown" });
+    expect(screen.queryByRole("button", { name: "Ask reporter" })).not.toBeInTheDocument();
+  });
+
   it("hides Ask reporter when nothing is missing", () => {
     renderPage(baseReport);
     expect(screen.queryByRole("button", { name: "Ask reporter" })).not.toBeInTheDocument();

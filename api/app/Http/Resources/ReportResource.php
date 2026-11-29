@@ -33,6 +33,7 @@ class ReportResource extends JsonResource
                 'uuid' => $this->reporter->uuid,
                 'name' => $this->reporter->name,
                 'email' => $this->reporter->email,
+                'role' => $this->reporter->role,
             ],
             'barangay' => $this->barangay,
             'timestamps' => [
