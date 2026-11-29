@@ -948,6 +948,26 @@ class Report extends Model
     }
 
     /**
+     * Every farmer ever linked to this case, active or unlinked.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function farmerLinks(): HasMany
+    {
+        return $this->hasMany(ReportFarmer::class)->orderBy('linked_at')->orderBy('id');
+    }
+
+    /**
+     * Farmers currently connected to this case.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function activeFarmerLinks(): HasMany
+    {
+        return $this->farmerLinks()->where('state', ReportFarmer::STATE_ACTIVE);
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
