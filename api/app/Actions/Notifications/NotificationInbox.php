@@ -106,14 +106,16 @@ final class NotificationInbox
 
     /**
      * Mark unread, non-archived items read. `$before` limits the change to items
-     * created at or before that instant, so an item that arrived after the feed
-     * the user was looking at stays unread.
+     * created before the whole second that holds that instant. `created_at` is
+     * stored to the second, so an item stamped in the watermark's own second may
+     * have arrived after the feed the user saw; it stays unread rather than
+     * being marked read unseen.
      */
     public function markAllRead(User $user, ?CarbonImmutable $before, ?string $category): int
     {
         $query = $this->scoped($user)->whereNull('read_at')->whereNull('archived_at');
         if ($before !== null) {
-            $query->where('created_at', '<=', $before->utc());
+            $query->where('created_at', '<', $before->utc()->startOfSecond());
         }
         if ($category !== null) {
             $query->where('category', $category);

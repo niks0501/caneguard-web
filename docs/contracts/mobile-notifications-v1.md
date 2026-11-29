@@ -76,6 +76,6 @@ Archived items are excluded from the served window. Archiving or unarchiving the
 | Method | Path | Body | Result |
 |---|---|---|---|
 | `PATCH` | `/api/v1/mobile/notifications/{notification}` | `{ is_read?: bool, archived?: bool }` (at least one) | `{ data: <notification>, meta: { unread_count } }`; idempotent; an empty body or wrong types answers `422 VALIDATION_ERROR` |
-| `POST` | `/api/v1/mobile/notifications/read-all` | `{ before?: ISO-8601, category?: string }` | with `before`, only items created at or before it are marked; an unknown category answers `422`; archived items are never marked |
+| `POST` | `/api/v1/mobile/notifications/read-all` | `{ before?: ISO-8601, category?: string }` | with `before`, only items created before the whole second that holds it are marked (items stamped in that second stay unread); an unknown category answers `422`; archived items are never marked |
 
 `PATCH .../{notification}/read` is unchanged. The web inbox serves the same routes under `/api/v1/notifications`.

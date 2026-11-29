@@ -190,6 +190,20 @@ class NotificationInboxTest extends TestCase
         $this->assertNull(DatabaseNotification::query()->whereKey($archived)->value('read_at'));
     }
 
+    public function test_read_all_leaves_items_from_the_watermark_second_unread(): void
+    {
+        $report = $this->report('CG-2026-0004');
+        $watermark = now()->startOfSecond()->addMilliseconds(500);
+        $sameSecond = $this->insert($this->reviewer, 'new_case_submitted', $report, ['created_at' => $watermark->copy()->startOfSecond()]);
+        $earlier = $this->insert($this->reviewer, 'new_case_submitted', $report, ['created_at' => $watermark->copy()->subSecond()]);
+        $this->actingAs($this->reviewer, 'web');
+
+        $this->postJson('/api/v1/notifications/read-all', ['before' => $watermark->toISOString()])->assertOk()
+            ->assertJsonPath('meta.marked_count', 1);
+        $this->assertNotNull(DatabaseNotification::query()->whereKey($earlier)->value('read_at'));
+        $this->assertNull(DatabaseNotification::query()->whereKey($sameSecond)->value('read_at'));
+    }
+
     public function test_feed_paginates_with_an_opaque_cursor_and_filters_on_columns(): void
     {
         $alpha = $this->report('CG-2026-0100');
