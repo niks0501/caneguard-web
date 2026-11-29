@@ -123,16 +123,19 @@ describe("NotificationList row controls", () => {
     button.focus();
     await user.keyboard("{ArrowDown}");
     const menu = screen.getByRole("menu");
-    const [read, archive] = within(menu).getAllByRole("menuitem");
+    const [read, archive, why] = within(menu).getAllByRole("menuitem");
     expect(button).toHaveAttribute("aria-expanded", "true");
     expect(read).toHaveFocus();
     expect(read).toHaveTextContent("Mark as read");
     await user.keyboard("{ArrowDown}");
     expect(archive).toHaveFocus();
     await user.keyboard("{ArrowDown}");
+    expect(why).toHaveFocus();
+    expect(why).toHaveTextContent("Why am I seeing this?");
+    await user.keyboard("{ArrowDown}");
     expect(read).toHaveFocus();
     await user.keyboard("{End}");
-    expect(archive).toHaveFocus();
+    expect(why).toHaveFocus();
 
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
@@ -140,7 +143,7 @@ describe("NotificationList row controls", () => {
     expect(actions.toggleRead).not.toHaveBeenCalled();
 
     await user.keyboard("{ArrowUp}");
-    expect(screen.getAllByRole("menuitem")[1]).toHaveFocus();
+    expect(screen.getAllByRole("menuitem")[2]).toHaveFocus();
   });
 
   it("marks an item unread from the menu", async () => {

@@ -14,11 +14,11 @@ vi.mock("../../services/notificationPreferences.service", () => ({
 
 let server: NotificationPreferences;
 
-function renderDialog() {
+function renderDialog(initialCategory?: "action_needed" | "advisory" | "update" | "reminder") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <NotificationPreferencesDialog open onClose={() => {}} />
+      <NotificationPreferencesDialog open onClose={() => {}} initialCategory={initialCategory} />
     </QueryClientProvider>,
   );
 }
@@ -33,6 +33,16 @@ beforeEach(() => {
 });
 
 describe("NotificationPreferencesDialog", () => {
+  it("highlights the initial category and focuses its first control", async () => {
+    renderDialog("update");
+    const push = await screen.findByRole("switch", { name: "Update push" });
+    await waitFor(() => expect(push).toHaveFocus());
+    expect(push.closest("tr")).toHaveClass("pref-table__row--focus");
+    expect(screen.getByRole("switch", { name: "Reminder push" }).closest("tr")).not.toHaveClass(
+      "pref-table__row--focus",
+    );
+  });
+
   it("shows an always-on, disabled in-app switch and an explanation for office users", async () => {
     renderDialog();
     const inApp = await screen.findByRole("switch", { name: "Action needed in the app" });

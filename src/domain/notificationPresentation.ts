@@ -126,6 +126,15 @@ export function formatRelativeTime(timestamp: string | null, now: Date = new Dat
   return shortDateFormat.format(date);
 }
 
+/** "Updated just now", "Updated 2m ago", "Updated 3h ago", "Updated 2d ago". */
+export function formatUpdatedAgo(updatedAt: number, now: Date = new Date()) {
+  const elapsed = Math.max(0, now.getTime() - updatedAt);
+  if (elapsed < MINUTE) return "Updated just now";
+  if (elapsed < HOUR) return `Updated ${Math.floor(elapsed / MINUTE)}m ago`;
+  if (elapsed < 24 * HOUR) return `Updated ${Math.floor(elapsed / HOUR)}h ago`;
+  return `Updated ${Math.floor(elapsed / (24 * HOUR))}d ago`;
+}
+
 export type NotificationDayGroup =
   | "Today"
   | "Yesterday"

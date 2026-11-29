@@ -7,10 +7,12 @@ import { AppHeader } from "./AppHeader";
 import { BackToTop } from "./BackToTop";
 import { Breadcrumbs } from "./Breadcrumbs";
 import { trackLocation } from "./navigationOrigin";
+import { useGoToNotificationsShortcut } from "./useGoToNotificationsShortcut";
 
 export function AppShell() {
   const [isNavigationOpen, setNavigationOpen] = useState(false);
   const realtime = useRealtimeInvalidation();
+  useGoToNotificationsShortcut();
   const location = useLocation();
   trackLocation(location);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
