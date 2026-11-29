@@ -1,7 +1,7 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppNotification } from "../../domain/notification.types";
 import {
   useMarkAllNotificationsRead,
@@ -145,12 +145,212 @@ describe("NotificationBell", () => {
     expect(item).toHaveTextContent("Spray plan 2026-07-22");
   });
 
-  it("provides an explicit Mark all as read action", async () => {
+  it("provides an explicit Mark all as read action that defers the call for the undo window", async () => {
     const user = userEvent.setup();
     renderBell();
     await user.click(screen.getByRole("button", { name: /Notifications/ }));
     await user.click(screen.getByRole("button", { name: "Mark all as read" }));
 
-    expect(markAllRead).toHaveBeenCalledOnce();
+    expect(markAllRead).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent("1 marked as read");
+  });
+
+  it("labels unread rows accessibly and shows a dot instead of Unread text", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    expect(
+      screen.getByRole("button", { name: /^Unread\. New case ready for review: CG-20260817-ABCD/ }),
+    ).toBeInTheDocument();
+    const list = document.querySelector(".notification-list") as HTMLElement;
+    expect(within(list).queryByText("Unread")).not.toBeInTheDocument();
+  });
+
+  it("filters by tab and shows counts and empty states", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      "All4",
+      "Unread1",
+      "Action needed1",
+      "Reminders0",
+    ]);
+
+    await user.click(screen.getByRole("tab", { name: /^Unread/ }));
+    expect(screen.getAllByRole("button", { name: /New case|Unread\./ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Field visit overdue/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: /^Reminders/ }));
+    expect(screen.getByText(/You're all caught up/)).toBeInTheDocument();
+  });
+
+  it("moves between rows with arrow keys, Home and End", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    const rows = screen
+      .getAllByRole("button")
+      .filter((el) => el.hasAttribute("data-notification-id"));
+    expect(rows).toHaveLength(4);
+    expect(rows.filter((row) => row.tabIndex === 0)).toHaveLength(1);
+
+    rows[0].focus();
+    await user.keyboard("{ArrowDown}");
+    expect(rows[1]).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(rows[3]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(rows[2]).toHaveFocus();
+    await user.keyboard("{Home}");
+    expect(rows[0]).toHaveFocus();
+    expect(rows[0].tabIndex).toBe(0);
+    expect(rows[1].tabIndex).toBe(-1);
+  });
+
+  it("closes on Escape and returns focus to the bell", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    const bell = screen.getByRole("button", { name: /Notifications/ });
+    await user.click(bell);
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(bell).toHaveFocus();
+  });
+
+  it("groups rows under day headers with a time element", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    await user.click(screen.getByRole("button", { name: /Notifications/ }));
+
+    expect(screen.getByRole("heading", { name: "Older" })).toBeInTheDocument();
+    const row = screen.getByRole("button", { name: /New case ready for review: CG-20260817-ABCD/ });
+    const time = within(row).getByText("Aug 17, 2026");
+    expect(time.tagName).toBe("TIME");
+    expect(time).toHaveAttribute("datetime", "2026-08-17T10:00:00.000Z");
+    expect(time).toHaveAttribute("title", expect.stringContaining("Aug 17, 2026"));
+  });
+
+  it("prefixes the document title with the unread count and restores it", () => {
+    document.title = "CaneGuard";
+    const { unmount } = renderBell();
+    expect(document.title).toBe("(1) CaneGuard");
+    unmount();
+    expect(document.title).toBe("CaneGuard");
+  });
+
+  it("announces notifications that arrive after the first load only", () => {
+    const view = renderBell();
+    const live = () => document.querySelector("[aria-live='polite']");
+    expect(live()).toHaveTextContent("");
+
+    const arrived: AppNotification = {
+      ...notifications[0],
+      id: "notification-9",
+      title: "Details received",
+    };
+    vi.mocked(useNotifications).mockReturnValue({
+      data: { notifications: [arrived, ...notifications], unreadCount: 2 },
+      isFetching: false,
+      isPending: false,
+      isError: false,
+      refetch,
+    } as never);
+    view.rerender(
+      <MemoryRouter>
+        <NotificationBell />
+      </MemoryRouter>,
+    );
+
+    expect(live()).toHaveTextContent("1 new notification: Details received");
+  });
+
+  describe("mark all as read with Undo", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function clickMarkAll() {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderBell();
+      await user.click(screen.getByRole("button", { name: /Notifications/ }));
+      await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+      return user;
+    }
+
+    it("shows a toast, then sends the mutation only after 5 seconds", async () => {
+      await clickMarkAll();
+
+      expect(screen.getByRole("status")).toHaveTextContent("1 marked as read");
+      expect(screen.getByText("All caught up")).toBeInTheDocument();
+      expect(markAllRead).not.toHaveBeenCalled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(4900);
+      });
+      expect(markAllRead).not.toHaveBeenCalled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(markAllRead).toHaveBeenCalledOnce();
+    });
+
+    it("Undo cancels the call and restores the unread state", async () => {
+      const user = await clickMarkAll();
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+
+      expect(screen.getByText("1 unread item")).toBeInTheDocument();
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      expect(markAllRead).not.toHaveBeenCalled();
+    });
+
+    it("sends immediately when the page is hidden", async () => {
+      await clickMarkAll();
+      act(() => {
+        Object.defineProperty(document, "visibilityState", {
+          configurable: true,
+          get: () => "hidden",
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      });
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => "visible",
+      });
+
+      expect(markAllRead).toHaveBeenCalledOnce();
+    });
+
+    it("sends immediately on unmount", async () => {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const view = renderBell();
+      await user.click(screen.getByRole("button", { name: /Notifications/ }));
+      await user.click(screen.getByRole("button", { name: "Mark all as read" }));
+      view.unmount();
+
+      expect(markAllRead).toHaveBeenCalledOnce();
+    });
+
+    it("restores the rows and shows the error when the call fails", async () => {
+      markAllRead.mockRejectedValue(new Error("boom"));
+      await clickMarkAll();
+      await act(async () => {
+        vi.advanceTimersByTime(5100);
+      });
+
+      expect(screen.getByRole("alert")).toHaveTextContent("could not be updated");
+      expect(screen.getByText("1 unread item")).toBeInTheDocument();
+    });
   });
 });

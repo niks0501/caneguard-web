@@ -4159,12 +4159,65 @@ textarea:focus-visible {
   background: var(--color-danger-soft);
 }
 
+.notification-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.notification-tab {
+  display: inline-flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  color: var(--color-muted);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+}
+
+.notification-tab[aria-selected="true"] {
+  color: var(--color-primary-dark);
+  background: var(--color-primary-tint);
+  border-color: var(--color-border);
+}
+
+.notification-tab__count {
+  min-width: 20px;
+  padding: 0 5px;
+  color: var(--color-primary-dark);
+  font-size: var(--text-body-sm);
+  line-height: 20px;
+  text-align: center;
+  background: var(--color-surface-soft);
+  border-radius: var(--radius-pill);
+}
+
 .notification-list {
-  max-height: min(480px, calc(100vh - 190px));
+  max-height: min(480px, calc(100vh - 250px));
   margin: 0;
-  padding: 5px;
+  padding: 0 5px 5px;
   overflow-y: auto;
+}
+
+.notification-list ul {
+  margin: 0;
+  padding: 0;
   list-style: none;
+}
+
+.notification-group {
+  margin: 0;
+  padding: 10px 10px 4px;
+  color: var(--color-muted);
+  font-size: var(--text-body-sm);
+  font-weight: 700;
 }
 
 .notification-list li + li {
@@ -4172,11 +4225,12 @@ textarea:focus-visible {
 }
 
 .notification-item {
+  position: relative;
   display: grid;
   width: 100%;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
+  grid-template-columns: 32px minmax(0, 1fr) 10px;
   align-items: start;
-  gap: 9px;
+  gap: 10px;
   padding: 12px 10px;
   color: var(--color-text);
   text-align: left;
@@ -4190,20 +4244,38 @@ textarea:focus-visible {
   background: var(--color-surface-muted);
 }
 
-.notification-item.is-unread {
+.notification-item.is-urgent {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
+.notification-item__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: var(--color-primary-dark);
+  background: var(--color-surface-soft);
+  border-radius: var(--radius-sm);
+}
+
+.notification-item__icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.notification-item__icon--action_needed {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.notification-item__icon--advisory {
+  color: var(--color-success);
+  background: var(--color-success-soft);
+}
+
+.notification-item__icon--reminder {
+  color: var(--color-primary-dark);
   background: var(--color-primary-tint);
-}
-
-.notification-item__marker {
-  width: 7px;
-  height: 7px;
-  margin-top: 5px;
-  background: transparent;
-  border-radius: 50%;
-}
-
-.notification-item.is-unread .notification-item__marker {
-  background: var(--color-danger);
 }
 
 .notification-item__content {
@@ -4213,8 +4285,14 @@ textarea:focus-visible {
 }
 
 .notification-item__content strong {
-  color: var(--color-primary-dark);
+  color: var(--color-text);
   font-size: var(--text-body-sm);
+  font-weight: 500;
+}
+
+.notification-item.is-unread .notification-item__content strong {
+  color: var(--color-primary-dark);
+  font-weight: 700;
 }
 
 .notification-item__content > span {
@@ -4228,15 +4306,40 @@ textarea:focus-visible {
   font-size: var(--text-body-sm);
 }
 
-.notification-item__unread {
-  align-self: start;
-  padding: 3px 5px;
-  color: var(--color-danger);
+.notification-item__dot {
+  width: 9px;
+  height: 9px;
+  margin-top: 6px;
+  background: var(--color-primary);
+  border-radius: 50%;
+}
+
+.notification-toast {
+  position: fixed;
+  right: 14px;
+  bottom: 18px;
+  z-index: 60;
+  display: flex;
+  max-width: calc(100vw - 28px);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  color: var(--color-inverse-text);
   font-size: var(--text-body-sm);
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
-  white-space: nowrap;
+  background: var(--color-action);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-floating);
+}
+
+.notification-toast button {
+  min-height: 28px;
+  padding: 0 6px;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
 }
 
 .realtime-status {
