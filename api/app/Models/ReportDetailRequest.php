@@ -32,6 +32,10 @@ class ReportDetailRequest extends Model
 
     public const STATUS_CLOSED_WITH_CASE = 'closed_with_case';
 
+    public const FLAG_REQUESTED = 'requested';
+
+    public const FLAG_RECEIVED = 'received';
+
     /** The only report columns an office reviewer may ask the reporter for. */
     public const REQUESTABLE_FIELDS = ['sugarcane_variety', 'crop_age', 'cane_class'];
 
@@ -82,6 +86,31 @@ class ReportDetailRequest extends Model
     public function isOpen(): bool
     {
         return $this->status === self::STATUS_OPEN;
+    }
+
+    /**
+     * The queue chip this request earns its case, or null for none.
+     *
+     * "Received" lasts until the next review save (answered_at > reviewed_at).
+     * Answering bumps reports.lock_version and review saves are version-checked,
+     * so a save that clears the chip was made from a page that already had the
+     * answer loaded; a save from before the answer gets 409 and leaves it.
+     */
+    public function queueFlag(Report $report): ?string
+    {
+        if ($this->status === self::STATUS_OPEN) {
+            return self::FLAG_REQUESTED;
+        }
+
+        if (
+            $this->status === self::STATUS_ANSWERED
+            && $report->case_state !== Report::CASE_STATE_CLOSED
+            && ($report->reviewed_at === null || $this->answered_at > $report->reviewed_at)
+        ) {
+            return self::FLAG_RECEIVED;
+        }
+
+        return null;
     }
 
     /**
