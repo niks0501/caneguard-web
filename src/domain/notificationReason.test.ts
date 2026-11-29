@@ -10,12 +10,18 @@ describe("getNotificationReason", () => {
     expect(reason("field_validation_assignment_changed")).toBe("You're the assignee for CG-2026-0142.");
   });
 
-  it("explains office recipients, using the viewer's role when known", () => {
-    expect(reason("new_case_submitted")).toBe("You review new cases in your district.");
-    expect(reason("new_case_submitted", "admin")).toBe(
-      "You review new cases in your district, as an Admin.",
+  it("explains office recipients", () => {
+    expect(reason("new_case_submitted", "admin")).toBe("You review new cases in your district.");
+    expect(reason("weekly_report_reminder", "reviewer")).toMatch(/^Office staff get weekly report reminders/);
+  });
+
+  it("words follow_up_due for the assignee and for the office", () => {
+    expect(reason("follow_up_due", "field_reporter")).toBe(
+      "You're the assignee for CG-2026-0142, and its visit date has passed.",
     );
-    expect(reason("weekly_report_reminder", "reviewer")).toContain("sent to office staff, as a Reviewer");
+    expect(reason("follow_up_due", "reviewer")).toBe(
+      "You review cases in your district, and the visit for CG-2026-0142 is past its date.",
+    );
   });
 
   it("says who asked for details", () => {
