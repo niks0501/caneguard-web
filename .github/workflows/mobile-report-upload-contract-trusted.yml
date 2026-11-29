@@ -12,6 +12,8 @@ on:
       - docs/contracts/mobile-report-upload-v1.md
       - docs/contracts/mobile-report-upload-v2.json
       - docs/contracts/mobile-report-upload-v2.md
+      - docs/contracts/mobile-report-upload-v3.json
+      - docs/contracts/mobile-report-upload-v3.md
       - docs/contracts/mobile-report-status-v2.md
       - docs/contracts/mobile-field-validation-assignment-v1.json
       - docs/contracts/mobile-field-validation-assignment-v1.md
@@ -43,6 +45,7 @@ on:
       - scripts/run-phase1-lifecycle-acceptance.mjs
       - scripts/validate-mobile-report-upload-v1.mjs
       - scripts/validate-mobile-report-upload-v2.mjs
+      - scripts/validate-mobile-report-upload-v3.mjs
       - scripts/validate-mobile-field-validation-assignment-v1.mjs
       - scripts/validate-mobile-field-validation-completion-v1.mjs
       - scripts/validate-mobile-field-validation-completion-v1.node-test.mjs
@@ -203,7 +206,7 @@ jobs:
         env:
           MOBILE_REPO_DIR: ${{ github.workspace }}/.ci/caneguard-mobile
           MOBILE_REF: ${{ steps.gate-config.outputs.mobile_ref }}
-          CONTRACT_ARTIFACT: ${{ github.workspace }}/docs/contracts/mobile-report-upload-v2.json
+          CONTRACT_ARTIFACT: ${{ github.workspace }}/docs/contracts/mobile-report-upload-v3.json
         run: npm run contract:producer
 
       - name: Validate assignment producer domain against web artifact
@@ -238,7 +241,7 @@ jobs:
         env:
           MOBILE_REF: ${{ steps.gate-config.outputs.mobile_ref }}
         run: |
-          artifact_sha256="$(sha256sum docs/contracts/mobile-report-upload-v2.json | awk '{print $1}')"
+          artifact_sha256="$(sha256sum docs/contracts/mobile-report-upload-v3.json | awk '{print $1}')"
           assignment_artifact_sha256="$(sha256sum docs/contracts/mobile-field-validation-assignment-v1.json | awk '{print $1}')"
           notification_artifact_sha256="$(sha256sum docs/contracts/mobile-notifications-v1.json | awk '{print $1}')"
           lifecycle_artifact_sha256="$(sha256sum docs/contracts/report-lifecycle-v1.json | awk '{print $1}')"
