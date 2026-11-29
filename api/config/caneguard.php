@@ -107,6 +107,8 @@ return [
     'farmer' => [
         'inquiries_enabled' => (bool) env('CANEGUARD_FARMER_INQUIRIES_ENABLED', true),
         'advisories_enabled' => (bool) env('CANEGUARD_FARMER_ADVISORIES_ENABLED', true),
+        // Advice and review updates for farmers linked to a case. Ships dark: off until the farmer app is released.
+        'notifications_enabled' => (bool) env('CANEGUARD_FARMER_NOTIFICATIONS_ENABLED', false),
         // Soft cap on requests still waiting for the office, per farmer, per rolling week.
         'inquiry_open_cap' => max(1, (int) env('CANEGUARD_FARMER_INQUIRY_OPEN_CAP', 5)),
     ],

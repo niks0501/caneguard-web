@@ -209,6 +209,12 @@ class MobileNotificationController extends Controller
      */
     private function acknowledgeAdvice(User $user, ?DatabaseNotification $only = null): void
     {
+        // Inspector-only: the Seen event is the inspector's. A farmer opening advice must
+        // never move the inspector's advisory_delivery_state or acknowledgement.
+        if ($user->role !== User::ROLE_FIELD_REPORTER) {
+            return;
+        }
+
         $data = $only !== null && is_array($only->data) ? $only->data : [];
         if ($only !== null && (($data['event_type'] ?? null) !== 'advisory_available' || empty($data['report_uuid']))) {
             return;

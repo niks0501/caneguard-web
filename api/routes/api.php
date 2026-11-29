@@ -360,17 +360,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/assignments/{assignment}/aerial-overlay', [MobileAssignmentAerialMediaController::class, 'overlay'])
         ->middleware(['abilities:assignment:read'])
         ->name('api.v1.mobile.assignments.aerial-overlay');
-    Route::get('/mobile/notifications', MobileNotificationController::class)
-        ->middleware(['abilities:notification:read']);
-    Route::post('/mobile/notifications/read-all', [MobileNotificationController::class, 'markAllAsRead'])
-        ->middleware(['abilities:notification:read'])
-        ->name('api.v1.mobile.notifications.read-all');
-    Route::patch('/mobile/notifications/{notification}/read', [MobileNotificationController::class, 'markRead'])
-        ->middleware(['abilities:notification:read'])
-        ->name('api.v1.mobile.notifications.read');
-    Route::patch('/mobile/notifications/{notification}', [MobileNotificationController::class, 'update'])
-        ->middleware(['abilities:notification:read'])
-        ->name('api.v1.mobile.notifications.update');
 });
 
 Route::prefix('v2')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->group(function () {
@@ -395,4 +384,20 @@ Route::prefix('v3')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/reports/statuses', MobileReportStatusController::class)
         ->middleware(['abilities:report:status'])
         ->name('api.v3.mobile.reports.statuses');
+});
+
+// The notification feed serves inspectors and, behind its own switch, farmers the office linked to a case.
+// A farmer must not pass inspector.access, so these routes sit in their own group.
+Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'mobile.notifications', 'access.identity'])->group(function () {
+    Route::get('/mobile/notifications', MobileNotificationController::class)
+        ->middleware(['ability:notification:read,farmer:notification']);
+    Route::post('/mobile/notifications/read-all', [MobileNotificationController::class, 'markAllAsRead'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.read-all');
+    Route::patch('/mobile/notifications/{notification}/read', [MobileNotificationController::class, 'markRead'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.read');
+    Route::patch('/mobile/notifications/{notification}', [MobileNotificationController::class, 'update'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.update');
 });

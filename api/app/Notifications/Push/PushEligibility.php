@@ -11,6 +11,7 @@ use App\Notifications\CaseAttentionNotification;
 use App\Notifications\NotificationPreferences;
 use App\Notifications\NotificationTaxonomy;
 use App\Security\DistrictAccess;
+use App\Security\FarmerCaseAccess;
 
 /**
  * One rule for "may this item reach a phone", asked twice: when the item is
@@ -37,7 +38,14 @@ final class PushEligibility
         }
         $report = Report::query()->where('uuid', $notification->reportUuid)->first();
 
-        return $report !== null && app(DistrictAccess::class)->report($user, $report, true);
+        return $report !== null && $this->mayReceive($user, $report, $notification->eventType);
+    }
+
+    /** Inspector or office access, or a farmer's own gate for the two events a farmer may receive. */
+    private function mayReceive(User $user, Report $report, ?string $eventType): bool
+    {
+        return app(DistrictAccess::class)->report($user, $report, true)
+            || FarmerCaseAccess::allowsEvent($user, $report, $eventType);
     }
 
     /**
@@ -60,6 +68,6 @@ final class PushEligibility
         }
         $report = Report::query()->where('uuid', $item->data['report_uuid'] ?? '')->first();
 
-        return $report !== null && app(DistrictAccess::class)->report($user, $report, true) ? $item : null;
+        return $report !== null && $this->mayReceive($user, $report, $item->data['event_type'] ?? null) ? $item : null;
     }
 }
