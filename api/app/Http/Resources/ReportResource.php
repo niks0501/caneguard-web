@@ -331,6 +331,11 @@ class ReportResource extends JsonResource
             'identification_gap' => $identificationGap,
             'case_history' => app(BuildReportCaseHistory::class)
                 ->handle($this->resource),
+            // Linked farmer accounts (office only). The typed name above stays the inspector's evidence.
+            'farmers' => $this->when(
+                $this->relationLoaded('activeFarmerLinks'),
+                fn () => ReportFarmerResource::collection($this->activeFarmerLinks)->resolve($request),
+            ),
             'review_events' => $this->when(
                 $this->relationLoaded('reviewEvents'),
                 fn () => $this->reviewEvents->map(fn ($event) => [

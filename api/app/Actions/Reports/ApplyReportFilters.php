@@ -28,6 +28,13 @@ class ApplyReportFilters
             throw new InvalidArgumentException('Unsupported report date column.');
         }
 
+        if (($filters['farmer_link'] ?? null) === 'none') {
+            $query
+                ->whereNotNull('farmer_or_farm_owner_name')
+                ->whereRaw("TRIM(farmer_or_farm_owner_name) <> ''")
+                ->whereDoesntHave('activeFarmerLinks');
+        }
+
         return $query
             ->when($filters['search'] ?? null, function (Builder $query, string $search) {
                 $pattern = '%'.$this->escapeLike($search).'%';

@@ -49,6 +49,7 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ReportDetailRequestController;
 use App\Http\Controllers\Api\V1\ReportDocumentController;
 use App\Http\Controllers\Api\V1\ReportExportController;
+use App\Http\Controllers\Api\V1\ReportFarmerController;
 use App\Http\Controllers\Api\V1\ReportImageController;
 use App\Http\Controllers\Api\V1\ReportPossibleMatchesController;
 use App\Http\Controllers\Api\V1\ReportReviewClaimController;
@@ -239,6 +240,22 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->name('api.v1.reports.detail-requests.store');
         Route::post('/reports/{report}/detail-requests/{uuid}/withdraw', [ReportDetailRequestController::class, 'withdraw'])
             ->name('api.v1.reports.detail-requests.withdraw');
+        // Office-only link between a case and registered farmers; separate from the typed farmer name.
+        Route::get('/reports/{report}/farmers', [ReportFarmerController::class, 'index'])
+            ->name('api.v1.reports.farmers.index');
+        Route::post('/reports/{report}/farmers', [ReportFarmerController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmers.store');
+        Route::delete('/reports/{report}/farmers/{farmer}', [ReportFarmerController::class, 'destroy'])
+            ->whereUuid('farmer')
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmers.destroy');
+        Route::get('/reports/{report}/farmer-suggestions', [ReportFarmerController::class, 'suggestions'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmer-suggestions');
+        Route::get('/reports/{report}/farmer-search', [ReportFarmerController::class, 'search'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmer-search');
         Route::post('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'store'])
             ->name('api.v1.reports.review-claim.store');
         Route::delete('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'destroy'])
