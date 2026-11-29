@@ -1,6 +1,7 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { NotificationPreferencesDialog } from "../components/notifications/NotificationPreferencesDialog";
 import { NotificationList } from "../components/notifications/NotificationList";
 import { useNotificationRowActions } from "../components/notifications/useNotificationRowActions";
 import { PageContent, PageHeader } from "../components/layout/Page";
@@ -44,6 +45,7 @@ export function NotificationsPage() {
   const [search, setSearch] = useState("");
   const caseQuery = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
   const [now] = useState(() => new Date());
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const { actions, toast } = useNotificationRowActions();
   useEffect(() => {
     document.title = "Notifications | CaneGuard";
@@ -98,6 +100,16 @@ export function NotificationsPage() {
       <PageHeader
         title="Notifications"
         description="Unread counts exclude archived items. Search by case reference code."
+        actions={
+          <Button
+            type="button"
+            variant="secondary"
+            icon={<Settings aria-hidden="true" />}
+            onClick={() => setPrefsOpen(true)}
+          >
+            Notification settings
+          </Button>
+        }
       />
 
       <div className="notifications-page__toolbar">
@@ -194,6 +206,9 @@ export function NotificationsPage() {
         ) : null}
       </div>
       {toast}
+      {prefsOpen ? (
+        <NotificationPreferencesDialog open onClose={() => setPrefsOpen(false)} />
+      ) : null}
     </PageContent>
   );
 }

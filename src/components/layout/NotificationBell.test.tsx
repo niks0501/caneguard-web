@@ -18,6 +18,16 @@ vi.mock("../../hooks/useNotifications", () => ({
   useUpdateNotification: vi.fn(),
 }));
 
+vi.mock("../notifications/NotificationPreferencesDialog", () => ({
+  NotificationPreferencesDialog: ({ onClose }: { onClose: () => void }) => (
+    <div role="dialog" aria-label="Notification settings dialog">
+      <button type="button" onClick={onClose}>
+        Close settings
+      </button>
+    </div>
+  ),
+}));
+
 const notifications: AppNotification[] = [
   {
     id: "notification-1",
@@ -107,6 +117,20 @@ describe("NotificationBell", () => {
       isPending: false,
       isError: false,
     } as never);
+  });
+
+  it("opens notification settings from the panel header and returns focus to the bell", async () => {
+    const user = userEvent.setup();
+    renderBell();
+    const bell = screen.getByRole("button", { name: "Notifications, 1 unread" });
+    await user.click(bell);
+
+    await user.click(screen.getByRole("button", { name: "Notification settings" }));
+    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Close settings" }));
+    expect(bell).toHaveFocus();
   });
 
   it("shows unread count, marks an item read, and keeps the center explicit", async () => {

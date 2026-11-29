@@ -8,6 +8,21 @@ import type { AppNotification } from "../domain/notification.types";
 import { notificationsRepository } from "../services/notifications.service";
 import { NotificationsPage } from "./NotificationsPage";
 
+vi.mock("../services/notificationPreferences.service", () => ({
+  notificationPreferencesRepository: {
+    getPreferences: vi.fn().mockResolvedValue({
+      categories: {
+        action_needed: { inApp: true, push: false },
+        advisory: { inApp: true, push: false },
+        update: { inApp: true, push: false },
+        reminder: { inApp: true, push: false },
+      },
+      quietHours: { enabled: true, start: "21:00", end: "06:00", timezone: "Asia/Manila" },
+    }),
+    updatePreferences: vi.fn(),
+  },
+}));
+
 vi.mock("../services/notifications.service", () => ({
   notificationsRepository: {
     listNotifications: vi.fn(),
@@ -71,6 +86,16 @@ describe("NotificationsPage", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("opens notification settings from the page header", async () => {
+    bind([item(1)]);
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Notification settings" }));
+    expect(await screen.findByRole("dialog", { name: "Notification settings" })).toBeInTheDocument();
+    expect(await screen.findByRole("switch", { name: "Update push" })).toBeInTheDocument();
   });
 
   it("shows category tabs with server unread counts and filters by category", async () => {
