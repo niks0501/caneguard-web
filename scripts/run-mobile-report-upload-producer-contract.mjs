@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { readMobileReportUploadV2Artifact } from './validate-mobile-report-upload-v2.mjs';
+import { readMobileReportUploadV3Artifact } from './validate-mobile-report-upload-v3.mjs';
 import {
   readGateConfig,
   resolveMobileRef,
@@ -11,7 +11,7 @@ import {
 
 const DEFAULT_ARTIFACT_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
-  '../docs/contracts/mobile-report-upload-v2.json',
+  '../docs/contracts/mobile-report-upload-v3.json',
 );
 const DEFAULT_TEST_PATH =
   'src/features/sync/mappers/__tests__/reportMultipartMapper.contract.test.ts';
@@ -47,12 +47,12 @@ async function main() {
   );
   const producerTestPath = args.testPath ?? config.producer_test_path ?? DEFAULT_TEST_PATH;
 
-  await readMobileReportUploadV2Artifact(artifactPath);
+  await readMobileReportUploadV3Artifact(artifactPath);
   await assertMobileCheckout(mobileDir, expectedMobileRef);
 
   const artifactTarget = path.join(
     mobileDir,
-    'references/mobile-report-upload-v2.json',
+    'references/mobile-report-upload-v3.json',
   );
   const originalArtifact = await readRegularFile(artifactTarget);
   const originalMode = (await lstat(artifactTarget)).mode;
@@ -66,7 +66,7 @@ async function main() {
   }
 
   console.log(
-    `[producer] PASS mobile-report-upload-v2 producer test at ${expectedMobileRef}. `
+    `[producer] PASS mobile-report-upload-v3 producer test at ${expectedMobileRef}. `
       + 'The producer was evaluated against the web-owned artifact.',
   );
 }
