@@ -48,3 +48,34 @@ Acknowledging a notification never blocks opening its destination on Mobile: a f
 ### Seen event
 
 Opening an advisory item (`PATCH .../read`) or reading everything (`POST .../read-all`) is the Seen event: an owned `advisory_available` item matching the case's current advisory UUID moves still-`delivered` advice to `acknowledged` and stamps `advisory.acknowledged_at`, which the office shows as Seen at that time. Both actions can acknowledge a previously read item using its original read time; read-all uses the earliest read time among matching items. An item with a different advisory UUID, or one announcing an earlier selection of the same advisory (the advisory was replaced and selected again), acknowledges nothing: each selection is its own Seen event. Items carry the selection in an optional `selection_generation` data marker; items without it match only if their advisory UUID matches and their `advisory.selected_at` timestamp is at or after the current selection time at millisecond precision. An unknown or invalid timestamp cannot establish a match. Repeating the call does not change an already acknowledged time.
+
+## Server taxonomy, actions and archive (additive)
+
+Items carry optional top-level fields; an older server omits them and clients must treat each as absent, never as an error. `case` stays closed.
+
+| Field | Meaning |
+|---|---|
+| `category` | `action_needed`, `advisory`, `update` or `reminder` |
+| `priority` | `urgent`, `high`, `normal` or `low` |
+| `title_key` | The `event_type`, usable to localise; `title` and `message` stay the fallback text |
+| `params` | Non-sensitive values already shown today (`reference_code`, `target_visit_date`, `week`); never names or locations |
+| `actions` | `[{ id, primary, target: { type: assignment|case|report, uuid } }]` |
+| `group_key` | `case:<case uuid>`, otherwise `event:<event_type>` |
+| `archived_at` | Always `null` in this feed |
+
+**Clients must ignore an `actions[].id` they do not recognise** and fall back to opening the item. An unknown `event_type` is served as `update` / `normal` with no actions.
+
+Known action ids: `open_assignment`, `answer_request`, `review_case`, `finish_review`, `read_answer`, `read_advisory`, `view_result`, `open_weekly_report`.
+
+### Archive and sync
+
+Archived items are excluded from the served window. Archiving or unarchiving therefore changes `sync.version`: a phone that refreshes with `since=<old version>` gets `unchanged: false` and the full window, and replaces its snapshot, which drops the archived item. Phones that predate these fields behave the same way. The 60-day / 500-row window is unchanged.
+
+### Additional mutations
+
+| Method | Path | Body | Result |
+|---|---|---|---|
+| `PATCH` | `/api/v1/mobile/notifications/{notification}` | `{ is_read?: bool, archived?: bool }` (at least one) | `{ data: <notification>, meta: { unread_count } }`; idempotent; an empty body or wrong types answers `422 VALIDATION_ERROR` |
+| `POST` | `/api/v1/mobile/notifications/read-all` | `{ before?: ISO-8601, category?: string }` | with `before`, only items created at or before it are marked; an unknown category answers `422`; archived items are never marked |
+
+`PATCH .../{notification}/read` is unchanged. The web inbox serves the same routes under `/api/v1/notifications`.

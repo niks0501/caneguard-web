@@ -12,7 +12,7 @@ const DEFAULT_CONTROLLER_PATH = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '../api/app/Http/Controllers/Api/V1/MobileNotificationController.php',
 );
-const SELECTION_KEYS = ['anchor', 'unread', 'read_history_days', 'max_rows', 'cap_order'];
+const SELECTION_KEYS = ['anchor', 'unread', 'read_history_days', 'max_rows', 'cap_order', 'archived'];
 const SELECTION_CONTROLLER_CONSTANTS = {
   read_history_days: 'FEED_WINDOW_DAYS',
   max_rows: 'FEED_MAX_ROWS',
@@ -39,7 +39,17 @@ const FIELD_NAMES = [
   'is_read',
   'read_at',
   'created_at',
+  'category',
+  'priority',
+  'title_key',
+  'params',
+  'actions',
+  'group_key',
+  'archived_at',
 ];
+// Additive fields: absent on older servers, so clients must not require them.
+const OPTIONAL_FIELD_NAMES = ['category', 'priority', 'title_key', 'params', 'actions', 'group_key', 'archived_at'];
+const ACTION_TARGET_TYPES = ['assignment', 'case', 'report'];
 
 export class NotificationContractArtifactError extends Error {
   constructor(source, issues) {
@@ -137,7 +147,11 @@ export function validateMobileNotificationsArtifact(definition, source = 'artifa
       }
       if (typeof field.required !== 'boolean') issues.push(`field ${name}.required must be boolean`);
       if (typeof field.nullable !== 'boolean') issues.push(`field ${name}.nullable must be boolean`);
+      if (OPTIONAL_FIELD_NAMES.includes(name) && field.required !== false) {
+        issues.push(`field ${name}.required must be false (additive optional field)`);
+      }
     }
+    validateActions(definition.fields.actions, issues);
     validateObjectField(definition.fields.case, 'case', ['uuid', 'reference_code'], issues);
     validateObjectField(
       definition.fields.advisory,
@@ -177,6 +191,9 @@ function validateSelection(selection, issues) {
   }
   if (selection.anchor !== 'sync.before') {
     issues.push('envelope.selection.anchor must be sync.before');
+  }
+  if (selection.archived !== 'excluded') {
+    issues.push('envelope.selection.archived must be excluded');
   }
   if (selection.unread !== 'always included') {
     issues.push('envelope.selection.unread must be always included');
@@ -234,6 +251,18 @@ export async function readNotificationControllerSource(controllerPath = DEFAULT_
     throw new NotificationContractArtifactError(controllerPath, [
       `could not be read: ${error.message}`,
     ]);
+  }
+}
+
+function validateActions(actions, issues) {
+  if (!isObject(actions)) return;
+  if (actions.type !== 'array') issues.push('field actions.type must be array');
+  if (typeof actions.unknown_ids !== 'string' || !/ignore/i.test(actions.unknown_ids)) {
+    issues.push('field actions.unknown_ids must tell clients to ignore unrecognised action ids');
+  }
+  const target = actions.items?.properties?.target;
+  if (!sameList(target?.properties?.type?.enum, ACTION_TARGET_TYPES)) {
+    issues.push(`field actions target type must enumerate ${ACTION_TARGET_TYPES.join(', ')}`);
   }
 }
 
