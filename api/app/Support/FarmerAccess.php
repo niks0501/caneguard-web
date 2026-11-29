@@ -18,6 +18,9 @@ final class FarmerAccess
 
     public const ADVISORY = 'farmer:advisory';
 
+    /** Read the advice and review updates for cases the office linked this farmer to. */
+    public const NOTIFICATION = 'farmer:notification';
+
     public static function inquiriesEnabled(): bool
     {
         return (bool) config('caneguard.farmer.inquiries_enabled');
@@ -28,6 +31,11 @@ final class FarmerAccess
         return (bool) config('caneguard.farmer.advisories_enabled');
     }
 
+    public static function notificationsEnabled(): bool
+    {
+        return (bool) config('caneguard.farmer.notifications_enabled');
+    }
+
     /** @return array<int, string> */
     public static function abilities(): array
     {
@@ -36,6 +44,7 @@ final class FarmerAccess
             DistrictAccess::DEVICE_WRITE,
             ...(self::inquiriesEnabled() ? [self::INQUIRY] : []),
             ...(self::advisoriesEnabled() ? [self::ADVISORY] : []),
+            ...(self::notificationsEnabled() ? [self::NOTIFICATION] : []),
         ];
     }
 

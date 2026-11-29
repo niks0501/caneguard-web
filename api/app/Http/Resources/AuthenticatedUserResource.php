@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use App\Support\FarmerAccess;
+use App\Support\FarmerNotificationCopy;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -24,6 +25,10 @@ class AuthenticatedUserResource extends JsonResource
                 'capabilities' => $this->resource->role === User::ROLE_FARMER
                     ? FarmerAccess::capabilities($this->resource)
                     : $access->capabilities($this->resource),
+                // Farmers are told the office or an inspector may connect their account to a visit.
+                ...($this->resource->role === User::ROLE_FARMER && FarmerAccess::notificationsEnabled()
+                    ? ['notices' => ['case_link' => FarmerNotificationCopy::caseLinkNotice($this->resource)]]
+                    : []),
                 'district_id' => $inDistrict ? $access->pilotId() : null,
                 'district_code' => $inDistrict ? trim((string) config('caneguard.pilot_district_code')) : null,
             ]),

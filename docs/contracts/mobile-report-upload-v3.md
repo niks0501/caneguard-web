@@ -27,6 +27,9 @@ These optional fields were added to v3 as backward-compatible widening, using th
 | --- | --- | --- | --- | --- | --- |
 | `plot_area_hectares` | text part | number `> 0`, at most `99999999.9999` | no | yes | Total plot area, kept separate from the affected ground area. An empty text part is stored as `null`. |
 | `plot_area_measurement` | text part | `measured` or `not_measured` | no | no | Inferred as `measured` when `plot_area_hectares` is present, otherwise `not_measured`. `measured` requires the value; `not_measured` forbids it. |
+| `farmer_user_uuid` | text part | UUID | no | yes | A registered farmer the inspector picked from `GET /api/v1/mobile/farmers/lookup` and confirmed in person. Omitted, or an empty text part, is stored as nothing. |
+
+On persist the server checks that the uuid is an active farmer with a verified email. If so it links the farmer to the report with `method = inspector_confirmed` and `linked_by` set to the reporter, and writes the `farmer_linked` audit event. A farmer whose home barangay differs from `barangay` is still linked; the mismatch is kept in the audit notes. If the uuid is unknown or not an eligible farmer, the report is still accepted, no link is made, and the response gains `meta.warnings: [{ "code": "FARMER_LINK_REJECTED", "message": "..." }]`. The link never fails the upload. A malformed (non-UUID) value is still `422`. Details: [`farmer-case-link-v1.md`](farmer-case-link-v1.md).
 
 `affected_area_hectares` now accepts `0` (`minimum: 0`, previously exclusive `0`). `0` is a **measured zero**: the inspector confirmed there is no affected area. An unmeasured area is omitted or null and pairs with `affected_area_measurement: not_measured`. `affected_portion_percent` already accepted `0`.
 
@@ -38,11 +41,11 @@ The upload response and `GET /api/v1/reports/{report}` expose `plot_area_hectare
 
 ## Idempotency
 
-Idempotency is keyed on the reporter and `client_uuid`, exactly as in v2. A retry returns the original report (`200`) and writes nothing, including a different or missing `field_survey_client_uuid`; the first accepted link stands. A corrected submission needs a new `client_uuid`.
+Idempotency is keyed on the reporter and `client_uuid`, exactly as in v2. A retry returns the original report (`200`) and writes nothing, including a different or missing `field_survey_client_uuid` or `farmer_user_uuid`; the first accepted link stands, a replay never adds a second farmer link, and a replay carries no `meta.warnings`. A corrected submission needs a new `client_uuid`.
 
 ## Response
 
-The response is the v2 upload resource with one addition, `data.identity.field_survey_client_uuid` (UUID string or `null`).
+The response is the v2 upload resource with one addition, `data.identity.field_survey_client_uuid` (UUID string or `null`), and an optional top-level `meta.warnings` (present only on the first, `201` response when the farmer link was rejected).
 
 ## Example
 

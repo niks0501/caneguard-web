@@ -4,6 +4,7 @@ use App\Actions\Reports\FieldValidationCompletionConflict;
 use App\Http\Middleware\EnsureActiveIdentity;
 use App\Http\Middleware\EnsureFarmerFeature;
 use App\Http\Middleware\EnsureInspectorAccess;
+use App\Http\Middleware\EnsureMobileNotificationAccess;
 use App\Http\Middleware\EnsureMobileTokenFresh;
 use App\Http\Middleware\EnsureOfficeAccess;
 use App\Http\Middleware\ReplayAcceptedIntake;
@@ -49,6 +50,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'mobile.token' => EnsureMobileTokenFresh::class,
             'office.access' => EnsureOfficeAccess::class,
             'inspector.access' => EnsureInspectorAccess::class,
+            'mobile.notifications' => EnsureMobileNotificationAccess::class,
             'access.identity' => EnsureActiveIdentity::class,
             'intake.replay' => ReplayAcceptedIntake::class,
             'farmer.feature' => EnsureFarmerFeature::class,

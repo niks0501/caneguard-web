@@ -6,6 +6,8 @@ use App\Models\Report;
 use App\Models\User;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
 use App\Notifications\WeeklyReportReminderNotification;
+use App\Security\FarmerCaseAccess;
+use App\Support\FarmerAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
@@ -13,6 +15,10 @@ final class ScopeNotifications
 {
     public function handle(Builder|Relation $query, User $user): Builder|Relation
     {
+        if ($user->role === User::ROLE_FARMER) {
+            return $this->farmer($query, $user);
+        }
+
         $reports = Report::query()->visibleTo($user, false);
         if ($user->role === User::ROLE_FIELD_REPORTER) {
             $reports->where(function (Builder $reports) use ($user): void {
@@ -32,5 +38,23 @@ final class ScopeNotifications
                 $scoped->orWhere('data->event_type', WeeklyReportReminderNotification::EVENT_TYPE);
             }
         });
+    }
+
+    /**
+     * A farmer sees only their own rows, only the two events a farmer may receive,
+     * and only for cases the office has linked them to right now. Unlinking removes
+     * earlier items from the feed. Nothing at all while the switch is off.
+     */
+    private function farmer(Builder|Relation $query, User $user): Builder|Relation
+    {
+        if (! FarmerAccess::notificationsEnabled() || ! FarmerCaseAccess::isEligibleFarmer($user)) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query
+            ->where('notifiable_type', $user->getMorphClass())
+            ->where('notifiable_id', $user->getKey())
+            ->whereIn('data->event_type', FarmerCaseAccess::EVENT_TYPES)
+            ->whereIn('data->report_uuid', FarmerCaseAccess::linkedReportUuids($user));
     }
 }

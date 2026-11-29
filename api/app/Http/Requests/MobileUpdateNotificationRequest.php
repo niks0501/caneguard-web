@@ -2,12 +2,12 @@
 
 namespace App\Http\Requests;
 
-use App\Models\User;
+use App\Security\FarmerCaseAccess;
 
 class MobileUpdateNotificationRequest extends UpdateNotificationRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === User::ROLE_FIELD_REPORTER;
+        return FarmerCaseAccess::mayUseNotificationFeed($this->user());
     }
 }

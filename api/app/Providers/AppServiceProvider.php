@@ -4,7 +4,9 @@ namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
 use App\Models\Report;
+use App\Models\User;
 use App\Policies\ReportPolicy;
+use App\Security\FarmerCaseAccess;
 use App\Security\LocalCompromisedPasswordVerifier;
 use App\Support\AuthUrlBuilder;
 use App\Support\RequiredTlsSmtpTransport;
@@ -42,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Mail::extend('caneguard_smtp', static fn (array $config): RequiredTlsSmtpTransport => RequiredTlsSmtpTransport::fromConfig($config));
         Gate::policy(Report::class, ReportPolicy::class);
+        // A farmer linked to a case may be told about it. Separate from every district and report gate.
+        Gate::define('farmerCase', static fn (?User $user, Report $report): bool => FarmerCaseAccess::allows($user, $report));
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         Sanctum::authenticateAccessTokensUsing(static function (PersonalAccessToken $token, bool $valid): bool {
             return $valid && $token->expires_at !== null && $token->created_at !== null

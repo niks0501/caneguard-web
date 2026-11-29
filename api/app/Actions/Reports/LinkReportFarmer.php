@@ -111,9 +111,11 @@ class LinkReportFarmer
         $this->recordReviewEvent->handle($report, [
             'actor_id' => $actor->getKey(),
             'action_taken' => self::AUDIT_ACTION,
-            'notes' => $existing === null
+            // A mismatch never blocks a link; it is kept in the audit so the office can see it later.
+            'notes' => trim(($existing === null
                 ? "Linked farmer {$farmer->name}."
-                : "Re-linked farmer {$farmer->name}.",
+                : "Re-linked farmer {$farmer->name}.")
+                .' '.collect($this->warnings($report, $farmer))->pluck('message')->map(fn (string $m) => "Warning: {$m}")->implode(' ')),
             'created_at' => $now,
         ]);
 

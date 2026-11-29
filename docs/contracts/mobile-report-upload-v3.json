@@ -54,7 +54,8 @@
       "inference_ms",
       "total_ms",
       "scan_record_client_uuid",
-      "field_survey_client_uuid"
+      "field_survey_client_uuid",
+      "farmer_user_uuid"
     ],
     "server_derived": [
       "uuid",
@@ -542,6 +543,17 @@
         "empty_string": "null"
       }
     },
+    "farmer_user_uuid": {
+      "description": "Optional. The uuid of a registered farmer the inspector picked from GET /api/v1/mobile/farmers/lookup and confirmed in person. The server re-validates it on persist (active, verified farmer). A bad value never fails the upload: the report is saved without a link and the response carries meta.warnings FARMER_LINK_REJECTED. A farmer whose home barangay differs from barangay is still linked.",
+      "wire_type": "text",
+      "type": "uuid",
+      "required": false,
+      "nullable": true,
+      "format": "uuid",
+      "normalization": {
+        "empty_string": "null"
+      }
+    },
     "sugarcane_variety": {
       "wire_type": "text",
       "type": "string",
@@ -722,7 +734,8 @@
       "Accepting the additional location_source value unavailable for reports submitted without an exact coordinate.",
       "Recording why a location was unavailable while keeping barangay mandatory.",
       "Accepting a measured affected_area_hectares of 0 by lowering its numeric minimum from exclusive 0 to 0; an unmeasured area stays omitted or null.",
-      "Accepting the optional plot_area_hectares and plot_area_measurement pair, with the same measurement pairing rule as affected_area_hectares."
+      "Accepting the optional plot_area_hectares and plot_area_measurement pair, with the same measurement pairing rule as affected_area_hectares.",
+      "Accepting the optional nullable farmer_user_uuid, and adding an optional meta.warnings array to the upload response, so an inspector can link a registered farmer to the report."
     ],
     "new_major_required": [
       "Renaming or removing a field, changing its multipart encoding, or changing its type.",
@@ -732,6 +745,6 @@
       "Removing an existing image format or lowering the 10 MiB hard maximum."
     ],
     "v3_introduction": "v3 is v2 plus the optional nullable field_survey_client_uuid. Every other field, bound, encoding, location rule and persistence meaning is identical to v2, and the v2 endpoint and artifact are unchanged.",
-    "v3_widenings": "Same-major widenings since introduction, all listed above and all backward compatible: optional plot_area_hectares and plot_area_measurement, and a measured affected_area_hectares of 0. A payload that omits them is accepted and persisted exactly as before."
+    "v3_widenings": "Same-major widenings since introduction, all listed above and all backward compatible: optional plot_area_hectares and plot_area_measurement, a measured affected_area_hectares of 0, and the optional farmer_user_uuid with the additive meta.warnings response field. A payload that omits them is accepted and persisted exactly as before."
   }
 }
