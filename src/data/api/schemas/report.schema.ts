@@ -372,7 +372,7 @@ export const detailRequestResponseSchema = z.object({
 
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
-  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request"]),
+  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link"]),
   type_label: z.string(),
   timestamp: z.iso.datetime({ offset: true }),
   actor: z.string(),

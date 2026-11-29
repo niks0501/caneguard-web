@@ -301,6 +301,7 @@ class ReviewReportController extends Controller
             'fieldValidationAssignment.assignedBy',
             'affectedFieldSurveys.inspector',
             'attachedFieldSurvey.inspector',
+            'activeFarmerLinks.farmer',
             'classScores',
             'symptoms',
             'qualityWarnings',

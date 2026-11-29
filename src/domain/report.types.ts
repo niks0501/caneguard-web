@@ -337,7 +337,8 @@ export type CaseHistoryEntryType =
   | "referral"
   | "correction"
   | "aerial"
-  | "detail_request";
+  | "detail_request"
+  | "farmer_link";
 
 export const DETAIL_REQUEST_FIELDS = ["sugarcane_variety", "crop_age", "cane_class"] as const;
 export type DetailRequestField = (typeof DETAIL_REQUEST_FIELDS)[number];

@@ -44,4 +44,10 @@ class ReportPolicy
     {
         return $this->view($user, $report);
     }
+
+    /** Connecting a registered farmer to a case is an office decision (reviewer or admin). */
+    public function manageFarmers(User $user, Report $report): bool
+    {
+        return $user->hasWebAccess() && $user->isOfficeUser();
+    }
 }

@@ -51,6 +51,20 @@ final class BuildReportCaseHistory
 
         if ($report->relationLoaded('reviewEvents')) {
             foreach ($report->reviewEvents as $event) {
+                if (in_array($event->action_taken, [LinkReportFarmer::AUDIT_ACTION, UnlinkReportFarmer::AUDIT_ACTION], true)) {
+                    $entries[] = $this->entry(
+                        'farmer-link-'.$event->getKey(),
+                        'farmer_link',
+                        'Farmer link',
+                        $event->created_at,
+                        $event->actor?->name ?? 'Authorized reviewer',
+                        [['label' => 'Action', 'value' => $event->action_taken === LinkReportFarmer::AUDIT_ACTION ? 'Linked' : 'Unlinked']],
+                        $event->notes,
+                    );
+
+                    continue;
+                }
+
                 $fields = [];
                 if ($event->case_state !== null) {
                     $fields[] = ['label' => 'Case state', 'value' => $this->label($event->case_state)];
