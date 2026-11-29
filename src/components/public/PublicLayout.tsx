@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 import { routes } from "../../app/routes";
 import caneGuardLogo from "../../assets/brand/cane_guard_logo.png";
@@ -32,7 +32,9 @@ export function PublicLayout() {
   const theme = usePublicTheme();
   const location = useLocation();
 
-  useEffect(() => {
+  // Layout effect: the theme lands before the first paint, so a navigation
+  // into the public pages never flashes one frame of the workspace theme.
+  useLayoutEffect(() => {
     enterPublicTheme();
     return leavePublicTheme;
   }, []);
