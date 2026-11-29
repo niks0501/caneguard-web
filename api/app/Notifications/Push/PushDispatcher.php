@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\NotificationPreferences;
 use App\Notifications\NotificationTaxonomy;
+use App\Support\FarmerNotificationCopy;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -71,7 +72,7 @@ final class PushDispatcher
             return $item === null ? [] : [$row->notification_id => [$item, $row->held]];
         });
 
-        $messages = $items->isEmpty() ? [] : $this->messages($items);
+        $messages = $items->isEmpty() ? [] : $this->messages($items, $user);
         if ($messages !== []) {
             $this->send($user, $messages);
         }
@@ -82,7 +83,7 @@ final class PushDispatcher
      * @param  Collection<string, array{0: UserNotification, 1: bool}>  $items
      * @return array<int, array<string, mixed>>
      */
-    private function messages(Collection $items): array
+    private function messages(Collection $items, User $user): array
     {
         $held = $items->filter(fn (array $pair): bool => $pair[1])->map(fn (array $pair): UserNotification => $pair[0]);
         $rest = $items->filter(fn (array $pair): bool => ! $pair[1] || $held->count() === 1)
@@ -90,20 +91,22 @@ final class PushDispatcher
 
         $messages = [];
         if ($held->count() > 1) {
-            $messages[] = $this->summary($held);
+            $messages[] = $this->summary($held, $user);
         }
         foreach ($rest->groupBy(fn (UserNotification $n): string => (string) $n->data['event_type']) as $eventType => $group) {
-            $messages[] = $group->count() === 1 ? $this->single($group->first()) : $this->group((string) $eventType, $group);
+            $messages[] = $group->count() === 1 ? $this->single($group->first(), $user) : $this->group((string) $eventType, $group, $user);
         }
 
         return $messages;
     }
 
     /** @return array<string, mixed> */
-    private function single(UserNotification $item): array
+    private function single(UserNotification $item, User $user): array
     {
         $eventType = (string) $item->data['event_type'];
-        $copy = NotificationTaxonomy::pushCopy($eventType, $item->data['reference_code'] ?? null);
+        $copy = $user->role === User::ROLE_FARMER
+            ? FarmerNotificationCopy::push($eventType, $user, $item->data['reference_code'] ?? null)
+            : NotificationTaxonomy::pushCopy($eventType, $item->data['reference_code'] ?? null);
         $data = array_filter([
             'kind' => 'single',
             'notification_id' => $item->id,
@@ -121,13 +124,15 @@ final class PushDispatcher
      * @param  Collection<int|string, UserNotification>  $group
      * @return array<string, mixed>
      */
-    private function group(string $eventType, Collection $group): array
+    private function group(string $eventType, Collection $group, User $user): array
     {
         $category = (string) $group->first()->category;
 
         return $this->message(
             'CaneGuard',
-            NotificationTaxonomy::pushGroupBody($eventType, $group->count()),
+            $user->role === User::ROLE_FARMER
+                ? FarmerNotificationCopy::pushGroup($eventType, $user, $group->count())
+                : NotificationTaxonomy::pushGroupBody($eventType, $group->count()),
             ['kind' => 'group', 'count' => $group->count(), 'event_type' => $eventType, 'category' => $category],
             $category,
             $group->pluck('priority')->all(),
@@ -139,7 +144,7 @@ final class PushDispatcher
      * @param  Collection<string, UserNotification>  $held
      * @return array<string, mixed>
      */
-    private function summary(Collection $held): array
+    private function summary(Collection $held, User $user): array
     {
         // Most pressing category, so the OS channel matches the most important thing held.
         $category = (string) $held
@@ -148,7 +153,9 @@ final class PushDispatcher
 
         return $this->message(
             'CaneGuard',
-            $held->count().' updates while you were away',
+            $user->role === User::ROLE_FARMER
+                ? FarmerNotificationCopy::pushSummary($user, $held->count())
+                : $held->count().' updates while you were away',
             ['kind' => 'summary', 'count' => $held->count(), 'category' => $category],
             $category,
             $held->pluck('priority')->all(),

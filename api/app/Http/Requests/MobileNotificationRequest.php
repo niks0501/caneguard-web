@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests;
 
-use App\Models\User;
+use App\Security\FarmerCaseAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Pagination\Cursor;
 
@@ -10,7 +10,7 @@ class MobileNotificationRequest extends ApiFormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->role === User::ROLE_FIELD_REPORTER;
+        return FarmerCaseAccess::mayUseNotificationFeed($this->user());
     }
 
     public function rules(): array
