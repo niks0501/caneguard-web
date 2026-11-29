@@ -32,6 +32,8 @@ const valid = {
     checkpoint: 'sync.before',
     sync: {
       required_keys: ['before', 'version', 'total', 'truncated', 'unchanged'],
+      optional_keys: ['mode'],
+      mode: { enum: ['unchanged', 'partial', 'full_snapshot'] },
       version: { unchanged_request: 'since', continuation_request: 'sync_version' },
     },
     selection: {

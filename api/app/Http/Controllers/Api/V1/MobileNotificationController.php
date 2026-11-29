@@ -27,6 +27,15 @@ class MobileNotificationController extends Controller
     /** Hard ceiling on rows in one feed window, newest first. */
     public const FEED_MAX_ROWS = 500;
 
+    /** `sync.mode`: the phone keeps its snapshot; no rows are sent. */
+    public const MODE_UNCHANGED = 'unchanged';
+
+    /** `sync.mode`: a page with more to come; the snapshot is not complete yet. */
+    public const MODE_PARTIAL = 'partial';
+
+    /** `sync.mode`: this response completes the window, authoritative even with zero rows. */
+    public const MODE_FULL_SNAPSHOT = 'full_snapshot';
+
     public function __invoke(
         MobileNotificationRequest $request,
     ): AnonymousResourceCollection|JsonResponse {
@@ -113,6 +122,14 @@ class MobileNotificationController extends Controller
                 'sync_version' => $stamp['version'],
             ]);
 
+        // Declared explicitly because an authoritative empty window (the last
+        // item was archived) has no row to carry the signal.
+        $mode = match (true) {
+            $unchanged => self::MODE_UNCHANGED,
+            $items->hasMorePages() => self::MODE_PARTIAL,
+            default => self::MODE_FULL_SNAPSHOT,
+        };
+
         return MobileNotificationResource::collection($items)->additional([
             'sync' => [
                 'before' => $syncBefore->toISOString(),
@@ -120,6 +137,7 @@ class MobileNotificationController extends Controller
                 'total' => $total,
                 'truncated' => $truncated,
                 'unchanged' => $unchanged,
+                'mode' => $mode,
             ],
         ]);
     }

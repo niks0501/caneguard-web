@@ -175,6 +175,10 @@ function validateSyncEnvelope(sync, issues) {
   if (!sameList(sync.required_keys, expected)) {
     issues.push(`envelope.sync.required_keys must declare ${expected.join(', ')}`);
   }
+  if (!sameList(sync.optional_keys, ['mode'])) issues.push('envelope.sync.optional_keys must declare mode');
+  if (!sameList(sync.mode?.enum, ['unchanged', 'partial', 'full_snapshot'])) {
+    issues.push('envelope.sync.mode.enum must be unchanged, partial, full_snapshot');
+  }
   if (sync.version?.unchanged_request !== 'since') issues.push('envelope.sync.version.unchanged_request must be since');
   if (sync.version?.continuation_request !== 'sync_version') {
     issues.push('envelope.sync.version.continuation_request must be sync_version');
