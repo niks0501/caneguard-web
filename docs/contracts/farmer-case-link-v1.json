@@ -1,0 +1,91 @@
+{
+  "$id": "https://github.com/niks0501/caneguard-web/blob/main/docs/contracts/farmer-case-link-v1.json",
+  "artifact_format": "caneguard-json-contract",
+  "contract": "farmer-case-link-v1",
+  "version": 1,
+  "audience": "office reviewers and admins",
+  "errors": {
+    "shape": { "message": "string", "code": "string" },
+    "codes": {
+      "UNAUTHENTICATED": 401,
+      "FORBIDDEN": 403,
+      "NOT_FOUND": 404,
+      "FARMER_NOT_FOUND": 404,
+      "VALIDATION_ERROR": 422,
+      "NOT_A_FARMER": 422,
+      "FARMER_DISABLED": 422,
+      "FARMER_UNVERIFIED": 422
+    },
+    "throttled_status": 429
+  },
+  "endpoints": {
+    "list": { "method": "GET", "path": "/api/v1/reports/{report}/farmers", "response_keys": ["data"] },
+    "link": {
+      "method": "POST",
+      "path": "/api/v1/reports/{report}/farmers",
+      "idempotent": true,
+      "throttle_per_minute": 30,
+      "request": { "farmer_uuid": { "type": "uuid", "required": true } },
+      "response": { "created_status": 201, "already_linked_status": 200, "keys": ["data", "warnings"] },
+      "warning_codes": ["BARANGAY_MISMATCH"]
+    },
+    "unlink": {
+      "method": "DELETE",
+      "path": "/api/v1/reports/{report}/farmers/{farmer}",
+      "idempotent": true,
+      "throttle_per_minute": 30,
+      "request": { "reason": { "type": "string", "required": true, "max_length": 200 } },
+      "response": { "status": 200, "keys": ["data", "meta.changed"] }
+    },
+    "suggestions": {
+      "method": "GET",
+      "path": "/api/v1/reports/{report}/farmer-suggestions",
+      "throttle_per_minute": 30,
+      "max_results": 5,
+      "ranking": ["name_token_overlap", "exact_barangay_match"],
+      "suggestion_only": true
+    },
+    "search": {
+      "method": "GET",
+      "path": "/api/v1/reports/{report}/farmer-search",
+      "throttle_per_minute": 30,
+      "query_min_length": 3,
+      "max_results": 15
+    }
+  },
+  "farmer_fields": ["uuid", "name", "barangay", "masked_email", "method", "linked_at"],
+  "candidate_fields": ["uuid", "name", "barangay", "masked_email", "barangay_match"],
+  "report_resource_field": "farmers",
+  "report_list_filter": { "param": "farmer_link", "values": ["none"] },
+  "case_history": { "entry_type": "farmer_link", "audit_actions": ["farmer_linked", "farmer_unlinked"] },
+  "rules": {
+    "roles": ["reviewer", "admin"],
+    "eligible_farmer": "role farmer, enabled, verified email",
+    "many_farmers_per_case": true,
+    "hard_delete": false,
+    "relink": "reactivates the same row",
+    "auto_link": false,
+    "bulk_link": false,
+    "farmer_self_unlink": false,
+    "catch_up_on_link": false,
+    "barangay_mismatch": "warning, not an error",
+    "pii_in_office_results": ["name", "barangay", "masked_email"]
+  },
+  "farmer": {
+    "switch": "caneguard.farmer.notifications_enabled",
+    "ability": "farmer:notification",
+    "event_types": ["advisory_available", "office_review_completed"],
+    "gate": "farmerCase",
+    "default_language": "tl",
+    "languages": ["tl", "en"],
+    "notice": {
+      "field": "user.notices.case_link",
+      "en": "Your inspector or the office may connect your account to a visit. When they do, you get the office's advice and review updates for that visit. You can ask the office to remove the connection.",
+      "tl": "Maaaring ikonekta ng inyong inspektor o ng opisina ang inyong account sa isang pagbisita. Kapag nagawa nila ito, matatanggap ninyo ang mga payo at update ng opisina para sa pagbisitang iyon. Maaari ninyong hilingin sa opisina na alisin ang koneksyon."
+    }
+  },
+  "versioning": {
+    "same_major_compatible_widening": ["adding optional response fields", "adding warning codes"],
+    "new_major_required": ["removing or renaming a field", "changing who may link or unlink", "letting a farmer unlink themselves"]
+  }
+}
