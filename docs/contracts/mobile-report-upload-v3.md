@@ -35,7 +35,7 @@ On persist the server checks that the uuid is an active farmer with a verified e
 
 Plot area, affected ground area and the affected percentage are three separate values. Example: a 1.2 ha plot with 0.3 ha affected sends `plot_area_hectares=1.2`, `affected_area_hectares=0.3`, `affected_portion_percent=25`, and the report resources return them unchanged.
 
-Affected area is stored to four decimals (`decimal(12,4)`), so a 40 m² patch is kept as `0.0040` ha rather than rounded to `0.00`.
+Affected area is stored to four decimals (`decimal(12,4)`), so a 40 m² patch is kept as `0.0040` ha rather than rounded to `0.00`. `affected_portion_percent` is stored to four decimals as well (`decimal(7,4)`): 1 m² in a 10 ha plot is `0.001` and is returned as `0.001`, never as `0`. Responses keep three states distinct: `null` (unmeasured), `0` (measured zero) and a positive value. Displays may show `<0.01%`, but the stored and API value is never rounded.
 
 The upload response and `GET /api/v1/reports/{report}` expose `plot_area_hectares` and `plot_area_measurement` beside the existing `affected_*` fields.
 

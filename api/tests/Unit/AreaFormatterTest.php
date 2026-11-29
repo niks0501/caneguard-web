@@ -59,5 +59,6 @@ class AreaFormatterTest extends TestCase
         $this->assertSame('42.75', AreaFormatter::formatCsvPercent('42.75', 'measured'));
         $this->assertSame('0', AreaFormatter::formatCsvPercent('0.00', 'measured'));
         $this->assertSame('', AreaFormatter::formatCsvPercent('25.00', 'not_measured'));
+        $this->assertSame('0.001', AreaFormatter::formatCsvPercent('0.0010', 'measured'));
     }
 }

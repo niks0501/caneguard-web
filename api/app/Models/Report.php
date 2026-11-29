@@ -1000,7 +1000,7 @@ class Report extends Model
             'plot_area_measurement' => 'string',
             'affected_area_hectares' => 'decimal:4',
             'affected_area_measurement' => 'string',
-            'affected_portion_percent' => 'decimal:2',
+            'affected_portion_percent' => 'decimal:4',
             'affected_portion_measurement' => 'string',
             'field_notes' => 'string',
             'mismatch_reported' => 'boolean',
