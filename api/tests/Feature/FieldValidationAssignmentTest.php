@@ -278,6 +278,40 @@ class FieldValidationAssignmentTest extends TestCase
             ->assertJsonPath('code', 'FORBIDDEN');
     }
 
+    public function test_mobile_assignment_feed_keeps_tiny_positive_zero_and_unmeasured_percent_distinct(): void
+    {
+        $reviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
+        $assignee = User::factory()->inDistrict($this->pilotDistrict())->fieldReporter()->create();
+        $cases = [
+            ['percent' => '0.001', 'measurement' => 'measured', 'expected' => 0.001],
+            ['percent' => '0', 'measurement' => 'measured', 'expected' => 0],
+            ['percent' => null, 'measurement' => 'not_measured', 'expected' => null],
+        ];
+
+        foreach ($cases as $case) {
+            $report = Report::factory()->inDistrict($this->pilotDistrict())->create([
+                'review_status' => Report::STATUS_FOR_FIELD_VALIDATION,
+                'field_validation_state' => Report::FIELD_VALIDATION_STATE_ASSIGNED,
+                'affected_portion_percent' => $case['percent'],
+                'affected_portion_measurement' => $case['measurement'],
+            ]);
+            FieldValidationAssignment::factory()->create([
+                'report_id' => $report->getKey(),
+                'assignee_id' => $assignee->getKey(),
+                'assigned_by_id' => $reviewer->getKey(),
+            ]);
+        }
+
+        Sanctum::actingAs($assignee, ['assignment:read']);
+        $rows = collect($this->getJson('/api/v1/mobile/assignments')->assertOk()->json('data'));
+        $this->assertCount(3, $rows);
+        $percents = $rows->map(fn (array $row) => $row['case']['affected_portion_percent'])->all();
+        $this->assertContains(0.001, $percents);
+        $this->assertContains(0, $percents);
+        $this->assertContains(null, $percents);
+        $this->assertCount(3, array_unique(array_map('json_encode', $percents)));
+    }
+
     public function test_mobile_assignment_feed_uses_authenticated_owner_and_stable_cursor_checkpoint(): void
     {
         $reviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();

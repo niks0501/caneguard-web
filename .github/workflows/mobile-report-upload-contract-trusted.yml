@@ -114,6 +114,8 @@ on:
       - api/tests/Feature/MobileReportUploadContractTest.php
       - api/tests/Feature/MobileReportUploadV2ContractTest.php
       - api/tests/Feature/MobileReportUploadV2Test.php
+      - api/tests/Feature/MobileReportUploadV3ContractTest.php
+      - api/tests/Feature/MobileReportUploadV3Test.php
       - api/tests/Feature/FieldValidationAssignmentTest.php
       - api/tests/Feature/MobileReportUploadTest.php
       - api/tests/Feature/NotificationTest.php

@@ -194,7 +194,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame('measured', $real->plot_area_measurement);
         $this->assertSame('0.3000', $real->affected_area_hectares);
         $this->assertSame('measured', $real->affected_area_measurement);
-        $this->assertSame('25.00', $real->affected_portion_percent);
+        $this->assertSame('25.0000', $real->affected_portion_percent);
         $this->assertSame('measured', $real->affected_portion_measurement);
         $this->assertSame(
             (float) $real->affected_portion_percent,
@@ -242,7 +242,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $row = $report->fresh();
         $this->assertSame('0.0000', $row->affected_area_hectares);
         $this->assertSame('measured', $row->affected_area_measurement);
-        $this->assertSame('0.00', $row->affected_portion_percent);
+        $this->assertSame('0.0000', $row->affected_portion_percent);
         $this->assertSame('measured', $row->affected_portion_measurement);
     }
 
@@ -258,7 +258,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
 
         $row = $report->fresh();
         $this->assertSame('1.1900', $row->affected_area_hectares);
-        $this->assertSame('99.17', $row->affected_portion_percent);
+        $this->assertSame('99.1700', $row->affected_portion_percent);
         $this->assertSame(0, $this->audit()['buckets']['B']['count'], 'the fixed report no longer reads as plot-as-affected');
     }
 
@@ -512,7 +512,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame(0, $result['exit']);
         $fresh = $report->fresh();
         $this->assertSame('0.9950', $fresh->affected_area_hectares);
-        $this->assertSame('99.50', $fresh->affected_portion_percent);
+        $this->assertSame('99.5000', $fresh->affected_portion_percent);
         $this->assertSame('measured', $fresh->affected_area_measurement);
     }
 
@@ -560,7 +560,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         foreach ([$reportWithUuid, $reportOfficeLinkZero, $reportSeparatedSchema] as $report) {
             $fresh = $report->fresh();
             $this->assertSame('0.0000', $fresh->affected_area_hectares);
-            $this->assertSame('0.00', $fresh->affected_portion_percent);
+            $this->assertSame('0.0000', $fresh->affected_portion_percent);
             $this->assertSame('measured', $fresh->affected_area_measurement);
         }
     }
@@ -607,7 +607,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame(0, $result['exit']);
         $fresh = $report->fresh();
         $this->assertSame('0.0040', $fresh->affected_area_hectares);
-        $this->assertSame('0.04', $fresh->affected_portion_percent);
+        $this->assertSame('0.0400', $fresh->affected_portion_percent);
     }
 
     /**
