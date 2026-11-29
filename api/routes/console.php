@@ -37,3 +37,7 @@ Schedule::command('caneguard:prune-removed-aerial-analyses')
     ->dailyAt('02:45')
     ->timezone('Asia/Manila')
     ->withoutOverlapping(60);
+
+Schedule::command('notifications:flush-pushes')
+    ->everyMinute()
+    ->withoutOverlapping(5);
