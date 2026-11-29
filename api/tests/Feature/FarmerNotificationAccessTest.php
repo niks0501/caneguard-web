@@ -33,7 +33,8 @@ class FarmerNotificationAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const PASSWORD = 'A farmer passphrase for tests';
+    /** Generated per run, never a literal. */
+    private string $plainPassword;
 
     private User $inspector;
 
@@ -46,6 +47,7 @@ class FarmerNotificationAccessTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->plainPassword = Str::random(32);
         $this->setUpPilotFixtures();
         config([
             'caneguard.farmer.notifications_enabled' => true,
@@ -74,7 +76,7 @@ class FarmerNotificationAccessTest extends TestCase
 
     private function farmer(array $attributes = []): User
     {
-        return User::factory()->farmer()->create(array_merge(['password' => self::PASSWORD, 'barangay' => 'Aga'], $attributes));
+        return User::factory()->farmer()->create(array_merge(['password' => $this->plainPassword, 'barangay' => 'Aga'], $attributes));
     }
 
     private function link(User $farmer, ?Report $report = null): void
@@ -118,7 +120,7 @@ class FarmerNotificationAccessTest extends TestCase
 
     private function device(User $user): void
     {
-        $token = 'ExponentPushToken[secret'.Str::random(8).']';
+        $token = 'ExponentPushToken['.Str::random(22).']';
         NotificationDevice::query()->create([
             'user_id' => $user->id, 'installation_id' => (string) Str::uuid(), 'expo_push_token' => $token,
             'expo_push_token_hash' => hash('sha256', $token), 'platform' => 'android', 'last_registered_at' => now(),
@@ -152,7 +154,7 @@ class FarmerNotificationAccessTest extends TestCase
         $farmer = $this->farmer();
 
         $response = $this->postJson('/api/v1/mobile/auth/login', [
-            'email' => $farmer->email, 'password' => self::PASSWORD, 'device_name' => 'Phone', 'device_id' => 'phone-1',
+            'email' => $farmer->email, 'password' => $this->plainPassword, 'device_name' => 'Phone', 'device_id' => 'phone-1',
         ])->assertOk();
 
         $response->assertJsonPath('user.capabilities', ['farmer:inquiry', 'farmer:advisory', 'farmer:notification']);
