@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\MobileAssignmentAerialAnalysisController;
 use App\Http\Controllers\Api\V1\MobileAssignmentAerialMediaController;
 use App\Http\Controllers\Api\V1\MobileAssignmentFieldMapController;
 use App\Http\Controllers\Api\V1\MobileAuthController;
+use App\Http\Controllers\Api\V1\MobileDeviceController;
 use App\Http\Controllers\Api\V1\MobileFarmerAdvisoryController;
 use App\Http\Controllers\Api\V1\MobileFarmerInquiryController;
 use App\Http\Controllers\Api\V1\MobileFieldSurveyController;
@@ -39,6 +40,7 @@ use App\Http\Controllers\Api\V1\MobileReportPhotoController;
 use App\Http\Controllers\Api\V1\MobileReportStatusController;
 use App\Http\Controllers\Api\V1\MonthlyReportSummaryController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\NotificationPreferencesController;
 use App\Http\Controllers\Api\V1\OpenReportController;
 use App\Http\Controllers\Api\V1\ReferralSummaryController;
 use App\Http\Controllers\Api\V1\ReportAerialAnalysisController;
@@ -167,6 +169,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::match(['patch', 'post'], '/advisories/{advisory}/status', [AdvisoryController::class, 'setStatus'])
             ->name('api.v1.advisories.status');
         Route::get('/field-reporters', FieldReporterController::class);
+        Route::get('/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
+            ->name('api.v1.me.notification-preferences.show');
+        Route::patch('/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.me.notification-preferences.update');
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
         Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
@@ -285,6 +292,20 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
     Route::post('/mobile/assignments/{assignment}/aerial-analyses', [MobileAssignmentAerialAnalysisController::class, 'store'])
         ->middleware(['throttle:6,1', 'intake.replay:aerial', 'inspector.access', 'access.identity', 'abilities:assignment:complete'])
         ->name('api.v1.mobile.assignments.aerial-analyses.store');
+    // Push registration and preferences serve farmers and inspectors alike, so they sit outside inspector.access.
+    Route::middleware(['access.identity', 'abilities:device:write'])->group(function () {
+        Route::put('/mobile/devices/{installation_id}', [MobileDeviceController::class, 'upsert'])
+            ->middleware('throttle:20,1')
+            ->name('api.v1.mobile.devices.upsert');
+        Route::delete('/mobile/devices/{installation_id}', [MobileDeviceController::class, 'destroy'])
+            ->middleware('throttle:20,1')
+            ->name('api.v1.mobile.devices.destroy');
+        Route::get('/mobile/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
+            ->name('api.v1.mobile.me.notification-preferences.show');
+        Route::patch('/mobile/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.mobile.me.notification-preferences.update');
+    });
     Route::get('/mobile/farmer/advisories', [MobileFarmerAdvisoryController::class, 'index'])
         ->middleware(['access.identity', 'farmer.feature:advisories', 'abilities:farmer:advisory']);
     // A farmer's own home barangay and language: account data, so it needs no feature ability.

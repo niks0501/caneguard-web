@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Security\DistrictAccess;
 
 /**
  * What a farmer's Mobile token may do. Farmers never receive an inspector
@@ -32,6 +33,7 @@ final class FarmerAccess
     {
         return [
             self::ACCOUNT_SECURITY,
+            DistrictAccess::DEVICE_WRITE,
             ...(self::inquiriesEnabled() ? [self::INQUIRY] : []),
             ...(self::advisoriesEnabled() ? [self::ADVISORY] : []),
         ];
@@ -41,7 +43,7 @@ final class FarmerAccess
     public static function capabilities(User $user): array
     {
         return $user->role === User::ROLE_FARMER
-            ? array_values(array_diff(self::abilities(), [self::ACCOUNT_SECURITY]))
+            ? array_values(array_diff(self::abilities(), [self::ACCOUNT_SECURITY, DistrictAccess::DEVICE_WRITE]))
             : [];
     }
 }

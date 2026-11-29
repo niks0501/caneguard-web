@@ -28,6 +28,13 @@ final class DistrictAccess
         'notification:read',
     ];
 
+    /**
+     * Registers a phone for push and edits its push preferences. Carried by every
+     * current mobile token but kept out of MOBILE_CAPABILITIES: it grants no case
+     * authority, so it is not reported as a capability and never gates a write.
+     */
+    public const DEVICE_WRITE = 'device:write';
+
     public function pilotId(): ?int
     {
         $code = trim((string) config('caneguard.pilot_district_code'));

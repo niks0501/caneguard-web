@@ -2,6 +2,7 @@
 
 namespace App\Actions\Auth;
 
+use App\Actions\Notifications\ClearPushState;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,6 +13,8 @@ final class RevokeUserAuthentication
     public function handle(User $user): void
     {
         $user->tokens()->delete();
+        // No session left to push to.
+        ClearPushState::devices($user);
         // Versioning invalidates every session backend, even replayed/in-flight sessions.
         DB::table('users')->where('id', $user->getKey())->update([
             'remember_token' => null,

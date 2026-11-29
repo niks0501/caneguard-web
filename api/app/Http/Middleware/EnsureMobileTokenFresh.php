@@ -76,7 +76,7 @@ class EnsureMobileTokenFresh
             return;
         }
 
-        $current = DistrictAccess::MOBILE_CAPABILITIES;
+        $current = [...DistrictAccess::MOBILE_CAPABILITIES, DistrictAccess::DEVICE_WRITE];
 
         if (array_diff($current, $stored) === [] && array_diff($stored, $current) === []) {
             return;

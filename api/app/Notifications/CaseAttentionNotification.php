@@ -2,6 +2,9 @@
 
 namespace App\Notifications;
 
+use App\Models\User;
+use App\Notifications\Push\ExpoPushChannel;
+use App\Notifications\Push\PushEligibility;
 use Illuminate\Notifications\Notification;
 
 abstract class CaseAttentionNotification extends Notification
@@ -24,7 +27,9 @@ abstract class CaseAttentionNotification extends Notification
      */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return $notifiable instanceof User && app(PushEligibility::class)->forNew($notifiable, $this)
+            ? ['database', ExpoPushChannel::class]
+            : ['database'];
     }
 
     /**

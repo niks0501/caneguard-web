@@ -1,4 +1,4 @@
-import { Bell, Check, LoaderCircle, RefreshCw } from "lucide-react";
+import { Bell, Check, LoaderCircle, RefreshCw, Settings } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link } from "react-router";
@@ -11,6 +11,7 @@ import {
 } from "../../hooks/useNotifications";
 import { NOTIFICATION_FEED_LIMIT } from "../../hooks/notificationQueries";
 import { NotificationList } from "../notifications/NotificationList";
+import { NotificationPreferencesDialog } from "../notifications/NotificationPreferencesDialog";
 import { useNotificationRowActions } from "../notifications/useNotificationRowActions";
 
 const categoryOf = (item: AppNotification) =>
@@ -43,6 +44,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
   const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const [isOpen, setIsOpen] = useState(false);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const [filter, setFilter] = useState<NotificationFilter>("all");
   const [now, setNow] = useState(() => new Date());
   const [announcement, setAnnouncement] = useState("");
@@ -267,6 +269,16 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
 
       {rowToast}
 
+      {prefsOpen ? (
+        <NotificationPreferencesDialog
+          open
+          onClose={() => {
+            setPrefsOpen(false);
+            bellRef.current?.focus();
+          }}
+        />
+      ) : null}
+
       {isOpen ? (
         <section
           className="notification-panel"
@@ -297,6 +309,17 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
                   className={notificationsQuery.isFetching ? "spin" : ""}
                   aria-hidden="true"
                 />
+              </button>
+              <button
+                className="notification-panel__icon notification-panel__settings"
+                type="button"
+                aria-label="Notification settings"
+                onClick={() => {
+                  setIsOpen(false);
+                  setPrefsOpen(true);
+                }}
+              >
+                <Settings aria-hidden="true" />
               </button>
               <button
                 className="notification-panel__mark-all"

@@ -18,6 +18,19 @@ class PersonalAccessToken extends SanctumPersonalAccessToken
         'device_id',
     ];
 
+    protected static function booted(): void
+    {
+        // Signing a phone out (logout, device revoke) ends its push registration too.
+        static::deleted(function (self $token): void {
+            if (is_string($token->device_id) && $token->device_id !== '') {
+                NotificationDevice::query()
+                    ->where('user_id', $token->tokenable_id)
+                    ->where('auth_device_id', $token->device_id)
+                    ->delete();
+            }
+        });
+    }
+
     public function isMobileInspectorSession(): bool
     {
         return is_string($this->name)

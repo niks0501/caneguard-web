@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Actions\Auth\IssueMobileToken;
 use App\Models\SecurityAudit;
 use App\Models\User;
+use App\Security\DistrictAccess;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -47,7 +48,7 @@ class MobileAuthenticationTest extends TestCase
         $this->assertNotNull($accessToken);
         $this->assertSame('caneguard-mobile:Test Android', $accessToken->name);
         $this->assertSame(
-            ['report:submit', 'survey:submit', 'report:status', 'assignment:read', 'assignment:complete', 'notification:read'],
+            ['report:submit', 'survey:submit', 'report:status', 'assignment:read', 'assignment:complete', 'notification:read', 'device:write'],
             $accessToken->abilities,
         );
         $this->assertTrue($accessToken->expires_at->equalTo($accessToken->created_at->copy()->addDays(30)));
@@ -61,7 +62,7 @@ class MobileAuthenticationTest extends TestCase
                     'name' => $reporter->name,
                     'email' => $reporter->email,
                     'role' => User::ROLE_FIELD_REPORTER,
-                    'capabilities' => IssueMobileToken::abilities(),
+                    'capabilities' => DistrictAccess::MOBILE_CAPABILITIES,
                     'district_id' => $this->pilotDistrict()->id,
                     'district_code' => 'test-pilot',
                 ],
@@ -78,7 +79,7 @@ class MobileAuthenticationTest extends TestCase
             ->assertJsonPath('user.capabilities', fn ($caps) => in_array('survey:submit', $caps, true) && in_array('report:submit', $caps, true));
 
         // Proposal - proves intent: the survey grant is not issued to identities that lack inspector access.
-        $this->assertSame(['account:security', 'farmer:inquiry', 'farmer:advisory'], IssueMobileToken::abilities(User::factory()->farmer()->create()));
+        $this->assertSame(['account:security', 'device:write', 'farmer:inquiry', 'farmer:advisory'], IssueMobileToken::abilities(User::factory()->farmer()->create()));
     }
 
     public function test_mobile_me_omits_district_code_without_active_membership(): void
