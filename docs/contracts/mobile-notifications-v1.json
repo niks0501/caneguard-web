@@ -27,6 +27,17 @@
         "truncated",
         "unchanged"
       ],
+      "optional_keys": [
+        "mode"
+      ],
+      "mode": {
+        "enum": [
+          "unchanged",
+          "partial",
+          "full_snapshot"
+        ],
+        "note": "Additive; absent on older servers. unchanged: keep the snapshot, no rows. partial: a page with links.next set, buffer it. full_snapshot: the response that completes the window (links.next null), authoritative even with zero rows. Never infer authority from a row field."
+      },
       "version": {
         "unchanged_request": "since",
         "continuation_request": "sync_version"
@@ -286,6 +297,7 @@
     ],
     "selection_bound": "The envelope.selection window bounds served read history only: every unread row is still served, and no field, type, nullability, owner scope, read-state meaning or checkpoint meaning changes, so it stays within v1.",
     "archive_sync": "Archiving removes an item from the served window and unarchiving returns it, so sync.version changes either way; a phone that refreshes receives the full window and replaces its snapshot, which drops the archived item. No field, type or checkpoint meaning changes, so this stays within v1.",
+    "sync_mode": "sync.mode is an additive optional response key naming whether a download is authoritative, so an empty window can drop archived items. No existing field, type or checkpoint meaning changes, so this stays within v1.",
     "farmer_audience": "The farmer audience is additive: same routes and item shape, a narrower scope and a narrower advisory object for farmers only. No field, type or owner-scope meaning changes for inspectors, so it stays within v1."
   },
   "audiences": {

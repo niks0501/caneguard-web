@@ -313,6 +313,63 @@ class NotificationInboxTest extends TestCase
             ->assertJsonPath('meta.marked_count', 1)->assertJsonPath('meta.unread_count', 1);
     }
 
+    public function test_archiving_the_last_cached_item_returns_an_authoritative_empty_full_snapshot(): void
+    {
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->fieldReporter()->create();
+        $report = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $inspector->getKey()]);
+        $only = $this->insert($inspector, 'advisory_available', $report);
+        Sanctum::actingAs($inspector, ['notification:read']);
+
+        $cached = $this->getJson('/api/v1/mobile/notifications')->assertOk()->json();
+        $this->assertSame([$only], array_column($cached['data'], 'id'));
+        $this->assertSame('full_snapshot', $cached['sync']['mode']);
+
+        // Archived through the shared inbox action (the web office writes the same archived_at).
+        $this->patchJson("/api/v1/mobile/notifications/{$only}", ['archived' => true])->assertOk();
+
+        $after = $this->getJson('/api/v1/mobile/notifications?since='.$cached['sync']['version'])->assertOk()->json();
+        $this->assertSame([], $after['data']);
+        $this->assertSame(0, $after['sync']['total']);
+        $this->assertFalse($after['sync']['unchanged']);
+        $this->assertNotSame($cached['sync']['version'], $after['sync']['version']);
+        $this->assertSame('full_snapshot', $after['sync']['mode']);
+    }
+
+    public function test_sync_mode_is_unchanged_when_the_version_matches(): void
+    {
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->fieldReporter()->create();
+        $report = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $inspector->getKey()]);
+        $this->insert($inspector, 'advisory_available', $report);
+        Sanctum::actingAs($inspector, ['notification:read']);
+
+        $feed = $this->getJson('/api/v1/mobile/notifications')->assertOk()->json();
+        $same = $this->getJson('/api/v1/mobile/notifications?since='.$feed['sync']['version'])->assertOk()->json();
+
+        $this->assertSame([], $same['data']);
+        $this->assertTrue($same['sync']['unchanged']);
+        $this->assertSame('unchanged', $same['sync']['mode']);
+    }
+
+    public function test_sync_mode_is_partial_until_the_final_page_then_full_snapshot(): void
+    {
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->fieldReporter()->create();
+        $report = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $inspector->getKey()]);
+        foreach (range(1, 3) as $minute) {
+            $this->insert($inspector, 'advisory_available', $report, ['created_at' => now()->subMinutes($minute + 10)]);
+        }
+        Sanctum::actingAs($inspector, ['notification:read']);
+
+        $first = $this->getJson('/api/v1/mobile/notifications?per_page=2')->assertOk()->json();
+        $this->assertCount(2, $first['data']);
+        $this->assertNotNull($first['links']['next']);
+        $this->assertSame('partial', $first['sync']['mode']);
+
+        $last = $this->getJson($first['links']['next'])->assertOk()->json();
+        $this->assertCount(1, $last['data']);
+        $this->assertNull($last['links']['next']);
+        $this->assertSame('full_snapshot', $last['sync']['mode']);
+    }
+
     public function test_assignment_actions_target_the_assignment(): void
     {
         $actions = NotificationTaxonomy::actions([

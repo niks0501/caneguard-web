@@ -1,11 +1,23 @@
 # Mobile notification feed contract
 
+Changelog (stays v1, additive): `sync.mode` (`unchanged`, `partial`, `full_snapshot`) added so an empty window is explicitly authoritative.
+
 The `mobile-notifications-v1` contract is the owner-scoped REST feed for durable attention items on Mobile.
 
 The API returns the authenticated user's own notifications only: a field reporter's, or, while `caneguard.farmer.notifications_enabled` is on, a linked farmer's (see [Farmer audience](#farmer-audience)).
 The `sync.before` checkpoint and cursor links describe one complete snapshot boundary.
 The feed serves a bounded window anchored to that checkpoint: every unread item, plus read items created in the 60 days before `sync.before`, capped at the 500 newest rows of that window.
 Every response carries `sync.version` (a digest of the served rows as the phone receives them plus the reported `total` and `truncated`, so a new, read or aged-out item moves it), `sync.total` (items in the window before the 500-row cap), `sync.truncated` and `sync.unchanged`. Sending `since=<version>` on the first request returns no rows and `sync.unchanged: true` when the window has not changed; `since` is ignored once a `cursor` is present. Every continuation page is bound to the version the download started with: `links.next` carries `sync_version`, and a window that changes mid-download answers `409 SYNC_RESTART` with the new `sync` envelope so the phone starts the feed again instead of acknowledging items it never received.
+Every response also carries `sync.mode`, which says whether the phone may treat the download as the authoritative window (additive; an older server omits it, and a client then falls back to its previous behaviour):
+
+| `sync.mode` | Meaning | Rows |
+|---|---|---|
+| `unchanged` | `since` matched `sync.version`. Keep the local snapshot. | none |
+| `partial` | A page with more to come (`links.next` is set). Buffer it; the snapshot is not complete. | a slice |
+| `full_snapshot` | This response completes the window (`links.next` is `null`). Together with the earlier `partial` pages of the same download it is the whole window, so replace the local snapshot with exactly those rows. | the last slice, **possibly zero** |
+
+A download is the first request and its continuation pages, so the final page is `full_snapshot` even when it holds no rows: a window emptied by archiving, aging out or reading everything arrives as `full_snapshot` with `data: []` and `sync.total: 0`, and the phone must drop every local item. Do not infer authority from a row field such as `archived_at`; an empty feed has no row to carry it. A `409 SYNC_RESTART` carries no `mode`; start the feed again.
+
 Read history older than the window is never served, so a long-lived account refreshes in a bounded number of pages instead of paging through every item it was ever sent.
 Advisory notifications include the validated office content in both `content`
 and the structured `advisory` payload; clients may render either representation.
@@ -71,7 +83,7 @@ Known action ids: `open_assignment`, `answer_request`, `review_case`, `finish_re
 
 ### Archive and sync
 
-Archived items are excluded from the served window. Archiving or unarchiving therefore changes `sync.version`: a phone that refreshes with `since=<old version>` gets `unchanged: false` and the full window, and replaces its snapshot, which drops the archived item. Phones that predate these fields behave the same way. The 60-day / 500-row window is unchanged.
+Archived items are excluded from the served window. Archiving or unarchiving therefore changes `sync.version`: a phone that refreshes with `since=<old version>` gets `unchanged: false` and the full window, and replaces its snapshot, which drops the archived item. Phones that predate these fields behave the same way. When the archived item was the last one, the window is empty and the response is `full_snapshot` with no rows (see `sync.mode`). The 60-day / 500-row window is unchanged.
 
 ### Additional mutations
 
