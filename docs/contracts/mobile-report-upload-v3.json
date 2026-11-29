@@ -642,6 +642,7 @@
       ]
     },
     "affected_portion_percent": {
+      "description": "Affected share of the plot in percent, stored to 4 decimals (0.001 = 1 m2 in a 10 ha plot). 0 is a measured zero (a value of 0 pairs with measured); an unmeasured share is omitted or null. Responses return the stored value unrounded.",
       "wire_type": "text",
       "type": "number",
       "required": false,

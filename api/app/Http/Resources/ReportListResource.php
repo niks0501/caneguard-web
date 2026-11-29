@@ -45,6 +45,9 @@ class ReportListResource extends JsonResource
                 : (float) $this->affected_area_hectares,
             'affected_area_measurement' => $this->resource->affectedAreaMeasurement(),
             'scheduled_revisit' => (bool) $this->scheduled_revisit,
+            'affected_portion_percent' => $this->affected_portion_percent === null
+                ? null
+                : (float) $this->affected_portion_percent,
             'affected_portion_measurement' => $this->resource->affectedPortionMeasurement(),
             'follow_up' => [
                 'due_on' => $this->fieldValidationAssignment?->target_visit_date?->format('Y-m-d'),

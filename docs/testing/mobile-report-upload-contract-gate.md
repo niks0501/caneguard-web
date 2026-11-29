@@ -31,7 +31,7 @@ The lifecycle artifact's `payload_contracts` inventory follows the current mobil
 
 `contract:lifecycle-artifact` validates lifecycle dimensions, legacy projections, transition rules, and linked payload contracts.
 
-`contract:consumer`, `contract:assignment-consumer`, and `contract:completion-consumer` run the corresponding Laravel feature boundaries.
+`contract:consumer` (upload v1, v2 and v3, including the v3 upload and idempotent-replay cases), `contract:assignment-consumer`, and `contract:completion-consumer` run the corresponding Laravel feature boundaries.
 
 `contract:notification-consumer` runs the Laravel notification boundary tests.
 

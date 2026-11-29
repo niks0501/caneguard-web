@@ -179,6 +179,6 @@ final class AreaFormatter
             return '0';
         }
 
-        return rtrim(rtrim(number_format($value, 2, '.', ''), '0'), '.');
+        return rtrim(rtrim(number_format($value, 4, '.', ''), '0'), '.');
     }
 }

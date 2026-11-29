@@ -42,6 +42,7 @@ class MobileReportUploadV3ContractTest extends TestCase
         }
         foreach (['description'] as $documentation) {
             unset($fields['affected_area_hectares'][$documentation]);
+            unset($fields['affected_portion_percent'][$documentation]);
         }
         unset($expected['affected_area_hectares']['exclusive_minimum']);
         $expected['affected_area_hectares']['minimum'] = 0;

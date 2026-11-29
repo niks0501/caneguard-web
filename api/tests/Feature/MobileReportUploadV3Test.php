@@ -128,7 +128,7 @@ class MobileReportUploadV3Test extends TestCase
         $report = Report::query()->where('client_uuid', $clientUuid)->sole();
         $this->assertSame('1.2000', $report->plot_area_hectares);
         $this->assertSame('0.3000', $report->affected_area_hectares);
-        $this->assertSame('25.00', $report->affected_portion_percent);
+        $this->assertSame('25.0000', $report->affected_portion_percent);
         $this->assertSame('measured', $report->plot_area_measurement);
 
         $reviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
@@ -160,6 +160,48 @@ class MobileReportUploadV3Test extends TestCase
         $report = Report::query()->where('client_uuid', $clientUuid)->sole();
         $this->assertSame('0.0000', $report->affected_area_hectares);
         $this->assertSame('measured', $report->affected_area_measurement);
+    }
+
+    public function test_v3_round_trips_a_tiny_positive_percent_zero_and_unmeasured_as_three_distinct_states(): void
+    {
+        Storage::fake('local');
+        $reviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
+
+        $cases = [
+            'tiny' => [['affected_portion_percent' => '0.001'], 0.001, 'measured', '0.0010'],
+            'zero' => [['affected_portion_percent' => '0'], 0, 'measured', '0.0000'],
+            'unmeasured' => [[], null, 'not_measured', null],
+        ];
+
+        $uuids = [];
+        foreach ($cases as $name => [$input, $expected, $measurement, $stored]) {
+            $uuids[$name] = fake()->uuid();
+            $this->submit($uuids[$name], $input)
+                ->assertCreated()
+                ->assertJsonPath('data.observations.affected_portion_percent', $expected)
+                ->assertJsonPath('data.observations.affected_portion_measurement', $measurement);
+
+            $this->assertSame($stored, Report::query()->where('client_uuid', $uuids[$name])->sole()->affected_portion_percent);
+
+            // Replay of the same client_uuid returns the same stored value.
+            $this->submit($uuids[$name], $input)
+                ->assertOk()
+                ->assertJsonPath('data.observations.affected_portion_percent', $expected);
+        }
+
+        Auth::forgetGuards();
+        $this->withoutToken()->actingAs($reviewer, 'web');
+        foreach ($cases as $name => [, $expected, $measurement]) {
+            $report = Report::query()->where('client_uuid', $uuids[$name])->sole();
+            $this->getJson("/api/v1/reports/{$report->uuid}")->assertOk()
+                ->assertJsonPath('data.observations.affected_portion_percent', $expected)
+                ->assertJsonPath('data.observations.affected_portion_measurement', $measurement);
+            $row = collect($this->getJson('/api/v1/reports?per_page=50')->assertOk()->json('data'))
+                ->firstWhere('uuid', $report->uuid);
+            $this->assertNotNull($row);
+            $this->assertSame($expected, $row['affected_portion_percent']);
+            $this->assertSame($measurement, $row['affected_portion_measurement']);
+        }
     }
 
     public function test_v3_still_rejects_a_negative_or_unpaired_area(): void
