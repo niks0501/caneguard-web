@@ -58,6 +58,16 @@ export const markAllNotificationsReadResponseSchema = z.object({
   }),
 });
 
+export const bulkNotificationsResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      id: z.string(),
+      status: z.enum(["ok", "failed"]),
+      reason: z.string().optional(),
+    }),
+  ),
+});
+
 export type NotificationDto = z.infer<typeof notificationSchema>;
 export type NotificationsResponseDto = z.infer<
   typeof notificationsResponseSchema

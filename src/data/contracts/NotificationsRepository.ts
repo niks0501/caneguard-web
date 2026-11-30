@@ -1,5 +1,7 @@
 import type {
   AppNotification,
+  NotificationBulkAction,
+  NotificationBulkResult,
   NotificationUpdate,
   NotificationsFeed,
   NotificationsQuery,
@@ -14,6 +16,11 @@ export interface NotificationsRepository {
     notificationId: string,
     update: NotificationUpdate,
   ): Promise<AppNotification>;
+  /** One call for up to 50 ids; every id gets its own result. */
+  bulkUpdateNotifications(
+    ids: string[],
+    action: NotificationBulkAction,
+  ): Promise<NotificationBulkResult[]>;
   markAllNotificationsRead(options?: {
     before?: string | null;
     category?: NotificationCategory;

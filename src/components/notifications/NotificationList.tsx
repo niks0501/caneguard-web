@@ -45,7 +45,20 @@ function absoluteTime(timestamp: string | null) {
   return Number.isNaN(new Date(timestamp).getTime()) ? undefined : formatDateTime(timestamp);
 }
 
+/** Optional row selection for bulk actions; the bell never passes it. */
+export interface NotificationSelection {
+  selectedIds: ReadonlySet<string>;
+  /** Most rows that can be selected at once (the API accepts 50). */
+  limit: number;
+  onToggle: (id: string) => void;
+  /** Replaces the selection with these ids. */
+  onSelectMany: (ids: string[]) => void;
+}
+
+export const SELECT_ALL_ID = "notification-select-all";
+
 interface RowProps {
+  selection?: NotificationSelection;
   notification: AppNotification;
   now: Date;
   active: boolean;
@@ -65,6 +78,7 @@ interface RowProps {
 }
 
 export function NotificationRow({
+  selection,
   notification,
   now,
   active,
@@ -91,10 +105,23 @@ export function NotificationRow({
   const tabIndex = active ? 0 : -1;
   const target = `${notification.title}${notification.referenceCode ? `, ${notification.referenceCode}` : ""}`;
 
+  const selected = selection?.selectedIds.has(notification.id) ?? false;
+  const selectionFull = (selection?.selectedIds.size ?? 0) >= (selection?.limit ?? 0);
+
   return (
     <div
-      className={`notification-row${nested ? " notification-row--nested" : ""}${unread ? " is-unread" : ""}${priority === "urgent" ? " is-urgent" : ""}`}
+      className={`notification-row${selection ? " notification-row--selectable" : ""}${nested ? " notification-row--nested" : ""}${unread ? " is-unread" : ""}${priority === "urgent" ? " is-urgent" : ""}`}
     >
+      {selection ? (
+        <input
+          type="checkbox"
+          className="notification-row__select"
+          aria-label={`Select ${target}`}
+          checked={selected}
+          disabled={!selected && selectionFull}
+          onChange={() => selection.onToggle(notification.id)}
+        />
+      ) : null}
       <button
         className="notification-item"
         type="button"
@@ -213,12 +240,14 @@ export function NotificationList({
   actions,
   emptyFocusLabel = "Notifications",
   onOpenSettings,
+  selection,
 }: {
   items: AppNotification[];
   now: Date;
   actions: NotificationRowActions;
   emptyFocusLabel?: string;
   onOpenSettings?: (category: NotificationCategory) => void;
+  selection?: NotificationSelection;
 }) {
   const viewerRole = use(AuthContext)?.user?.role ?? null;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -296,7 +325,17 @@ export function NotificationList({
       return next;
     });
 
+  const selectable = selection ? rowIds.slice(0, selection.limit) : [];
+  const allSelected =
+    selectable.length > 0 && selectable.every((id) => selection?.selectedIds.has(id));
+  const someSelected = selectable.some((id) => selection?.selectedIds.has(id));
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (selectAllRef.current) selectAllRef.current.indeterminate = someSelected && !allSelected;
+  }, [someSelected, allSelected]);
+
   const rowProps = {
+    selection,
     now,
     actions,
     onArchive: archive,
@@ -313,6 +352,22 @@ export function NotificationList({
       tabIndex={-1}
       aria-label={emptyFocusLabel}
     >
+      {selection ? (
+        <label className="notification-list__select-all">
+          <input
+            ref={selectAllRef}
+            id={SELECT_ALL_ID}
+            type="checkbox"
+            checked={allSelected}
+            onChange={() => selection.onSelectMany(allSelected ? [] : selectable)}
+          />
+          <span>
+            {rowIds.length > selection.limit
+              ? `Select the first ${selection.limit} shown`
+              : `Select all ${rowIds.length} shown`}
+          </span>
+        </label>
+      ) : null}
       {dayGroups.map((day) => (
         <section key={day.label} aria-label={day.label}>
           <h3 className="notification-group">{day.label}</h3>

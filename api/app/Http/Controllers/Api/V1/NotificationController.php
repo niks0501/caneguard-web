@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Notifications\NotificationInbox;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\BulkUpdateNotificationsRequest;
 use App\Http\Requests\ListNotificationsRequest;
 use App\Http\Requests\NotificationMutationRequest;
 use App\Http\Requests\ReadAllNotificationsRequest;
@@ -55,6 +56,44 @@ class NotificationController extends Controller
 
         return (new NotificationResource($item))->additional([
             'meta' => ['unread_counts' => $inbox->unreadCounts($user)],
+        ]);
+    }
+
+    /**
+     * Up to 50 ids, one action. Every id gets its own result: ids the caller
+     * cannot see (another owner's, out of scope, or missing) all answer the same
+     * `not_found`, so ownership never leaks. Partial failure is a 200.
+     */
+    public function bulkUpdate(
+        BulkUpdateNotificationsRequest $request,
+        NotificationInbox $inbox,
+    ): JsonResponse {
+        $user = $request->user();
+        $change = BulkUpdateNotificationsRequest::ACTIONS[$request->validated('action')];
+        /** @var array<int, string> $ids */
+        $ids = $request->validated('ids');
+        $found = $inbox->scoped($user)->whereKey($ids)->get()->keyBy('id');
+
+        $results = [];
+        foreach ($ids as $id) {
+            $item = $found->get($id);
+            if ($item === null) {
+                $results[] = ['id' => $id, 'status' => 'failed', 'reason' => 'not_found'];
+
+                continue;
+            }
+            $inbox->update($item, $change['is_read'], $change['archived']);
+            $results[] = ['id' => $id, 'status' => 'ok'];
+        }
+        $okCount = count(array_filter($results, fn (array $r): bool => $r['status'] === 'ok'));
+
+        return response()->json([
+            'data' => $results,
+            'meta' => [
+                'ok_count' => $okCount,
+                'failed_count' => count($results) - $okCount,
+                'unread_counts' => $inbox->unreadCounts($user),
+            ],
         ]);
     }
 

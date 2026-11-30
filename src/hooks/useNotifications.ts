@@ -4,7 +4,11 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { NotificationUpdate, NotificationsFeed } from "../domain/notification.types";
+import type {
+  NotificationBulkAction,
+  NotificationUpdate,
+  NotificationsFeed,
+} from "../domain/notification.types";
 import type { NotificationCategory } from "../domain/notificationPresentation";
 import { notificationsRepository } from "../services/notifications.service";
 import {
@@ -111,5 +115,16 @@ export function useMarkAllNotificationsRead() {
         queryKey: notificationsKeys.all,
       });
     },
+  });
+}
+
+/** Bulk read/archive and their Undo inverses. Every id gets its own result; the lists refetch afterwards. */
+export function useBulkUpdateNotifications() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ ids, action }: { ids: string[]; action: NotificationBulkAction }) =>
+      notificationsRepository.bulkUpdateNotifications(ids, action),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: notificationsKeys.all }),
   });
 }
