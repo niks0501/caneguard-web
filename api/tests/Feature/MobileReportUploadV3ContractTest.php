@@ -46,6 +46,11 @@ class MobileReportUploadV3ContractTest extends TestCase
         }
         unset($expected['affected_area_hectares']['exclusive_minimum']);
         $expected['affected_area_hectares']['minimum'] = 0;
+        $this->assertEqualsCanonicalizing(
+            [...$expected['symptom_keys']['items']['enum'], 'rssi'],
+            $fields['symptom_keys']['items']['enum'],
+        );
+        unset($expected['symptom_keys']['items']['enum'], $fields['symptom_keys']['items']['enum']);
         $this->assertEquals($expected, $fields);
 
         $client = $v3['authority']['client_owned'];
