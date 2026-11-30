@@ -17,7 +17,7 @@ let calls: Call[] = [];
 /** The server's answer for a saved harvest; tests override fields to model a correction. */
 function serverHarvest(over: Record<string, unknown> = {}) {
   return {
-    id: 9, field_survey_id: 115, lineage_root_id: 115, crop_year: 2025, crop_year_label: "2025–2026", tonnes: 39.6, tonnes_per_hectare: 33,
+    id: 9, field_survey_id: 115, lineage_root_id: 115, version: 1, crop_year: 2025, crop_year_label: "2025–2026", tonnes: 39.6, tonnes_per_hectare: 33,
     entered_unit: "tonnes", entered_amount: 39.6, truckload_t: null, harvest_date: "2026-03-14", source: "weight_ticket", note: null,
     plot_hectares: 1.2, estimated_tonnes: 48, shortfall_tonnes: 8.4, recorded_by: { name: "M. Santos" }, recorded_at: "2026-03-15T06:10:00.000Z", ...over,
   };
@@ -35,7 +35,7 @@ function answer(status: number, created: boolean, over: Record<string, unknown> 
 }
 
 const harvest: HarvestOutcome = {
-  id: 9, fieldSurveyId: 115, lineageRootId: 115, cropYear: 2025, cropYearLabel: "2025–2026",
+  id: 9, fieldSurveyId: 115, lineageRootId: 115, version: 1, cropYear: 2025, cropYearLabel: "2025–2026",
   tonnes: 39.6, tonnesPerHectare: 33, enteredUnit: "tonnes", enteredAmount: 39.6, truckloadTonnes: null,
   harvestDate: "2026-03-14", source: "weight_ticket", note: null, plotHectares: 1.2, estimatedTonnes: 48, shortfallTonnes: 8.4,
   recordedByName: "M. Santos", recordedAt: "2026-03-15T06:10:00.000Z",
@@ -54,10 +54,10 @@ function cane(overrides: Partial<CaneValue> = {}): CaneValue {
   };
 }
 
-function show(caneValue: CaneValue) {
+function show(caneValue: CaneValue, client = new QueryClient({ defaultOptions: { mutations: { retry: false } } })) {
   const auth = { user: { role: "reviewer" } } as unknown as AuthContextValue;
   return render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <MemoryRouter>
         <AuthContext value={auth}><CaneValueBlock caneValue={caneValue} reportId="case-1" /></AuthContext>
       </MemoryRouter>
@@ -129,7 +129,7 @@ describe("HarvestOutcomeBlock", () => {
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({
       method: "post",
-      body: { field_survey_id: 115, unit: "tonnes", amount: 39.6, harvest_date: "2026-03-14", source: "weight_ticket", note: null },
+      body: { field_survey_id: 115, unit: "tonnes", amount: 39.6, harvest_date: "2026-03-14", source: "weight_ticket", note: null, request_id: expect.any(String) },
     });
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -169,7 +169,71 @@ describe("HarvestOutcomeBlock", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save correction" }));
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].method).toBe("put");
-    expect(calls[0].body).toMatchObject({ field_survey_id: 115, amount: 41, harvest_date: "2026-03-14", crop_year: 2025 });
+    expect(calls[0].body).toMatchObject({ field_survey_id: 115, amount: 41, harvest_date: "2026-03-14", crop_year: 2025, expected_version: 1 });
+    expect(calls[0].body).not.toHaveProperty("request_id");
+  });
+
+  it("keeps one idempotency key when a failed create is retried", async () => {
+    const keys: unknown[] = [];
+    server.use(http.post(harvestUrl, async ({ request }) => {
+      keys.push(((await request.json()) as Record<string, unknown>).request_id);
+      return keys.length === 1
+        ? HttpResponse.json({ message: "Server error" }, { status: 500 })
+        : HttpResponse.json({ data: { harvest_outcome: serverHarvest(), created: true } }, { status: 201 });
+    }));
+    const user = userEvent.setup();
+    show(cane());
+    await user.click(screen.getByRole("button", { name: "Record harvest" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Harvested" }), "39.6");
+    await user.type(within(dialog).getByLabelText("Harvest date"), "2026-03-14");
+    await user.click(within(dialog).getByRole("button", { name: "Save harvest" }));
+    expect(await within(dialog).findByText(/could not be saved/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save harvest" }));
+    await vi.waitFor(() => expect(keys).toHaveLength(2));
+    expect(keys[0]).toEqual(expect.any(String));
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it("on a 409 for an existing harvest, explains it, refreshes the case and stops the save", async () => {
+    server.use(http.post(harvestUrl, () => HttpResponse.json(
+      { message: "A harvest is already recorded.", code: "HARVEST_EXISTS", data: { harvest_outcome: serverHarvest({ version: 2, tonnes: 36, entered_amount: 36 }) } },
+      { status: 409 },
+    )));
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const user = userEvent.setup();
+    show(cane(), client);
+    await user.click(screen.getByRole("button", { name: "Record harvest" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Harvested" }), "40");
+    await user.type(within(dialog).getByLabelText("Harvest date"), "2026-03-14");
+    await user.click(within(dialog).getByRole("button", { name: "Save harvest" }));
+    expect(await within(dialog).findByText(/already recorded for this field in 2025–2026: 36\.0 t on 2026-03-14\..*choose Correct harvest/)).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Save harvest" })).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    expect(within(dialog).getAllByRole("button", { name: "Close" }).every((b) => !b.hasAttribute("disabled"))).toBe(true);
+  });
+
+  it("on a 409 for a stale correction, shows the current value and refreshes instead of overwriting", async () => {
+    server.use(http.put(harvestUrl, () => HttpResponse.json(
+      { message: "This harvest was changed by someone else.", code: "HARVEST_VERSION_MISMATCH", data: { harvest_outcome: serverHarvest({ version: 3, tonnes: 36, entered_amount: 36 }) } },
+      { status: 409 },
+    )));
+    const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const user = userEvent.setup();
+    show(cane({ actualLoss: { status: "recorded", caption: "c", harvests: [harvest] } }), client);
+    await user.click(screen.getByRole("button", { name: "Correct harvest" }));
+    const dialog = await screen.findByRole("dialog", { name: "Correct harvest" });
+    const amount = within(dialog).getByRole("textbox", { name: "Harvested" });
+    await user.clear(amount);
+    await user.type(amount, "41");
+    await user.click(within(dialog).getByRole("button", { name: "Save correction" }));
+    expect(await within(dialog).findByText(/changed by someone else \(now 36\.0 t on 2026-03-14\)/)).toBeInTheDocument();
+    expect(invalidate).toHaveBeenCalled();
+    expect(within(dialog).getByRole("button", { name: "Save correction" })).toBeDisabled();
   });
 
   it("blocks moving a correction into another crop year", async () => {

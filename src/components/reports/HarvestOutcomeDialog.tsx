@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toApiError } from "../../api/ApiError";
+import { HarvestConflictError } from "../../api/HarvestConflictError";
 import {
   HARVEST_SOURCES,
   type CaneField,
@@ -20,6 +21,13 @@ const sourceOptions: Record<HarvestSource, string> = {
 
 const manilaToday = () =>
   new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+
+/** One key per dialog submission, so a retry after a lost response is recognised by the server. */
+const newRequestId = () => globalThis.crypto?.randomUUID?.() ?? `h-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+const conflictMessage = (error: HarvestConflictError) => error.kind === "exists"
+  ? `A harvest was already recorded for this field in ${error.current.cropYearLabel}: ${formatTonnes(error.current.tonnes)} on ${error.current.harvestDate}. The case now shows it. Close this and choose Correct harvest to change it.`
+  : `This harvest was changed by someone else (now ${formatTonnes(error.current.tonnes)} on ${error.current.harvestDate}). The case now shows it. Close this, review it and choose Correct harvest again.`;
 
 type Errors = Partial<Record<"field" | "amount" | "harvest_date" | "source" | "note" | "form", string>>;
 
@@ -51,6 +59,10 @@ export function HarvestOutcomeDialog({
   const [source, setSource] = useState<HarvestSource>(existing?.source ?? "weight_ticket");
   const [note, setNote] = useState(existing?.note ?? "");
   const [errors, setErrors] = useState<Errors>({});
+  // Fixed when the dialog opens: a correction is checked against the record the office was looking at.
+  const openedVersion = useRef(existing?.version);
+  const requestId = useRef(newRequestId());
+  const conflict = save.error instanceof HarvestConflictError ? save.error : null;
 
   const cropYear = cropYearOf(date);
   const typed = Number(amount);
@@ -63,6 +75,7 @@ export function HarvestOutcomeDialog({
 
   const serverErrors: Errors = (() => {
     if (!save.error) return {};
+    if (conflict) return { form: conflictMessage(conflict) };
     const api = toApiError(save.error);
     const first = (key: string) => api.errors?.[key]?.[0];
     return {
@@ -77,7 +90,7 @@ export function HarvestOutcomeDialog({
   const shown: Errors = { ...serverErrors, ...errors };
 
   const submit = () => {
-    if (save.isPending) return;
+    if (save.isPending || conflict) return;
     const next: Errors = {};
     if (fields.length > 1 && !correcting && fieldId === undefined) next.field = "Choose which field was harvested.";
     if (!Number.isFinite(typed) || typed <= 0) next.amount = `Enter how many ${unit} were harvested, greater than zero.`;
@@ -97,6 +110,7 @@ export function HarvestOutcomeDialog({
         source,
         note: note.trim() === "" ? undefined : note.trim(),
         correctCropYear: existing?.cropYear,
+        ...(correcting ? { expectedVersion: openedVersion.current } : { requestId: requestId.current }),
       },
       { onSuccess: onClose },
     );
@@ -114,12 +128,12 @@ export function HarvestOutcomeDialog({
       description={correcting
         ? `Correcting the ${existing.cropYearLabel} harvest. The change is kept in the case history.`
         : "What this field actually yielded. This is a record about the field and does not change the case."}
-      isDirty={dirty}
+      isDirty={dirty && conflict === null}
       disabled={save.isPending}
       footer={(
         <>
-          <Button type="button" variant="secondary" disabled={save.isPending} onClick={onClose}>Cancel</Button>
-          <Button type="submit" form="harvest-outcome-form" disabled={save.isPending}>
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={onClose}>{conflict ? "Close" : "Cancel"}</Button>
+          <Button type="submit" form="harvest-outcome-form" disabled={save.isPending || conflict !== null}>
             {save.isPending ? "Saving..." : correcting ? "Save correction" : "Save harvest"}
           </Button>
         </>
