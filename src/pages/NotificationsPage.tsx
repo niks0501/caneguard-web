@@ -1,15 +1,18 @@
 import { LoaderCircle, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { NotificationPreferencesDialog } from "../components/notifications/NotificationPreferencesDialog";
 import { NotificationList } from "../components/notifications/NotificationList";
 import { useNotificationRowActions } from "../components/notifications/useNotificationRowActions";
 import { PageContent, PageHeader } from "../components/layout/Page";
 import { Button } from "../components/ui/Button";
-import { EmptyState, ErrorState, LoadingState, NoResultsState } from "../components/ui/States";
+import { ListState } from "../components/ui/ListState";
+import { ListToolbar } from "../components/ui/ListToolbar";
 import type { AppNotification } from "../domain/notification.types";
 import type { NotificationCategory } from "../domain/notificationPresentation";
 import { categoryLabels } from "../domain/notificationPresentation";
+import { useListParams } from "../hooks/useListParams";
 import { useNotificationPages } from "../hooks/useNotifications";
 
 type CategoryTab = "all" | NotificationCategory;
@@ -22,7 +25,19 @@ const views: { key: InboxView; label: string }[] = [
   { key: "unread", label: "Unread" },
   { key: "archived", label: "Archived" },
 ];
-const SEARCH_DEBOUNCE_MS = 300;
+
+const INBOX_VIEWS = ["inbox", "unread", "archived"] as const;
+
+/**
+ * URL state: `?view=` is the inbox view (Inbox, Unread, Archived), `?category=`
+ * the category tab and `?q=` the case reference search. A missing or invalid
+ * value falls back to today's default (Inbox, All, no search).
+ */
+const notificationsListSchema = z.object({
+  view: z.enum(INBOX_VIEWS).default("inbox"),
+  category: z.enum(categoryTabs).default("all"),
+  q: z.string().max(160).default(""),
+});
 
 const emptyMessages: Record<InboxView, string> = {
   inbox: "No notifications yet. New activity on your cases will appear here.",
@@ -30,20 +45,16 @@ const emptyMessages: Record<InboxView, string> = {
   archived: "Nothing archived.",
 };
 
-function useDebounced(value: string, delay: number) {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebounced(value), delay);
-    return () => window.clearTimeout(timer);
-  }, [value, delay]);
-  return debounced;
-}
-
 export function NotificationsPage() {
-  const [tab, setTab] = useState<CategoryTab>("all");
-  const [view, setView] = useState<InboxView>("inbox");
-  const [search, setSearch] = useState("");
-  const caseQuery = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
+  const { params, search, setSearch, setParams, clearFilters } = useListParams(
+    notificationsListSchema,
+    { keepOnClear: ["view", "category"] },
+  );
+  const tab: CategoryTab = params.category;
+  const view: InboxView = params.view;
+  const caseQuery = params.q.trim();
+  const setTab = (next: CategoryTab) => setParams({ category: next });
+  const setView = (next: InboxView) => setParams({ view: next });
   const [now] = useState(() => new Date());
   const [prefsOpen, setPrefsOpen] = useState(false);
   const [prefsCategory, setPrefsCategory] = useState<NotificationCategory | undefined>();
@@ -69,13 +80,15 @@ export function NotificationsPage() {
         merged.push(item);
       }
     }
+    // While the next view loads, the previous rows stay as they were.
+    if (query.isPlaceholderData) return merged;
     // Optimistic changes stay in the cache; the view hides what no longer belongs.
     return merged.filter(
       (item) =>
         Boolean(item.archivedAt) === (view === "archived") &&
         (view !== "unread" || !item.isRead),
     );
-  }, [query.data, view]);
+  }, [query.data, query.isPlaceholderData, view]);
 
   const counts = query.data?.pages[0]?.unreadCounts;
   const countFor = (key: CategoryTab) =>
@@ -95,6 +108,7 @@ export function NotificationsPage() {
 
   const searching = caseQuery !== "";
   const showList = !query.isPending && !query.isError && items.length > 0;
+  const updating = query.isFetching && !query.isPending && !query.isFetchingNextPage;
 
   return (
     <PageContent className="notifications-page">
@@ -116,31 +130,30 @@ export function NotificationsPage() {
         }
       />
 
-      <div className="notifications-page__toolbar">
-        <div className="notifications-page__views" role="group" aria-label="Inbox view">
-          {views.map((entry) => (
-            <button
-              key={entry.key}
-              type="button"
-              className="notification-tab"
-              aria-pressed={view === entry.key}
-              onClick={() => setView(entry.key)}
-            >
-              {entry.label}
-            </button>
-          ))}
-        </div>
-        <label className="notifications-page__search">
-          <span>Reference code</span>
-          <input
-            type="search"
-            value={search}
-            placeholder="CG-2026-0142"
-            autoComplete="off"
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
-      </div>
+      <ListToolbar
+        label="Notifications"
+        search={{
+          value: search,
+          onChange: setSearch,
+          label: "Reference code",
+          placeholder: "CG-2026-0142",
+        }}
+        filters={
+          <div className="notifications-page__views" role="group" aria-label="Inbox view">
+            {views.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                className="notification-tab"
+                aria-pressed={view === entry.key}
+                onClick={() => setView(entry.key)}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <div className="notification-tabs" role="tablist" aria-label="Notification category">
         {categoryTabs.map((key, index) => (
@@ -173,20 +186,25 @@ export function NotificationsPage() {
         aria-labelledby={`inbox-tab-${tab}`}
         aria-busy={query.isFetching}
       >
-        {query.isPending ? <LoadingState message="Loading notifications..." /> : null}
-        {query.isError ? (
-          <ErrorState
-            message="Notifications could not be loaded. Please try again."
-            onRetry={() => void query.refetch()}
-          />
+        {updating ? (
+          <span className="notifications-page__updating" aria-live="polite">
+            Updating…
+          </span>
         ) : null}
-        {!query.isPending && !query.isError && items.length === 0 ? (
-          searching ? (
-            <NoResultsState onClear={() => setSearch("")} scopeLabel={`${tabLabel(tab)} notifications`} />
-          ) : (
-            <EmptyState title="Nothing here" message={emptyMessages[view]} />
-          )
-        ) : null}
+        <ListState
+          isLoading={query.isPending}
+          isError={query.isError}
+          isEmpty={!query.isPlaceholderData && items.length === 0}
+          hasActiveFilters={searching}
+          onClear={clearFilters}
+          onRetry={() => void query.refetch()}
+          columns={1}
+          loadingMessage="Loading notifications..."
+          errorMessage="Notifications could not be loaded. Please try again."
+          scopeLabel={`${tabLabel(tab)} notifications`}
+          emptyTitle="Nothing here"
+          emptyMessage={emptyMessages[view]}
+        />
         {showList ? (
           <NotificationList
             items={items}

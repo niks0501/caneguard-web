@@ -12950,15 +12950,6 @@ input[type="checkbox"] {
   min-width: 0;
 }
 
-.notifications-page__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-3, 12px);
-  margin-bottom: var(--space-3, 12px);
-}
-
 .notifications-page__views {
   display: flex;
   flex-wrap: wrap;
@@ -12971,22 +12962,11 @@ input[type="checkbox"] {
   border-color: var(--color-border);
 }
 
-.notifications-page__search {
-  display: grid;
-  min-width: min(100%, 16rem);
-  gap: 4px;
-  color: var(--color-muted);
+.notifications-page__updating {
+  display: block;
+  padding: var(--space-2, 8px) var(--space-3, 12px) 0;
+  color: var(--color-secondary-text);
   font-size: var(--text-body-sm);
-}
-
-.notifications-page__search input {
-  min-height: 36px;
-  padding: 0 10px;
-  color: var(--color-text);
-  font: inherit;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm);
 }
 
 .notifications-page .notification-tabs {
@@ -13023,8 +13003,7 @@ input[type="checkbox"] {
   .notification-row__action,
   .notification-row__more,
   .notification-menu__item,
-  .notification-toast button,
-  .notifications-page__search input {
+  .notification-toast button {
     min-height: 44px;
   }
 
