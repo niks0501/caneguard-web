@@ -61,7 +61,7 @@ class WeeklyReportPdfTest extends TestCase
         $this->get($path.'/pdf')->assertConflict();
     }
 
-    public function test_v2_document_prints_comparison_and_sealed_v1_downloads_byte_identical(): void
+    public function test_document_prints_comparison_and_sealed_v1_downloads_byte_identical(): void
     {
         $district = $this->pilotDistrict();
         $officer = User::factory()->admin()->inDistrict($district)->create();
@@ -69,7 +69,7 @@ class WeeklyReportPdfTest extends TestCase
         Report::factory()->inDistrict($district)->create(['submitted_at' => '2026-09-29 10:00:00', 'barangay' => 'Banilad']);
         $workflow = app(DistrictReportWorkflow::class);
         $version = $workflow->prepare($officer, '2026-W40');
-        $this->assertSame('weekly-report-content-v2', $version->content['contract']);
+        $this->assertSame('weekly-report-content-v3', $version->content['contract']);
         $this->actingAs($officer, 'web');
         $path = '/api/v1/district-reports/'.$version->uuid;
         $this->get($path.'/document')->assertOk()->assertSee('vs previous week (2026-W39)')->assertSee('0 → 1 (+1)', false)

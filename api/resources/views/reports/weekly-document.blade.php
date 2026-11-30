@@ -90,6 +90,33 @@ Prepared by {{ $version->prepared_name }} · {{ $version->created_at?->timezone(
 @endforeach
 </tbody></table>
 <p class="meta">{{ $content['hectares']['method_statement'] }}</p>
+@isset($content['exposure'])
+<h2>Exposure by disease · validated cases{{ $disease ? ' · selected class' : '' }}</h2>
+<table><thead><tr><th>Disease (validated)</th><th class="num">Affected ground</th><th class="num">Cane</th><th class="num">Value at stake</th></tr></thead><tbody>
+@foreach ($content['exposure']['by_disease'] as $row)
+@if (!$disease || $disease === $row['key'])
+<tr><td>{{ $row['label'] }} · {{ $row['cases'] }} {{ $row['cases'] === 1 ? 'case' : 'cases' }}</td>
+@if ($row['status'] === 'estimated')<td class="num">{{ \App\Support\AreaFormatter::formatHectaresNumber($row['ground_hectares'], '0') }} ha</td><td class="num">{{ \App\Support\Cane\CaneDisplay::tonnes($row['tonnes']) }}</td><td class="num">{{ \App\Support\Cane\CaneDisplay::pesoRange($row['php_low'], $row['php_high']) }}</td>
+@else<td class="num" colspan="3">Not estimated: reference values incomplete</td>@endif</tr>
+@endif
+@endforeach
+@if (!$disease)
+@php($all = $content['exposure']['all_diseases'])
+<tr><td><strong>All diseases, each field once</strong></td>
+@if ($all['status'] === 'estimated')<td class="num">{{ \App\Support\AreaFormatter::formatHectaresNumber($all['ground_hectares'], '0') }} ha</td><td class="num">{{ \App\Support\Cane\CaneDisplay::tonnes($all['tonnes']) }}</td><td class="num">{{ \App\Support\Cane\CaneDisplay::pesoRange($all['php_low'], $all['php_high']) }}</td>
+@else<td class="num" colspan="3">Not estimated: reference values incomplete</td>@endif</tr>
+@endif
+</tbody></table>
+@php($notIncluded = $content['exposure']['not_included'])
+@if ($notIncluded['no_confirmed_field_map'] || $notIncluded['affected_not_measured'])<p class="meta">Not included: {{ $notIncluded['no_confirmed_field_map'] }} validated {{ $notIncluded['no_confirmed_field_map'] === 1 ? 'case' : 'cases' }} without a confirmed field map{{ $notIncluded['affected_not_measured'] ? ' and '.$notIncluded['affected_not_measured'].' with affected area not measured' : '' }}.</p>@endif
+<p class="meta">{{ $content['exposure']['method_statement'] }} Loss: not known until harvest.</p>
+<p class="meta">Reference set v{{ $content['reference_set']['version'] }} (sealed in this version):
+@foreach (['reference_yield_t_per_ha' => 'yield', 'truckload_t' => 'truckload', 'truck_payment_php' => 'truck payment'] as $key => $name)
+@php($ref = $content['reference_set']['rows'][$key] ?? null)
+@if ($ref){{ $name }} {{ $key === 'truck_payment_php' ? \App\Support\Cane\CaneDisplay::pesoRange((float) $ref['value'], (float) $ref['value_high']) : number_format((float) $ref['value'], 1).($key === 'truckload_t' ? ' t' : ' t/ha') }} ({{ $ref['citation'] }}){{ $loop->last ? '.' : ';' }}
+@endif
+@endforeach</p>
+@endisset
 <h2>Recorded actions · full scope</h2>
 <table><thead><tr><th>Action</th><th class="num">Cases</th></tr></thead><tbody>
 @forelse ($content['actions'] as $row)<tr><td>{{ ucfirst(str_replace('_', ' ', $row['key'])) }}</td><td class="num">{{ $row['count'] }}</td></tr>@empty<tr><td colspan="2">No actions recorded.</td></tr>@endforelse

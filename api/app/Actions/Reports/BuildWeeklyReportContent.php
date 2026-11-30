@@ -4,8 +4,11 @@ namespace App\Actions\Reports;
 
 use App\Models\District;
 use App\Models\Report;
+use App\Support\Cane\AggregateCaneExposure;
+use App\Support\Cane\CaneReferenceSet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Validation\ValidationException;
 
 /** The only aggregation source for official weekly versions; previews are separate. */
@@ -13,10 +16,16 @@ final class BuildWeeklyReportContent
 {
     public const DISEASES = ['healthy' => 'Healthy', 'rssi' => 'RSSI', 'mosaic' => 'Sugarcane Mosaic', 'rust' => 'Sugarcane Rust', 'smut' => 'Sugarcane Smut'];
 
-    public const CONTRACT = 'weekly-report-content-v2';
+    public const CONTRACT = 'weekly-report-content-v3';
 
-    /** Sealed v1 versions stay readable; only new preparations carry the comparison block. */
-    public const CONTRACTS = ['weekly-report-content-v1', self::CONTRACT];
+    /**
+     * Sealed v1 and v2 versions stay readable and are never rewritten. v2 added the comparison block;
+     * v3 adds exposure by disease and the sealed reference set it was priced with.
+     */
+    public const CONTRACTS = ['weekly-report-content-v1', 'weekly-report-content-v2', self::CONTRACT];
+
+    /** Diseases that can carry exposure. Healthy cases have no affected ground to price. */
+    public const EXPOSURE_DISEASES = ['rssi', 'mosaic', 'rust', 'smut'];
 
     public const FIRST_CASE_LOOKBACK_WEEKS = 4;
 
@@ -54,6 +63,7 @@ final class BuildWeeklyReportContent
     public function handle(District $district, string $week, bool $appendix = false): array
     {
         $period = $this->period($week);
+        $reference = CaneReferenceSet::current();
         $query = $this->query($district->id, $period['start']);
         $rows = (clone $query)->orderBy('id')->get();
         $cases = $rows->whereNull('canonical_report_id');
@@ -67,6 +77,7 @@ final class BuildWeeklyReportContent
         $status = ['open' => 0, 'closed' => 0];
         $barangays = $farmers = $groups = $actions = $late = $points = $appendixRows = [];
         $namedReports = $excluded = $unlocated = 0;
+        $validatedCases = [];
         foreach ($cases as $report) {
             // Historical Downy mildew is outside this document, including fallback AI labels.
             if ($report->authority_classified_condition === 'downy_mildew' || $report->predicted_label === 'downy_mildew') {
@@ -83,6 +94,7 @@ final class BuildWeeklyReportContent
                 $diseases[$disease][$state]++;
                 if ($state === 'confirmed') {
                     $barangays[$bkey]['confirmed_by_disease'][$disease]++;
+                    $validatedCases[] = $report;
                 }
             } else {
                 $unclassified[$state]++;
@@ -164,10 +176,42 @@ final class BuildWeeklyReportContent
             'actions' => collect($actions)->map(fn ($count, $key) => ['key' => $key, 'count' => $count])->values()->all(),
             'late_evidence' => ['received_later_for_this_week' => $this->inScopeCases($this->lateQuery($district->id, $period['start']))->count(), 'reports_synced_after_period' => array_sum($late), 'affected_prior_weeks' => collect($late)->map(fn ($count, $week) => ['week' => $week, 'count' => $count])->values()->all()],
             'trend' => $this->trend($query, $period['start']),
+            'exposure' => $this->exposure($validatedCases, $reference),
+            'reference_set' => $reference->snapshot(),
             'comparison' => $this->comparison($district->id, $period['start'], $diseases, $barangays, $cases->count() - $excluded),
             'map' => ['asset_digest' => app(WeeklyReportGraphics::class)->assetDigest(), 'clusters' => array_values($points), 'unlocated_cases' => $unlocated, 'precision' => '0.01 degree clusters; not farm boundaries'],
             'method' => ['classification' => 'Staff classification takes precedence. Confirmation requires staff classification and verified outcome; AI alone never confirms.', 'deduplication' => 'Duplicate-linked reports are excluded from case counts and retained as source evidence.', 'area' => 'Farm-group maximum; per disease only.', 'boundary' => 'Receipt week: Monday 12:00 AM through Sunday 11:59 PM, Asia/Manila. Late evidence does not move cases into an earlier week.'],
             'appendix_enabled' => $appendix, 'appendix' => $appendixRows,
+        ];
+    }
+
+    /**
+     * Exposure by disease for validated cases only (plan sections 08 and 10). Staff classification and
+     * verification decide which cases are validated; the estimate reads only confirmed field maps.
+     *
+     * @param  list<Report>  $validated
+     */
+    private function exposure(array $validated, CaneReferenceSet $reference): array
+    {
+        (new Collection($validated))->load('affectedFieldSurveys');
+        $cases = [];
+        foreach ($validated as $report) {
+            [$disease] = $this->classify($report);
+            if (in_array($disease, self::EXPOSURE_DISEASES, true)) {
+                $cases[] = ['disease' => $disease, 'surveys' => $report->affectedFieldSurveys];
+            }
+        }
+        $result = app(AggregateCaneExposure::class)->handle($cases, self::EXPOSURE_DISEASES, $reference);
+        foreach ($result['by_disease'] as &$row) {
+            $row['label'] = self::DISEASES[$row['key']];
+            unset($row['affected_units'], $row['excluded']);
+        }
+        unset($row);
+        unset($result['all_diseases']['affected_units'], $result['all_diseases']['excluded']);
+
+        return $result + [
+            'basis' => 'validated_cases_on_office_confirmed_field_maps',
+            'method_statement' => 'Exposure is the value of cane growing on the measured affected ground of validated cases: affected hectares x reference yield x payment range. It is the most that is at stake there, not a loss, and actual loss is not known until harvest. Only office-confirmed field maps count. Duplicate-linked reports are dropped, one plot re-surveyed is counted once at its largest measured affected area, and a survey linked to several cases is counted once. The all-disease line counts each plot once at its largest area across diseases, so it is never more than the sum of the disease lines. Suspected cases contribute nothing. Hectares are summed first and priced once, then rounded for display. Reference values are those sealed in this version.',
         ];
     }
 

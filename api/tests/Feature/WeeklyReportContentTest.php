@@ -186,7 +186,7 @@ class WeeklyReportContentTest extends TestCase
         $this->report($district, ['barangay' => 'Banilad']);
         $this->report($district, ['barangay' => 'Wawa']);
         $content = app(BuildWeeklyReportContent::class)->handle($district, '2026-W40');
-        $this->assertSame('weekly-report-content-v2', $content['contract']);
+        $this->assertSame('weekly-report-content-v3', $content['contract']);
         $comparison = $content['comparison'];
         $this->assertSame('2026-W39', $comparison['previous_week']);
         $this->assertSame(0, $comparison['previous_cases']);
