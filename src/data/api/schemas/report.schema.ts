@@ -79,6 +79,41 @@ export const duplicateLinkageSchema = z.object({
   reason: z.string().nullable(),
   link_blocked_reason: z.enum(["closed", "visit_completed"]).nullable().optional(),
 });
+const caneReasonSchema = z.enum([
+  "field_not_confirmed",
+  "no_field_map",
+  "plot_not_measured",
+  "affected_not_measured",
+  "reference_incomplete",
+]);
+export const caneValueSchema = z.object({
+  area_source: z.literal("confirmed_field_maps"),
+  field_survey_ids: z.array(z.number().int().positive()),
+  estimated_yield: z.discriminatedUnion("status", [
+    z.object({
+      status: z.literal("estimated"),
+      reason: z.null().optional(),
+      plot_hectares: z.number().nonnegative(),
+      tonnes: z.number().nonnegative(),
+      truckloads: z.number().nonnegative(),
+    }),
+    z.object({ status: z.literal("not_estimated"), reason: caneReasonSchema }),
+  ]),
+  exposure: z.discriminatedUnion("status", [
+    z.object({
+      status: z.literal("estimated"),
+      reason: z.null().optional(),
+      affected_hectares: z.number().nonnegative(),
+      tonnes: z.number().nonnegative(),
+      php_low: z.number().nonnegative(),
+      php_high: z.number().nonnegative(),
+    }),
+    z.object({ status: z.literal("not_estimated"), reason: caneReasonSchema }),
+  ]),
+  actual_loss: z.object({ status: z.literal("not_recorded") }),
+  reference_set: z.object({ version: z.number().int().nonnegative(), recorded_at: z.string().nullable() }),
+  missing_keys: z.array(z.string()).optional().default([]),
+});
 export const reportAffectedFieldSchema = z.object({
   field_survey_id: z.number().int().positive(),
   label: z.string().nullish(),
@@ -594,6 +629,7 @@ export const reportDetailSchema = z.object({
   }),
   duplicate_linkage: duplicateLinkageSchema.optional(),
   affected_fields: z.array(reportAffectedFieldSchema).optional(),
+  cane_value: caneValueSchema.optional(),
   aerial_analyses: z.array(aerialAnalysisSchema).optional(),
   inspector_attachment: inspectorAttachmentSchema.nullable(),
   audit: z.object({

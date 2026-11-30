@@ -1,3 +1,4 @@
+import type { CaneValue } from "./caneValue.types";
 import type { InspectorBoundaryAttachment, ReportAffectedField } from "./fieldSurvey.types";
 import type { OperationalQueue } from "./operationalQueue";
 import type { WorkflowStatus } from "./workflowStatus";
@@ -470,6 +471,8 @@ export interface DiseaseReport {
   metadataCorrectionAudits?: ReportAudit[];
   canonicalLinkage?: CanonicalCaseLink;
   affectedFields?: ReportAffectedField[];
+  /** Office-only estimate of cane on the confirmed field; absent for non-office roles. */
+  caneValue?: CaneValue;
   /** Experimental aerial checks. `undefined` means the server feature is off. */
   aerialAnalyses?: AerialAnalysis[];
   inspectorAttachment?: InspectorBoundaryAttachment | null;
