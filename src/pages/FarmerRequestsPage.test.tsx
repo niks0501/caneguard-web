@@ -13,7 +13,7 @@ import { adminAccount } from "../test/accountFixtures";
 import { FarmerRequestsPage } from "./FarmerRequestsPage";
 
 vi.mock("../auth/useAuth", () => ({ useAuth: vi.fn() }));
-vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), getFarmerInquiry: vi.fn(), startInquiryReview: vi.fn(), replyToInquiry: vi.fn(), listValidatedAdvisories: vi.fn() }));
+vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), exportFarmerInquiries: vi.fn(), getFarmerInquiry: vi.fn(), startInquiryReview: vi.fn(), replyToInquiry: vi.fn(), listValidatedAdvisories: vi.fn() }));
 const base: api.FarmerInquiry = {
   uuid: "00000000-0000-4000-8000-000000000601", status: "new", lock_version: 1, farmer: { uuid: "00000000-0000-4000-8000-000000000501", name: "Marites Dalisay" },
   barangay: "Lumbangan", landmark: "Tabing sapa", concern: "spreading", note: "May itim na usbong", ai_hint: { label: "smut", confidence_percent: 91, verified: false },
@@ -271,5 +271,25 @@ describe("Farmer requests", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Looks fine/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Send reply" })).not.toBeInTheDocument();
+  });
+  it("exports the current URL filters, not a page, and reports the result", async () => {
+    const create = vi.fn(() => "blob:csv");
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    vi.mocked(api.exportFarmerInquiries).mockResolvedValue(new Blob(["a,b"], { type: "text/csv" }));
+    renderPage("/farmer-requests?status=new&barangay=Aga&q=maria&sort=-created_at&page=3");
+    await screen.findByText("Marites Dalisay");
+    await userEvent.click(screen.getByText("Export", { selector: "summary span" }));
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await waitFor(() => expect(api.exportFarmerInquiries).toHaveBeenCalledWith({ status: "new", barangay: "Aga", sort: "-created_at", search: "maria" }));
+    expect(await screen.findByText("Farmer requests CSV downloaded for the current filters.")).toBeInTheDocument();
+    expect(create).toHaveBeenCalledOnce();
+  });
+  it("shows a toast when the export fails", async () => {
+    vi.mocked(api.exportFarmerInquiries).mockRejectedValue(new Error("boom"));
+    renderPage();
+    await screen.findByText("Marites Dalisay");
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(await screen.findByText("The CSV could not be downloaded. Try again.")).toBeInTheDocument();
   });
 });

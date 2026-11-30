@@ -51,6 +51,13 @@ export async function listFarmerInquiries(filters: InquiryFilters, signal?: Abor
   const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
   return listSchema.parse((await axiosClient.get("/api/v1/farmer-inquiries", { params, signal })).data);
 }
+/** Every request matching the filters, not one page. `page` is never sent. */
+export async function exportFarmerInquiries(filters: Omit<InquiryFilters, "page">): Promise<Blob> {
+  const params = { status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
+  const response = await axiosClient.get<ArrayBuffer>("/api/v1/farmer-inquiries/export", { params, responseType: "arraybuffer" });
+  const type = response.headers["content-type"];
+  return new Blob([response.data], { type: typeof type === "string" ? type : "text/csv;charset=utf-8" });
+}
 export async function getFarmerInquiry(uuid: string) {
   return oneSchema.parse((await axiosClient.get(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}`)).data).data;
 }
