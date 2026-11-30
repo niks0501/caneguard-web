@@ -64,7 +64,10 @@ export interface ReportsRepository {
     reportId: string,
     input: UpdateAffectedFieldsInput,
   ): Promise<UpdateAffectedFieldsResult>;
-  /** Records a field's harvest, or corrects it when `correctCropYear` is set. Never reopens or edits the case. */
+  /**
+   * Records a field's harvest, or corrects it when `correctCropYear` is set. Never reopens or edits the case.
+   * Rejects with `HarvestConflictError` (carrying the current record) when it already exists or changed.
+   */
   recordHarvestOutcome(reportId: string, input: HarvestOutcomeInput): Promise<{ harvest: HarvestOutcome; created: boolean }>;
   /** Asks the field reporter for missing details; never bumps the review version. */
   createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest>;

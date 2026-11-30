@@ -35,7 +35,7 @@ describe("cane_value schema", () => {
 
   it("accepts a recorded harvest as a shortfall against the estimate, with its caption", () => {
     const harvest = {
-      id: 9, field_survey_id: 115, lineage_root_id: 115, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,
+      id: 9, field_survey_id: 115, lineage_root_id: 115, version: 1, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,
       entered_unit: "tonnes", entered_amount: 39.6, truckload_t: null, harvest_date: "2027-03-14", source: "weight_ticket", note: null,
       plot_hectares: 1.2, estimated_tonnes: 48, shortfall_tonnes: 8.4, recorded_by: { name: "M. Santos" }, recorded_at: "2027-03-15T06:10:00.000Z",
     };
