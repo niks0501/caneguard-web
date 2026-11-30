@@ -46,6 +46,10 @@ class ReportStatusV3Resource extends JsonResource
                 'requested_at' => $detailRequest->requested_at?->utc()->toISOString(),
                 'answered_at' => $detailRequest->answered_at?->utc()->toISOString(),
             ] : null,
+            // Additive. The only request still answerable (null when none), and
+            // every request the case has had, so the phone can retire the rest.
+            'active_request' => ReportDetailRequest::activeSummary($requests),
+            'detail_requests' => ReportDetailRequest::summaries($requests),
         ];
     }
 }

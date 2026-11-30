@@ -47,7 +47,10 @@ class AnswerReportDetailRequest
                     'This request is no longer open.',
                     DetailRequestRefused::REQUEST_CLOSED,
                     409,
-                    ['status' => $request->status],
+                    [
+                        'status' => $request->status,
+                        'active_request' => ReportDetailRequest::activeSummary($locked->detailRequests()->get()),
+                    ],
                 );
             }
 
@@ -56,6 +59,7 @@ class AnswerReportDetailRequest
             $now = now()->utc();
             $ignored = [];
             $update = [];
+            $outcomes = [];
             foreach ($request->fields as $field) {
                 $answer = $data['answers'][$field];
                 $corrected = $locked->audits()
@@ -64,11 +68,18 @@ class AnswerReportDetailRequest
                     ->exists();
                 if ($corrected) {
                     $ignored[] = $field;
+                    $outcomes[$field] = [
+                        'status' => ReportDetailRequest::OUTCOME_IGNORED,
+                        'value' => $locked->getAttribute($field),
+                        'reason' => ReportDetailRequest::REASON_OFFICE_CORRECTED,
+                    ];
 
                     continue;
                 }
                 // "Farmer doesn't know" counts as an answer but leaves the column empty.
                 if (! array_key_exists('value', $answer)) {
+                    $outcomes[$field] = ['status' => ReportDetailRequest::OUTCOME_ACCEPTED, 'value' => null];
+
                     continue;
                 }
 
@@ -82,6 +93,7 @@ class AnswerReportDetailRequest
                     'created_at' => $now,
                 ]);
                 $update[$field] = $answer['value'];
+                $outcomes[$field] = ['status' => ReportDetailRequest::OUTCOME_ACCEPTED, 'value' => $answer['value']];
             }
 
             $locked->update([...$update, 'lock_version' => $locked->lock_version + 1]);
@@ -92,6 +104,7 @@ class AnswerReportDetailRequest
                     ->mapWithKeys(fn (string $field): array => [$field => $data['answers'][$field]])
                     ->all(),
                 'ignored_fields' => $ignored,
+                'answer_outcomes' => $outcomes,
                 'response_client_uuid' => $clientUuid,
                 'answered_by_id' => $reporter->getKey(),
                 'answered_at' => $now,
