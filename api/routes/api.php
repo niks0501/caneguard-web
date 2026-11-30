@@ -51,6 +51,7 @@ use App\Http\Controllers\Api\V1\ReportDetailRequestController;
 use App\Http\Controllers\Api\V1\ReportDocumentController;
 use App\Http\Controllers\Api\V1\ReportExportController;
 use App\Http\Controllers\Api\V1\ReportFarmerController;
+use App\Http\Controllers\Api\V1\ReportHarvestOutcomeController;
 use App\Http\Controllers\Api\V1\ReportImageController;
 use App\Http\Controllers\Api\V1\ReportPossibleMatchesController;
 use App\Http\Controllers\Api\V1\ReportReviewClaimController;
@@ -243,6 +244,12 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->name('api.v1.reports.aerial-analyses.restore');
         Route::put('/reports/{report}/affected-fields', UpdateReportAffectedFieldsController::class)
             ->name('api.v1.reports.affected-fields.update');
+        Route::post('/reports/{report}/harvest-outcome', [ReportHarvestOutcomeController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.harvest-outcome.store');
+        Route::put('/reports/{report}/harvest-outcome', [ReportHarvestOutcomeController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.harvest-outcome.update');
         Route::patch('/reports/{report}/review', ReviewReportController::class);
         Route::post('/reports/{report}/detail-requests', [ReportDetailRequestController::class, 'store'])
             ->name('api.v1.reports.detail-requests.store');

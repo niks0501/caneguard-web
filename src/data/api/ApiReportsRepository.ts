@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "../../api/ApiError";
 import { axiosClient } from "../../api/axiosClient";
 import type { ReportsRepository } from "../contracts/ReportsRepository";
+import type { HarvestOutcome, HarvestOutcomeInput } from "../../domain/caneValue.types";
 import type { MonthlyReportSummary } from "../../domain/dashboard.types";
 import type { UpdateAffectedFieldsInput, UpdateAffectedFieldsResult } from "../../domain/fieldSurvey.types";
 import type {
@@ -31,6 +32,7 @@ import {
   mapAdvisory,
   mapAerialAnalysis,
   mapFarmerCandidate,
+  mapHarvestOutcome,
   mapLinkedFarmer,
   mapPaginationMeta,
   mapReportAffectedField,
@@ -49,6 +51,7 @@ import {
   farmerCandidatesResponseSchema,
   farmerLinkResponseSchema,
   farmerUnlinkResponseSchema,
+  harvestOutcomeResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
   reportListResponseSchema,
@@ -424,6 +427,24 @@ export class ApiReportsRepository implements ReportsRepository {
     );
 
     return { changed: farmerUnlinkResponseSchema.parse(response.data).meta.changed };
+  }
+
+  async recordHarvestOutcome(reportId: string, input: HarvestOutcomeInput): Promise<{ harvest: HarvestOutcome; created: boolean }> {
+    const url = `/api/v1/reports/${encodeURIComponent(reportId)}/harvest-outcome`;
+    const body = {
+      ...(input.fieldSurveyId === undefined ? {} : { field_survey_id: input.fieldSurveyId }),
+      unit: input.unit,
+      amount: input.amount,
+      harvest_date: input.harvestDate,
+      source: input.source,
+      note: input.note ?? null,
+    };
+    const response = input.correctCropYear === undefined
+      ? await this.client.post(url, body)
+      : await this.client.put(url, { ...body, crop_year: input.correctCropYear });
+    const data = harvestOutcomeResponseSchema.parse(response.data).data;
+
+    return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

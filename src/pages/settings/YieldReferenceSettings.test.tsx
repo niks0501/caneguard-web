@@ -38,8 +38,23 @@ const reference = {
       recorded_at: "2026-11-30T13:05:00+00:00",
     },
   ],
+  local_evidence: {
+    weighed: { unaffected: { n: 0, median_t_per_ha: null }, affected: { n: 0, median_t_per_ha: null }, unclassified: 0 },
+    farmer_stated: { harvests: { n: 0, median_t_per_ha: null } },
+    suggestion: { available: false, minimum: 10, n: 0 },
+  },
   timezone: "Asia/Manila",
   can_manage: true,
+};
+
+const evidence = {
+  weighed: { unaffected: { n: 12, median_t_per_ha: 35.5 }, affected: { n: 4, median_t_per_ha: 24 }, unclassified: 2 },
+  farmer_stated: { harvests: { n: 3, median_t_per_ha: 60 } },
+  suggestion: {
+    available: true, minimum: 10, n: 12, yield_t_per_ha: 35.5, source_kind: "office_record", source_year: 2026,
+    citation: "Median of 12 weighed harvests (weight tickets and mill records) from fields with no affected area found, crop years 2025–2026, recorded in CaneGuard.",
+    sample_note: "12 weighed harvests",
+  },
 };
 
 function show() {
@@ -138,5 +153,62 @@ describe("yield reference settings", () => {
     await user.type(within(dialog).getByLabelText("Current password"), "synthetic-password");
     await user.click(within(dialog).getByRole("button", { name: "Save new set" }));
     expect(await within(dialog).findByText(/low payment cannot be above the high payment/)).toBeInTheDocument();
+  });
+
+  it("shows an empty Local evidence panel and no suggestion before any harvest", async () => {
+    server.use(http.get(url, () => HttpResponse.json({ data: reference })));
+    show();
+    const panel = (await screen.findByRole("heading", { name: "Local evidence" })).closest("section")!;
+    expect(within(panel).getByText(/No harvests recorded yet/)).toBeInTheDocument();
+    expect(within(panel).getByText(/0 of 10 weighed harvests/)).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "Use as reference yield" })).not.toBeInTheDocument();
+  });
+
+  it("lists weighed medians split by affected area and keeps farmer-stated figures apart", async () => {
+    server.use(http.get(url, () => HttpResponse.json({ data: { ...reference, local_evidence: evidence } })));
+    show();
+    const panel = (await screen.findByRole("heading", { name: "Local evidence" })).closest("section")!;
+    const weighed = within(panel).getByRole("list", { name: "Weighed harvests" });
+    expect(within(weighed).getByText("35.5 t/ha")).toBeInTheDocument();
+    expect(within(weighed).getByText("12 harvests")).toBeInTheDocument();
+    expect(within(weighed).getByText("24 t/ha")).toBeInTheDocument();
+    expect(within(weighed).getByText(/2 harvests left out: affected area not measured/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Farmer-stated, not weighed: 60 t\/ha from 3 harvests/)).toBeInTheDocument();
+    expect(within(panel).getByText(/never count toward a suggested reference yield/)).toBeInTheDocument();
+  });
+
+  it("applies the suggestion through the step-up dialog, prefilled, as a new set", async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get(url, () => HttpResponse.json({ data: { ...reference, local_evidence: evidence } })),
+      http.post(url, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ data: { ...reference, version: 2 } }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Use as reference yield" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: /Value \(t\/ha\)/ })).toHaveValue("35.5");
+    expect(within(dialog).getByRole("textbox", { name: /Citation/ })).toHaveValue(evidence.suggestion.citation);
+    expect(within(dialog).getByRole("combobox", { name: "Source type" })).toHaveValue("office_record");
+    expect(body).toBeUndefined();
+
+    await user.type(within(dialog).getByRole("textbox", { name: "Office decision reference" }), "memo-20");
+    await user.type(within(dialog).getByLabelText("Current password"), "synthetic-password");
+    await user.click(within(dialog).getByRole("button", { name: "Save new set" }));
+    expect(await screen.findByText("Reference values saved as a new set.")).toBeInTheDocument();
+    expect(body).toMatchObject({
+      key: "reference_yield_t_per_ha", value: 35.5, source_kind: "office_record", sample_note: "12 weighed harvests",
+      office_reference: "memo-20", current_password: "synthetic-password",
+    });
+  });
+
+  it("offers no apply button to a viewer without manage rights", async () => {
+    server.use(http.get(url, () => HttpResponse.json({ data: { ...reference, can_manage: false, local_evidence: evidence } })));
+    show();
+    await screen.findByRole("heading", { name: "Local evidence" });
+    expect(screen.queryByRole("button", { name: "Use as reference yield" })).not.toBeInTheDocument();
   });
 });

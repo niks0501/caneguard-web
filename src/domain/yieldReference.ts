@@ -27,6 +27,8 @@ export const sourceKindLabels: Record<SourceKind, string> = {
 
 const amount = z.object({ value: z.number(), value_high: z.number().nullable() });
 
+const evidenceGroup = z.object({ n: z.number().int(), median_t_per_ha: z.number().nullable() });
+
 const itemSchema = z.object({
   key: z.enum(referenceKeys),
   label: z.string(),
@@ -69,6 +71,26 @@ export const yieldReferenceSchema = z.object({
       recorded_by: z.string().nullable(),
       recorded_at: z.string(),
     })),
+    local_evidence: z.object({
+      weighed: z.object({
+        unaffected: evidenceGroup,
+        affected: evidenceGroup,
+        unclassified: z.number().int(),
+      }),
+      farmer_stated: z.object({
+        harvests: evidenceGroup,
+      }),
+      suggestion: z.object({
+        available: z.boolean(),
+        minimum: z.number().int(),
+        n: z.number().int(),
+        yield_t_per_ha: z.number().optional(),
+        source_kind: z.enum(sourceKinds).optional(),
+        source_year: z.number().int().optional(),
+        citation: z.string().optional(),
+        sample_note: z.string().optional(),
+      }),
+    }),
     timezone: z.literal("Asia/Manila"),
     can_manage: z.boolean(),
   }),
@@ -77,6 +99,7 @@ export const yieldReferenceSchema = z.object({
 export type YieldReference = z.infer<typeof yieldReferenceSchema>["data"];
 export type ReferenceItem = YieldReference["items"][number];
 export type HistoryEntry = YieldReference["history"][number];
+export type LocalEvidence = YieldReference["local_evidence"];
 
 export interface OneHectarePreview {
   tonnes: number;

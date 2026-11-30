@@ -1,3 +1,4 @@
+import type { HarvestOutcome, HarvestOutcomeInput } from "../../domain/caneValue.types";
 import type { MonthlyReportSummary } from "../../domain/dashboard.types";
 import type { UpdateAffectedFieldsInput, UpdateAffectedFieldsResult } from "../../domain/fieldSurvey.types";
 import type {
@@ -63,6 +64,8 @@ export interface ReportsRepository {
     reportId: string,
     input: UpdateAffectedFieldsInput,
   ): Promise<UpdateAffectedFieldsResult>;
+  /** Records a field's harvest, or corrects it when `correctCropYear` is set. Never reopens or edits the case. */
+  recordHarvestOutcome(reportId: string, input: HarvestOutcomeInput): Promise<{ harvest: HarvestOutcome; created: boolean }>;
   /** Asks the field reporter for missing details; never bumps the review version. */
   createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest>;
   /** Withdraws an open request; repeating the call is safe. */

@@ -12,7 +12,8 @@ import {
   type ReferenceItem,
   type YieldReference,
 } from "../../domain/yieldReference";
-import { YieldReferenceEditDialog, type YieldReferenceInput } from "./YieldReferenceEditDialog";
+import { LocalEvidencePanel } from "./LocalEvidencePanel";
+import { YieldReferenceEditDialog, type YieldReferenceInput, type YieldReferencePrefill } from "./YieldReferenceEditDialog";
 
 const url = "/api/v1/settings/yield-reference";
 const yieldReferenceKey = ["settings", "yield-reference"] as const;
@@ -64,6 +65,7 @@ function HistoryRow({ entry }: { entry: HistoryEntry }) {
 export function YieldReferenceSettings() {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<ReferenceItem | null>(null);
+  const [prefill, setPrefill] = useState<YieldReferencePrefill | undefined>(undefined);
   const query = useQuery({
     queryKey: yieldReferenceKey,
     retry: false,
@@ -79,6 +81,7 @@ export function YieldReferenceSettings() {
     onSuccess: (data) => {
       queryClient.setQueryData(yieldReferenceKey, data);
       setEditing(null);
+      setPrefill(undefined);
     },
   });
 
@@ -125,7 +128,7 @@ export function YieldReferenceSettings() {
                     </div>
                   </div>
                   {reference.can_manage ? (
-                    <Button type="button" variant="secondary" aria-label={`Edit ${item.label}`} onClick={() => { save.reset(); setEditing(item); }}>
+                    <Button type="button" variant="secondary" aria-label={`Edit ${item.label}`} onClick={() => { save.reset(); setPrefill(undefined); setEditing(item); }}>
                       Edit
                     </Button>
                   ) : null}
@@ -147,6 +150,25 @@ export function YieldReferenceSettings() {
             </p>
           ) : null}
 
+          <LocalEvidencePanel
+            evidence={reference.local_evidence}
+            canManage={reference.can_manage}
+            onUseSuggestion={() => {
+              const suggestion = reference.local_evidence.suggestion;
+              const item = reference.items.find((i) => i.key === "reference_yield_t_per_ha");
+              if (!item || !suggestion.available || suggestion.yield_t_per_ha === undefined) return;
+              save.reset();
+              setPrefill({
+                value: suggestion.yield_t_per_ha,
+                sourceKind: suggestion.source_kind ?? "office_record",
+                citation: suggestion.citation ?? "",
+                sourceYear: suggestion.source_year ?? new Date().getFullYear(),
+                sampleNote: suggestion.sample_note ?? null,
+              });
+              setEditing(item);
+            }}
+          />
+
           <h3 className="yield-ref__history-title">History</h3>
           <ul className="yield-ref__history" aria-label="Change history">
             {reference.history.map((entry) => <HistoryRow key={`${entry.set_version}-${entry.key}`} entry={entry} />)}
@@ -157,9 +179,10 @@ export function YieldReferenceSettings() {
               key={editing.key}
               item={editing}
               reference={reference}
+              prefill={prefill}
               busy={save.isPending}
               serverError={save.error}
-              onClose={() => { save.reset(); setEditing(null); }}
+              onClose={() => { save.reset(); setPrefill(undefined); setEditing(null); }}
               onSave={(input) => save.mutate(input)}
             />
           ) : null}

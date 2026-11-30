@@ -50,4 +50,10 @@ class ReportPolicy
     {
         return $user->hasWebAccess() && $user->isOfficeUser();
     }
+
+    /** A harvest is a record about the field, written by the office. It works on closed cases. */
+    public function recordHarvest(User $user, Report $report): bool
+    {
+        return $this->view($user, $report) && $user->isOfficeUser();
+    }
 }

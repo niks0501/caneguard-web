@@ -8,6 +8,7 @@ use App\Models\District;
 use App\Models\SecurityAudit;
 use App\Security\DistrictAccess;
 use App\Support\Cane\CaneReferenceSet;
+use App\Support\Cane\LocalYieldEvidence;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -194,6 +195,7 @@ final class YieldReferenceSettingsController extends Controller
             ],
             'source_kinds' => self::SOURCE_KINDS,
             'history' => $this->history(),
+            'local_evidence' => (new LocalYieldEvidence)->handle(self::BOUNDS[CaneReferenceSet::KEY_YIELD]),
             'timezone' => 'Asia/Manila',
             'can_manage' => true,
         ];

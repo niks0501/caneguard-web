@@ -33,3 +33,11 @@ export function formatTruckloads(truckloads: number): string {
 export function formatHectares(hectares: number): string {
   return `${hectares.toFixed(4)} ha`;
 }
+
+/** SRA crop year: September to August. 2026 is September 2026 to August 2027. */
+export function cropYearOf(day: string): number | null {
+  const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(day);
+  if (!match) return null;
+  const year = Number(match[1]);
+  return Number(match[2]) >= 9 ? year : year - 1;
+}

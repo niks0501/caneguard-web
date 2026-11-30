@@ -17,6 +17,15 @@ import { formatPesoRange, formatTonnes, formatTruckloads } from "../../lib/caneF
 
 export const CITATION_MIN = 10;
 
+/** Values the dialog opens with instead of the current ones, for example a suggestion from local harvests. */
+export interface YieldReferencePrefill {
+  value: number;
+  sourceKind: SourceKind;
+  citation: string;
+  sourceYear: number;
+  sampleNote: string | null;
+}
+
 export interface YieldReferenceInput {
   key: ReferenceItem["key"];
   value: number;
@@ -42,6 +51,7 @@ type Errors = Partial<Record<
 export function YieldReferenceEditDialog({
   item,
   reference,
+  prefill,
   busy,
   serverError,
   onClose,
@@ -49,26 +59,28 @@ export function YieldReferenceEditDialog({
 }: {
   item: ReferenceItem;
   reference: YieldReference;
+  prefill?: YieldReferencePrefill;
   busy: boolean;
   serverError: unknown;
   onClose: () => void;
   onSave: (input: YieldReferenceInput) => void;
 }) {
   const isRange = item.key === "truck_payment_php";
-  const [value, setValue] = useState(item.value === null ? "" : String(item.value));
+  const [value, setValue] = useState(prefill ? String(prefill.value) : item.value === null ? "" : String(item.value));
   const [valueHigh, setValueHigh] = useState(item.value_high === null ? "" : String(item.value_high));
-  const [kind, setKind] = useState<SourceKind>(item.source_kind ?? "stakeholder_interview");
-  const [citation, setCitation] = useState(item.citation ?? "");
+  const [kind, setKind] = useState<SourceKind>(prefill?.sourceKind ?? item.source_kind ?? "stakeholder_interview");
+  const [citation, setCitation] = useState(prefill?.citation ?? item.citation ?? "");
   const [url, setUrl] = useState(item.source_url ?? "");
-  const [year, setYear] = useState(item.source_year === null ? String(new Date().getFullYear()) : String(item.source_year));
+  const [year, setYear] = useState(prefill ? String(prefill.sourceYear) : item.source_year === null ? String(new Date().getFullYear()) : String(item.source_year));
   const [location, setLocation] = useState(item.location ?? "");
-  const [note, setNote] = useState(item.sample_note ?? "");
+  const [note, setNote] = useState(prefill ? (prefill.sampleNote ?? "") : (item.sample_note ?? ""));
   const [officeReference, setOfficeReference] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Errors>({});
 
   const dirty = useMemo(
     () =>
+      prefill !== undefined ||
       value !== (item.value === null ? "" : String(item.value)) ||
       valueHigh !== (item.value_high === null ? "" : String(item.value_high)) ||
       kind !== (item.source_kind ?? "stakeholder_interview") ||
@@ -78,7 +90,7 @@ export function YieldReferenceEditDialog({
       note !== (item.sample_note ?? "") ||
       officeReference !== "" ||
       password !== "",
-    [value, valueHigh, kind, citation, url, location, note, officeReference, password, item],
+    [value, valueHigh, kind, citation, url, location, note, officeReference, password, item, prefill],
   );
 
   const preview = useMemo(() => {

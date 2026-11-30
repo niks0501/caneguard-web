@@ -775,6 +775,10 @@ export class MockReportsRepository implements ReportsRepository {
     };
   }
 
+  async recordHarvestOutcome(): Promise<never> {
+    throw new Error("Harvest outcomes are not available in demo mode.");
+  }
+
   async addAerialAnalysis(): Promise<AerialAnalysis> {
     throw new Error("The aerial check is not available in demo mode.");
   }

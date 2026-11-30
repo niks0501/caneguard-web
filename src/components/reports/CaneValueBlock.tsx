@@ -11,6 +11,7 @@ import {
   pesoRangeLabel,
 } from "../../lib/caneFormat";
 import { formatDateTime } from "../../lib/formatters";
+import { HarvestOutcomeBlock } from "./HarvestOutcomeBlock";
 
 const keyLabels: Record<string, string> = {
   reference_yield_t_per_ha: "reference yield",
@@ -44,7 +45,7 @@ const plain = (value: number) => Number(value.toPrecision(5)).toLocaleString("en
  * Cane on the confirmed field: estimated yield of the whole plot and the value of cane on the
  * measured affected ground. That value is what is at stake there. It is never a loss figure.
  */
-export function CaneValueBlock({ caneValue }: { caneValue: CaneValue }) {
+export function CaneValueBlock({ caneValue, reportId }: { caneValue: CaneValue; reportId?: string }) {
   const isAdmin = use(AuthContext)?.user?.role === "admin";
   const { estimatedYield: yieldPart, exposure, referenceSet, missingKeys } = caneValue;
   const settingsLink = isAdmin && (yieldPart.status === "not_estimated" && yieldPart.reason === "reference_incomplete") ? (
@@ -98,8 +99,9 @@ export function CaneValueBlock({ caneValue }: { caneValue: CaneValue }) {
           )}
         </div>
       </div>
+      {reportId !== undefined ? <HarvestOutcomeBlock reportId={reportId} caneValue={caneValue} /> : null}
       <div className="cane-value__foot">
-        <span>Loss: not known until harvest</span>
+        <span>{caneValue.actualLoss.status === "recorded" ? "Shortfall against estimate: from the recorded harvest" : "Loss: not known until harvest"}</span>
         <span>
           Reference set v{referenceSet.version}
           {referenceSet.recordedAt ? ` · ${formatDateTime(referenceSet.recordedAt)}` : ""}
