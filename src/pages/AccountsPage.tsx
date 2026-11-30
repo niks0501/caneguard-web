@@ -1,40 +1,44 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
+import type { KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { PageContent, PageHeader } from "../components/layout/Page";
-import { AccountAccessTable } from "../components/accounts/AccountAccessTable";
-import { LoadingState, ErrorState } from "../components/ui/States";
 import { AddAccountDialog } from "../components/accounts/AddAccountDialog";
 import { FarmerAccountsSection } from "../components/accounts/FarmerAccountsSection";
 import { FieldAccountsSection } from "../components/accounts/FieldAccountsSection";
-import { Pagination } from "../components/ui/Pagination";
-import { useAuth } from "../auth/useAuth";
-import { accountsFilters } from "./accountsUrlState";
-import { listAccounts } from "../services/accountsAdmin.api";
+import { WebAccountsSection } from "../components/accounts/WebAccountsSection";
+import { saveListPreferences } from "../components/ui/listPreferences";
+import { useToast } from "../components/ui/toastContext";
+import { ACCOUNT_TABS, ACCOUNT_TAB_LABELS, ACCOUNTS_TAB_MEMORY_KEY, rememberedAccountTab, resolveAccountTab } from "./accountsUrlState";
+import type { AccountTab } from "./accountsUrlState";
 
 export function AccountsPage() {
-  const { user } = useAuth();
   const client = useQueryClient();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [search, setSearch] = useState("");
-  const [notice, setNotice] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const tab = useMemo(() => resolveAccountTab(params, rememberedAccountTab()), [params]);
   useEffect(() => { document.title = "User Management | CaneGuard"; }, []);
-  useEffect(() => { const timer = window.setTimeout(() => setDebouncedSearch(search), 300); return () => window.clearTimeout(timer); }, [search]);
-  const filters = accountsFilters(params, debouncedSearch);
-  const query = useQuery({ queryKey: ["accounts", user?.uuid, filters], queryFn: ({ signal }) => listAccounts(filters, signal), retry: false, gcTime: 0 });
-  const result = query.data;
+  // A new tab starts clean: search, filters and page belong to the tab they were set on.
+  function selectTab(next: AccountTab) {
+    if (next === tab && params.get("tab") === next) return;
+    saveListPreferences(ACCOUNTS_TAB_MEMORY_KEY, { tab: next });
+    setParams({ tab: next });
+  }
+  function moveFocus(event: KeyboardEvent<HTMLDivElement>) {
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    const next = ACCOUNT_TABS[(ACCOUNT_TABS.indexOf(tab) + step + ACCOUNT_TABS.length) % ACCOUNT_TABS.length];
+    selectTab(next);
+    requestAnimationFrame(() => document.getElementById(`accounts-tab-${next}`)?.focus());
+  }
   return <PageContent className="accounts-page">
-    <PageHeader title="User Management" actions={<AddAccountDialog onCreated={async message => { setNotice(message); await client.invalidateQueries({ queryKey: ["accounts"] }); }} />} />
-    {notice ? <p role="status">{notice}</p> : null}
-    <div className="accounts-filters">
-      <label className="settings-field"><span>Search name or email</span><input type="search" maxLength={160} value={search} onChange={event => { setSearch(event.target.value); setParams({ page: "1" }); }} /></label>
+    <PageHeader title="User Management" actions={<AddAccountDialog onCreated={async message => { toast.show({ message }); await client.invalidateQueries({ queryKey: ["accounts"] }); }} />} />
+    <div className="accounts-views" role="tablist" aria-label="Account types" onKeyDown={moveFocus}>
+      {ACCOUNT_TABS.map(name => <button key={name} type="button" role="tab" id={`accounts-tab-${name}`} aria-selected={tab === name} aria-controls="accounts-panel" tabIndex={tab === name ? 0 : -1} onClick={() => selectTab(name)}>{ACCOUNT_TAB_LABELS[name]}</button>)}
     </div>
-    {query.isPending ? <LoadingState message="Loading users…" /> : query.isError ? <ErrorState message="Users could not be loaded." onRetry={() => void query.refetch()} /> : result ? <>
-      {result.data.length === 0 ? <p role="status">{search ? "No matching users." : "No web users."}</p> : <AccountAccessTable accounts={result.data} onSaved={async () => { await client.invalidateQueries({ queryKey: ["accounts"] }); }} />}
-      <Pagination currentPage={result.meta.page} pageCount={Math.max(1, Math.ceil(result.meta.total / result.meta.per_page))} itemCount={result.meta.total} itemLabel="users" onPageChange={page => setParams({ page: String(page) })} />
-    </> : null}
-    <FieldAccountsSection />
-    <FarmerAccountsSection />
+    <div id="accounts-panel" role="tabpanel" aria-labelledby={`accounts-tab-${tab}`} className="accounts-field">
+      {tab === "web" ? <WebAccountsSection /> : tab === "field" ? <FieldAccountsSection /> : <FarmerAccountsSection />}
+    </div>
   </PageContent>;
 }

@@ -22,7 +22,8 @@ export const eventSchema = z.object({
   before: accessSnapshotSchema.nullable(), after: accessSnapshotSchema.nullable(),
 });
 const eventsSchema = z.object({ data: z.array(eventSchema) });
-export type AccountsFilters = { page: number; search: string };
+export type AccountSortKey = "name" | "-created_at" | "status";
+export type AccountsFilters = { page: number; search: string; sort?: AccountSortKey };
 export type AccountCommand = { role: Account["role"]; is_active: boolean; expected_access_version: number };
 
 export async function listAccounts(filters: AccountsFilters, signal?: AbortSignal) {
@@ -65,8 +66,8 @@ export type FieldAccount = z.infer<typeof fieldAccountSchema>;
 const fieldListSchema = z.object({ data: z.array(fieldAccountSchema), meta: listSchema.shape.meta });
 export type FieldAccessCommand = { operation: "admit" | "revoke" | "restore"; role: FieldAccount["role"]; expected_access_version: number; office_reference: string; idempotency_key: string };
 
-export async function listFieldAccounts(page: number, search = "", signal?: AbortSignal) {
-  return fieldListSchema.parse((await axiosClient.get("/api/v1/admin/accounts/field", { params: { page, search }, signal })).data);
+export async function listFieldAccounts(filters: AccountsFilters, signal?: AbortSignal) {
+  return fieldListSchema.parse((await axiosClient.get("/api/v1/admin/accounts/field", { params: filters, signal })).data);
 }
 export async function changeFieldAccess(uuid: string, command: FieldAccessCommand, password: string) {
   await initializeCsrf();
@@ -94,11 +95,11 @@ export const farmerAccountSchema = accountSchema.extend({
 });
 export type FarmerAccount = z.infer<typeof farmerAccountSchema>;
 const farmerListSchema = z.object({ data: z.array(farmerAccountSchema), meta: listSchema.shape.meta });
-export type FarmerFilters = { page: number; search: string; barangay: string; status: "" | FarmerStatus };
+export type FarmerFilters = { page: number; search: string; barangay: string; status: "" | FarmerStatus; sort?: AccountSortKey };
 export type FarmerCommand = { expected_access_version: number; is_active?: boolean; barangay?: string | null };
 
 export async function listFarmerAccounts(filters: FarmerFilters, signal?: AbortSignal) {
-  const params = { page: filters.page, search: filters.search, barangay: filters.barangay || undefined, status: filters.status || undefined };
+  const params = { page: filters.page, search: filters.search, barangay: filters.barangay || undefined, status: filters.status || undefined, sort: filters.sort };
   return farmerListSchema.parse((await axiosClient.get("/api/v1/admin/accounts/farmers", { params, signal })).data);
 }
 export async function changeFarmerAccount(uuid: string, command: FarmerCommand, password: string) {
