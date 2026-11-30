@@ -73,6 +73,7 @@ export function FarmerRequestsPage() {
     placeholderData: keepPreviousData,
   });
   const result = query.data;
+  const counts = result?.meta.counts;
   const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
   const openRequest = (uuid: string) => list.setParams({ request: uuid, page: params.page });
   const closeRequest = () => list.setParams({ request: null, page: params.page }, { replace: true });
@@ -89,11 +90,20 @@ export function FarmerRequestsPage() {
     <PageHeader title="Farmer requests" description={result ? `${result.meta.waiting} waiting for a reply. Not part of cases, maps or reports.` : undefined} />
     <ListToolbar
       label="Farmer requests"
+      search={{ value: list.search, onChange: list.setSearch, label: "Search farmer or landmark", placeholder: "Search farmer or landmark" }}
+      sort={<SelectFilter label="Sort by" value={params.sort} onChange={event => list.setParams({ sort: event.target.value as "waiting" | "-created_at" })}>
+        <option value="waiting">Waiting longest</option>
+        <option value="-created_at">Newest first</option>
+      </SelectFilter>}
       filters={<>
         <div className="broadcast-filter-pills" role="group" aria-label="Filter requests by status">
-          {pillStatuses.map(value => <button key={value || "all"} type="button" className="broadcast-filter-pill" aria-pressed={status === value} onClick={() => list.setParams({ status: value || null })}>
-            <span>{value ? inquiryStatuses[value] : "All"}</span>
-          </button>)}
+          {pillStatuses.map(value => {
+            const name = value ? inquiryStatuses[value] : "All";
+            const count = counts ? (value ? counts[value] : counts.new + counts.reviewing + counts.replied) : undefined;
+            return <button key={value || "all"} type="button" className="broadcast-filter-pill" aria-pressed={status === value} aria-label={count === undefined ? undefined : `${name}, ${count}`} onClick={() => list.setParams({ status: value || null })}>
+              <span>{name}</span>{count === undefined ? null : <span className="broadcast-filter-pill__count">{count}</span>}
+            </button>;
+          })}
         </div>
         <SelectFilter label="Barangay" value={barangay} onChange={event => list.setParams({ barangay: event.target.value || null })}>
           <option value="">All barangays</option>

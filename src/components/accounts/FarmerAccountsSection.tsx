@@ -9,7 +9,7 @@ import { knownBarangays } from "../../domain/locationScope";
 import { useListParams } from "../../hooks/useListParams";
 import { accountsSortMemoryKey, farmerListSchema } from "../../pages/accountsUrlState";
 import { changeFarmerAccount, farmerStatuses, listFarmerAccounts, resendFieldInvite } from "../../services/accountsAdmin.api";
-import type { FarmerAccount, FarmerFilters, FarmerStatus } from "../../services/accountsAdmin.api";
+import type { AccountCounts, FarmerAccount, FarmerFilters, FarmerStatus } from "../../services/accountsAdmin.api";
 import { CaseMoreMenu } from "../reports/CaseMoreMenu";
 import { Button } from "../ui/Button";
 import { PasswordInput, SelectFilter } from "../ui/FormControls";
@@ -18,7 +18,7 @@ import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/toastContext";
 import { AccountsListFrame } from "./AccountsListFrame";
 
-export function FarmerAccountsSection() {
+export function FarmerAccountsSection({ onCounts }: { onCounts?: (counts: AccountCounts) => void }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const list = useListParams(farmerListSchema, { memoryKey: accountsSortMemoryKey("farmers") });
@@ -31,7 +31,7 @@ export function FarmerAccountsSection() {
   ];
   return <AccountsListFrame
     label="Farmer accounts" itemLabel="farmer accounts"
-    search={list.search} onSearch={list.setSearch} onClear={list.clearFilters} hasActiveFilters={list.hasActiveFilters}
+    search={list.search} onSearch={list.setSearch} sort={sort} onSort={value => list.setParams({ sort: value })} onCounts={onCounts} onClear={list.clearFilters} hasActiveFilters={list.hasActiveFilters}
     filters={<>
       <SelectFilter label="Home barangay" value={barangay ?? ""} onChange={event => list.setParams({ barangay: event.target.value || null })}>
         <option value="">All barangays</option>

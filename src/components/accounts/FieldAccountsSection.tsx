@@ -8,7 +8,7 @@ import { useAuth } from "../../auth/useAuth";
 import { useListParams } from "../../hooks/useListParams";
 import { accountsSortMemoryKey, fieldListSchema } from "../../pages/accountsUrlState";
 import { changeFieldAccess, listFieldAccounts, resendFieldInvite } from "../../services/accountsAdmin.api";
-import type { FieldAccount } from "../../services/accountsAdmin.api";
+import type { AccountCounts, FieldAccount } from "../../services/accountsAdmin.api";
 import { CaseMoreMenu } from "../reports/CaseMoreMenu";
 import type { CaseMoreMenuItem } from "../reports/CaseMoreMenu";
 import { Button } from "../ui/Button";
@@ -18,7 +18,7 @@ import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/toastContext";
 import { AccountsListFrame } from "./AccountsListFrame";
 
-export function FieldAccountsSection() {
+export function FieldAccountsSection({ onCounts }: { onCounts?: (counts: AccountCounts) => void }) {
   const { user } = useAuth();
   const client = useQueryClient();
   const list = useListParams(fieldListSchema, { memoryKey: accountsSortMemoryKey("field") });
@@ -27,7 +27,7 @@ export function FieldAccountsSection() {
   const query = useQuery({ queryKey: ["accounts", user?.uuid, "field", filters], queryFn: ({ signal }) => listFieldAccounts(filters, signal), retry: false, gcTime: 0, placeholderData: keepPreviousData });
   return <AccountsListFrame
     label="Field accounts" itemLabel="field accounts"
-    search={list.search} onSearch={list.setSearch} onClear={list.clearFilters} hasActiveFilters={list.hasActiveFilters}
+    search={list.search} onSearch={list.setSearch} sort={sort} onSort={value => list.setParams({ sort: value })} onCounts={onCounts} onClear={list.clearFilters} hasActiveFilters={list.hasActiveFilters}
     query={query} columns={4} onPage={list.setPage}
     emptyTitle="No field accounts" emptyMessage="Field accounts you add will appear here.">
     {query.data ? <table className="report-table accounts-table">

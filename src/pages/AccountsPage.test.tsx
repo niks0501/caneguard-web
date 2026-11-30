@@ -32,7 +32,8 @@ describe("User Management", () => {
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
     expect(screen.getByRole("heading", { name: "User Management" })).toBeInTheDocument();
-    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    // The only select is the list-wide "Sort by"; no row carries an inline role or status select.
+    expect(screen.getAllByRole("combobox").map(node => node.closest("label")?.textContent)).toEqual(["Sort byName A–ZNewest firstStatus"]);
     expect(screen.getByRole("button", { name: "Edit access for Office Sample" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Edit access for Alex Sample" })).not.toBeDisabled();
     expect(screen.queryByText("District access")).not.toBeInTheDocument();
@@ -360,5 +361,40 @@ describe("User Management", () => {
       await user.click(await screen.findByRole("button", { name: "Discard and leave" }));
       expect(router.state.location.pathname).toBe("/start");
     });
+  });
+  it("offers each tab's sort in the URL and the API call, returns to page 1 and remembers it", async () => {
+    const user = userEvent.setup();
+    renderPage("/accounts?page=2");
+    await screen.findByRole("link", { name: "Alex Sample" });
+    const sort = screen.getByLabelText("Sort by");
+    expect(within(sort).getAllByRole("option").map(node => node.textContent)).toEqual(["Name A–Z", "Newest first", "Status"]);
+    await user.selectOptions(sort, "-created_at");
+    expect(screen.getByLabelText("Location")).toHaveTextContent("?sort=-created_at");
+    expect(screen.getByLabelText("Location")).not.toHaveTextContent("page");
+    await waitFor(() => expect(api.listAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", sort: "-created_at" }, expect.anything()));
+    await user.selectOptions(screen.getByLabelText("Sort by"), "name");
+    expect(screen.getByLabelText("Location")).toHaveTextContent("");
+    await waitFor(() => expect(api.listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "name" }), expect.anything()));
+  });
+  it("passes the farmer tab's sort to its own endpoint", async () => {
+    const user = userEvent.setup();
+    renderPage("/accounts?tab=farmers");
+    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenCalled());
+    await user.selectOptions(screen.getByLabelText("Sort by"), "status");
+    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, sort: "status" }), expect.anything()));
+  });
+  it("shows tab badges from meta.counts for screen readers, and none without them", async () => {
+    const counts = { web: 31, field: 58, farmers: 132 };
+    vi.mocked(api.listAccounts).mockResolvedValue({ data: [adminAccount, webAccount], meta: { page: 1, per_page: 25, total: 2, counts } });
+    const view = renderPage();
+    expect(await screen.findByRole("tab", { name: "Web users, 31" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Field, 58" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Farmers, 132" })).toBeInTheDocument();
+    view.unmount();
+    vi.mocked(api.listAccounts).mockResolvedValue({ data: [adminAccount, webAccount], meta: { page: 1, per_page: 25, total: 2 } });
+    renderPage();
+    await screen.findByRole("link", { name: "Alex Sample" });
+    expect(screen.getByRole("tab", { name: "Web users" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Farmers" })).toBeInTheDocument();
   });
 });

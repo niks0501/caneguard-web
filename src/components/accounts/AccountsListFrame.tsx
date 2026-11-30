@@ -1,5 +1,8 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import type { UseQueryResult } from "@tanstack/react-query";
+import { ACCOUNT_SORTS, ACCOUNT_SORT_LABELS, type AccountSort } from "../../pages/accountsUrlState";
+import type { AccountCounts } from "../../services/accountsAdmin.api";
+import { SelectFilter } from "../ui/FormControls";
 import { AppliedFilterChips, type AppliedFilterChip } from "../ui/AppliedFilterChips";
 import { ListState } from "../ui/ListState";
 import { ListToolbar } from "../ui/ListToolbar";
@@ -7,7 +10,7 @@ import { Pagination } from "../ui/Pagination";
 
 interface ListResult {
   data: unknown[];
-  meta: { page: number; per_page: number; total: number };
+  meta: { page: number; per_page: number; total: number; counts?: AccountCounts };
 }
 
 /**
@@ -22,6 +25,9 @@ export function AccountsListFrame({
   search,
   onSearch,
   filters,
+  sort,
+  onSort,
+  onCounts,
   chips = [],
   onRemoveChip,
   onClear,
@@ -39,6 +45,10 @@ export function AccountsListFrame({
   search: string;
   onSearch: (value: string) => void;
   filters?: ReactNode;
+  sort: AccountSort;
+  onSort: (sort: AccountSort) => void;
+  /** Hands the tab badges up to the page. Called only when the response carries counts. */
+  onCounts?: (counts: AccountCounts) => void;
   chips?: AppliedFilterChip[];
   onRemoveChip?: (key: string) => void;
   onClear: () => void;
@@ -52,8 +62,14 @@ export function AccountsListFrame({
 }) {
   const result = query.data;
   const rows = result?.data.length ?? 0;
+  const counts = result?.meta.counts;
+  useEffect(() => { if (counts) onCounts?.(counts); }, [counts, onCounts]);
   return <>
-    <ListToolbar label={label} search={{ value: search, onChange: onSearch, label: searchLabel }} filters={filters} />
+    <ListToolbar label={label} search={{ value: search, onChange: onSearch, label: searchLabel }} filters={filters} sort={
+      <SelectFilter label="Sort by" value={sort} onChange={event => onSort(event.target.value as AccountSort)}>
+        {ACCOUNT_SORTS.map(value => <option key={value} value={value}>{ACCOUNT_SORT_LABELS[value]}</option>)}
+      </SelectFilter>
+    } />
     {chips.length > 0 && onRemoveChip ? <AppliedFilterChips label={label} chips={chips} onRemove={onRemoveChip} onClear={onClear} /> : null}
     <p className="accounts-updating" role="status">{query.isFetching && !query.isPending ? "Updating…" : ""}</p>
     <ListState

@@ -75,6 +75,46 @@ describe("Farmer requests", () => {
     await screen.findByText("Marites Dalisay");
     expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-created_at" }), expect.anything());
   });
+  it("changes the sort from the select, saves it in the URL, returns to page 1 and sends it to the API", async () => {
+    const user = userEvent.setup();
+    renderPage("/farmer-requests?page=3");
+    await screen.findByText("Marites Dalisay");
+    const sort = screen.getByLabelText("Sort by");
+    expect(within(sort).getAllByRole("option").map(node => node.textContent)).toEqual(["Waiting longest", "Newest first"]);
+    expect(sort).toHaveValue("waiting");
+    await user.selectOptions(sort, "-created_at");
+    await waitFor(() => expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, sort: "-created_at" }), expect.anything()));
+    expect(search()).toBe("?sort=-created_at");
+    await user.selectOptions(screen.getByLabelText("Sort by"), "waiting");
+    await waitFor(() => expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "waiting" }), expect.anything()));
+  });
+  it("searches farmer and landmark through the URL, sends it as search and shows a removable chip", async () => {
+    const user = userEvent.setup();
+    renderPage("/farmer-requests?page=2");
+    await screen.findByText("Marites Dalisay");
+    await user.type(screen.getByRole("searchbox", { name: "Search farmer or landmark" }), "tabing");
+    await waitFor(() => expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, search: "tabing" }), expect.anything()));
+    expect(search()).toBe("?q=tabing");
+    const chips = screen.getByRole("group", { name: "Applied:" });
+    await user.click(within(chips).getByRole("button", { name: /Search: tabing/ }));
+    await waitFor(() => expect(search()).toBe(""));
+    expect(screen.getByRole("searchbox", { name: "Search farmer or landmark" })).toHaveValue("");
+  });
+  it("shows status counts that add up in All, readable as 'New, 9', and none when counts are absent", async () => {
+    vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta: { page: 1, per_page: 25, total: 46, waiting: 12, counts: { new: 9, reviewing: 3, replied: 34 } } });
+    const view = renderPage();
+    const pills = await screen.findByRole("group", { name: "Filter requests by status" });
+    expect(await within(pills).findByRole("button", { name: "All, 46" })).toBeInTheDocument();
+    expect(within(pills).getByRole("button", { name: "New, 9" })).toBeInTheDocument();
+    expect(within(pills).getByRole("button", { name: "Reviewing, 3" })).toBeInTheDocument();
+    expect(within(pills).getByRole("button", { name: "Replied, 34" })).toBeInTheDocument();
+    view.unmount();
+    vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+    renderPage();
+    const bare = await screen.findByRole("group", { name: "Filter requests by status" });
+    await screen.findByText("Marites Dalisay");
+    expect(within(bare).getAllByRole("button").map(node => node.textContent)).toEqual(["All", "New", "Reviewing", "Replied"]);
+  });
   it("highlights the URL search in the farmer, barangay and landmark cells", async () => {
     renderPage("/farmer-requests?q=lumb");
     const table = await screen.findByRole("table", { name: "Farmer requests" });

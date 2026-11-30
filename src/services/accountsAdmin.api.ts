@@ -8,10 +8,15 @@ export const accountSchema = z.object({
   role: z.enum(["reviewer", "admin"]), is_active: z.boolean(),
   access_version: z.number().int().positive(),
 });
+export type AccountCounts = NonNullable<z.infer<typeof listSchema>["meta"]["counts"]>;
 export type Account = z.infer<typeof accountSchema>;
 export const listSchema = z.object({
   data: z.array(accountSchema),
-  meta: z.object({ page: z.number().int(), per_page: z.number().int(), total: z.number().int() }),
+  meta: z.object({
+    page: z.number().int(), per_page: z.number().int(), total: z.number().int(),
+    // Whole-directory totals for the tab badges. Optional so an older server still parses.
+    counts: z.object({ web: z.number().int(), field: z.number().int(), farmers: z.number().int() }).optional(),
+  }),
 });
 const detailSchema = z.object({ data: accountSchema });
 // Read-only detail also covers field inspectors, whose access is managed from the field accounts list.
