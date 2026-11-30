@@ -29,7 +29,9 @@ describe("cane_value schema", () => {
   it("reads the farmer's stated truckloads per field and defaults to none", () => {
     const field = { lineage_root_id: 115, field_survey_id: 115, plot_hectares: 1.2 };
     const parsed = caneValueSchema.parse({ ...payload, fields: [{ ...field, farmer_reported: { truckloads: 3, tonnes: 36 } }, field] });
-    expect(parsed.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: 36 });
+    expect(parsed.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: 36, conversion: "captured" });
+    const withheld = caneValueSchema.parse({ ...payload, fields: [{ ...field, farmer_reported: { truckloads: 3, tonnes: null, conversion: "unavailable" } }] });
+    expect(withheld.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: null, conversion: "unavailable" });
     expect(parsed.fields[1].farmer_reported).toBeNull();
   });
 

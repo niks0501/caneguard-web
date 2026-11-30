@@ -584,6 +584,14 @@ class MobileFieldSurveyTest extends TestCase
         $this->assertSame(0, FieldSurvey::query()->where('client_uuid', $zero['client_uuid'])->value('farmer_reported_truckloads'));
     }
 
+    public function test_an_unknown_reference_version_is_accepted_and_stored_so_offline_surveys_are_not_dropped(): void
+    {
+        $this->loginInspector();
+        $payload = $this->payload() + ['farmer_reported_truckloads' => 3, 'cane_reference_version' => 999999];
+        $this->postJson(self::ENDPOINT, $payload)->assertCreated();
+        $this->assertSame(999999, FieldSurvey::query()->sole()->cane_reference_version);
+    }
+
     #[DataProvider('badTruckloads')]
     public function test_farmer_truckloads_outside_0_to_500_or_not_whole_are_rejected(mixed $value): void
     {
