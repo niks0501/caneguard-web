@@ -36,6 +36,8 @@ class HarvestOutcomeRequest extends ApiFormRequest
             'source' => ['required', Rule::in(FieldHarvestOutcome::SOURCES)],
             'note' => ['nullable', 'string', 'max:500'],
             'correction_reason' => ['nullable', 'string', 'max:200'],
+            'request_id' => [$this->isMethod('PUT') ? 'prohibited' : 'nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+            'expected_version' => [$this->isMethod('PUT') ? 'nullable' : 'prohibited', 'integer', 'min:1'],
             'crop_year' => [$this->isMethod('PUT') ? 'required' : 'prohibited', 'integer', 'between:2000,2200'],
         ];
     }
@@ -45,6 +47,8 @@ class HarvestOutcomeRequest extends ApiFormRequest
         return [
             'amount.gt' => 'Enter a harvest greater than zero.',
             'amount.max' => 'That harvest looks too large. Check the amount and the unit.',
+            'request_id.prohibited' => 'The request id is for recording a harvest with POST.',
+            'expected_version.prohibited' => 'The expected version is for correcting a harvest with PUT.',
             'crop_year.prohibited' => 'Crop year is set by the harvest date. Send it only when correcting with PUT.',
         ];
     }

@@ -29,6 +29,8 @@ export interface HarvestOutcome {
   id: number;
   fieldSurveyId: number;
   lineageRootId: number;
+  /** Counts writes to this record; a correction must name the version it saw. */
+  version: number;
   cropYear: number;
   cropYearLabel: string;
   tonnes: number;
@@ -93,4 +95,8 @@ export interface HarvestOutcomeInput {
   note?: string;
   /** Set to correct the existing harvest of that crop year; omit to record. */
   correctCropYear?: number;
+  /** Create only: one key per submission, reused on retry, so a replayed create changes nothing. */
+  requestId?: string;
+  /** Correction only: the record version the office was looking at. */
+  expectedVersion?: number;
 }

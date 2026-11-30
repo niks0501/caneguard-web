@@ -1,6 +1,7 @@
-import type { AxiosInstance } from "axios";
+import axios, { type AxiosInstance } from "axios";
 import { z } from "zod";
 import { ApiError } from "../../api/ApiError";
+import { HarvestConflictError } from "../../api/HarvestConflictError";
 import { axiosClient } from "../../api/axiosClient";
 import type { ReportsRepository } from "../contracts/ReportsRepository";
 import type { HarvestOutcome, HarvestOutcomeInput } from "../../domain/caneValue.types";
@@ -51,6 +52,7 @@ import {
   farmerCandidatesResponseSchema,
   farmerLinkResponseSchema,
   farmerUnlinkResponseSchema,
+  harvestConflictSchema,
   harvestOutcomeResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
@@ -439,12 +441,33 @@ export class ApiReportsRepository implements ReportsRepository {
       source: input.source,
       note: input.note ?? null,
     };
-    const response = input.correctCropYear === undefined
-      ? await this.client.post(url, body)
-      : await this.client.put(url, { ...body, crop_year: input.correctCropYear });
-    const data = harvestOutcomeResponseSchema.parse(response.data).data;
+    try {
+      const response = input.correctCropYear === undefined
+        ? await this.client.post(url, { ...body, ...(input.requestId === undefined ? {} : { request_id: input.requestId }) })
+        : await this.client.put(url, {
+          ...body,
+          crop_year: input.correctCropYear,
+          ...(input.expectedVersion === undefined ? {} : { expected_version: input.expectedVersion }),
+        });
+      const data = harvestOutcomeResponseSchema.parse(response.data).data;
 
-    return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
+      return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
+    } catch (error) {
+      // The client interceptor wraps the axios error; the 409 body carries the current record.
+      const raw = error instanceof ApiError ? error.cause : error;
+      const conflict = axios.isAxiosError(raw) && raw.response?.status === 409
+        ? harvestConflictSchema.safeParse(raw.response.data)
+        : null;
+      if (conflict?.success) {
+        throw new HarvestConflictError(
+          conflict.data.message,
+          conflict.data.code === "HARVEST_EXISTS" ? "exists" : "stale",
+          mapHarvestOutcome(conflict.data.data.harvest_outcome),
+          error,
+        );
+      }
+      throw error;
+    }
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

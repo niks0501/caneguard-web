@@ -90,6 +90,7 @@ export const harvestOutcomeSchema = z.object({
   id: z.number().int().positive(),
   field_survey_id: z.number().int().positive(),
   lineage_root_id: z.number().int().positive(),
+  version: z.number().int().positive(),
   crop_year: z.number().int(),
   crop_year_label: z.string(),
   tonnes: z.number().nonnegative(),
@@ -109,6 +110,11 @@ export const harvestOutcomeSchema = z.object({
 export type HarvestOutcomeDto = z.infer<typeof harvestOutcomeSchema>;
 export const harvestOutcomeResponseSchema = z.object({
   data: z.object({ harvest_outcome: harvestOutcomeSchema, created: z.boolean() }),
+});
+export const harvestConflictSchema = z.object({
+  message: z.string(),
+  code: z.enum(["HARVEST_EXISTS", "HARVEST_VERSION_MISMATCH"]),
+  data: z.object({ harvest_outcome: harvestOutcomeSchema }),
 });
 export const caneValueSchema = z.object({
   area_source: z.literal("confirmed_field_maps"),

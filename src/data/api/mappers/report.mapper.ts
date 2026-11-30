@@ -31,6 +31,7 @@ export function mapHarvestOutcome(dto: HarvestOutcomeDto): HarvestOutcome {
     id: dto.id,
     fieldSurveyId: dto.field_survey_id,
     lineageRootId: dto.lineage_root_id,
+    version: dto.version,
     cropYear: dto.crop_year,
     cropYearLabel: dto.crop_year_label,
     tonnes: dto.tonnes,

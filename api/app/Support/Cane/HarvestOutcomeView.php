@@ -27,6 +27,7 @@ final class HarvestOutcomeView
             'id' => (int) $outcome->getKey(),
             'field_survey_id' => $sourceSurveyId ?? (int) $outcome->lineage_root_id,
             'lineage_root_id' => (int) $outcome->lineage_root_id,
+            'version' => (int) $outcome->version,
             'crop_year' => $outcome->crop_year,
             'crop_year_label' => CropYear::label($outcome->crop_year),
             'tonnes' => round($outcome->harvested_tonnes, 4),
