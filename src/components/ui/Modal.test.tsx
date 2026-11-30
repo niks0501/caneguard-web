@@ -200,3 +200,18 @@ describe("Modal with an embedded document", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
+
+describe("Modal in a containing-block ancestor", () => {
+  it("renders into document.body so a backdrop-filter header cannot trap the fixed overlay", () => {
+    const { container } = render(
+      <header style={{ backdropFilter: "blur(16px)" }}>
+        <Modal title="Settings" open onClose={() => {}}>
+          Body
+        </Modal>
+      </header>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(container.contains(dialog)).toBe(false);
+    expect(document.body.contains(dialog)).toBe(true);
+  });
+});
