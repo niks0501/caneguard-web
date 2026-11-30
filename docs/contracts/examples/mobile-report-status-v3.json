@@ -26,7 +26,9 @@
         "delivered_at": "2026-09-20T10:00:00.001000Z",
         "validated_at": "2026-09-19T09:00:00.000000Z"
       },
-      "detail_request": null
+      "detail_request": null,
+      "active_request": null,
+      "detail_requests": []
     },
     {
       "uuid": "remote-report-uuid-without-advisory",
@@ -54,7 +56,19 @@
         "status": "open",
         "requested_at": "2026-09-20T10:04:00.000000Z",
         "answered_at": null
-      }
+      },
+      "active_request": {
+        "uuid": "0199f2c0-7a10-7000-8000-000000000001",
+        "status": "open",
+        "revision": 1
+      },
+      "detail_requests": [
+        {
+          "uuid": "0199f2c0-7a10-7000-8000-000000000001",
+          "status": "open",
+          "revision": 1
+        }
+      ]
     }
   ],
   "links": {

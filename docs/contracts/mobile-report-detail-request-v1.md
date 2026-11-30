@@ -6,7 +6,7 @@ Inspectors may skip `sugarcane_variety`, `crop_age` and `cane_class`. After the 
 
 ## How a request reaches the phone
 
-- **Status feed:** `GET /api/v3/mobile/reports/statuses` carries the nullable `detail_request` object (the open request, else the most recent). It is the durable source of truth. See [`mobile-report-status-v3.md`](mobile-report-status-v3.md).
+- **Status feed:** `GET /api/v3/mobile/reports/statuses` carries the nullable `detail_request` object (the open request, else the most recent). It also carries, additively, `active_request` (the only open request, or `null`) and `detail_requests` (every request the case has had, with its status), so the phone can retire every other cached request even when it missed intermediate states (A, then B, then B closed while offline). It is the durable source of truth. See [`mobile-report-status-v3.md`](mobile-report-status-v3.md).
 - **Notification feed:** `details_requested` and `details_request_withdrawn` items. See [`mobile-notifications-v1.md`](mobile-notifications-v1.md).
 
 Request states: `open`, then exactly one of `answered`, `withdrawn` or `closed_with_case`. All three end states are final; to ask again the office creates a new request.
@@ -41,10 +41,22 @@ In one transaction the API writes each answered value to its report column, reco
   "data": {
     "detail_request": { "uuid": "…", "fields": ["…"], "message": null, "status": "answered", "answers": { "…": {} }, "requested_at": "…", "answered_at": "…" },
     "ignored_fields": [],
+    "outcomes": { "crop_age": { "status": "accepted", "value": "7 months" } },
     "case": { "uuid": "…", "version": 3 }
   }
 }
 ```
+
+### Per-field outcomes (additive)
+
+`data.outcomes` is new and additive: phones that do not read it keep working from `ignored_fields` exactly as before. It has one entry per requested field:
+
+| `status` | Fields | Meaning |
+|---|---|---|
+| `accepted` | `value` | The answer is on the case. `value` is the string the phone sent, or `null` for `{ "unknown": true }`. |
+| `ignored` | `value`, `reason` | The office corrected this field after the request, so the answer was not applied. `value` is **the office's current value** (string or `null`) and `reason` is `office_corrected`. |
+
+The phone applies `accepted` values and, for `ignored` fields, replaces its local value with the office `value` instead of keeping its own. `ignored_fields` stays the list of `ignored` keys. The outcomes are frozen when the answer is accepted, so a replay returns the same `outcomes`, including the office value as it was then. Requests answered before this field existed return outcomes derived from `ignored_fields` and the case's current values.
 
 ### Idempotency
 
@@ -56,7 +68,7 @@ The first accepted `client_uuid` is stored. Sending it again for the same reques
 |---|---|---|
 | 403 | `CAPABILITY_REVOKED` | The reporter no longer holds `report:submit` or district access. |
 | 404 | `NOT_FOUND` | No such report for this reporter, or no such request on it. |
-| 409 | `REQUEST_CLOSED` | The request is not open. The body carries the current `status` (`withdrawn`, `closed_with_case`, or `answered` with a different `client_uuid`). The phone keeps its local values and treats it as "the office no longer needs this". |
+| 409 | `REQUEST_CLOSED` | The request is not open. The body carries the current `status` (`withdrawn`, `closed_with_case`, or `answered` with a different `client_uuid`) and, additively, `active_request`: `{ "uuid", "status": "open", "revision" }` for the case's request that is still open (a superseded request's replacement), or `null` when none is. The phone keeps its local values, retires this request, and moves to `active_request` when present. |
 | 409 | `CLIENT_UUID_CONFLICT` | The `client_uuid` belongs to another request or user. |
 | 422 | `VALIDATION_ERROR` | Malformed answers, unanswered or unrequested fields. |
 

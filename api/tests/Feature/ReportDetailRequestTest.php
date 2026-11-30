@@ -623,6 +623,151 @@ class ReportDetailRequestTest extends TestCase
         $this->assertNotNull($answered->json('data.0.detail_request.answered_at'));
     }
 
+    private function statusRow(): array
+    {
+        Auth::forgetGuards();
+        Sanctum::actingAs($this->reporter, ['report:status']);
+
+        return $this->getJson('/api/v3/mobile/reports/statuses')->assertOk()->json('data.0');
+    }
+
+    private function withdraw(ReportDetailRequest $request): void
+    {
+        Sanctum::actingAs($this->reviewer);
+        $this->postJson("/api/v1/reports/{$this->report->uuid}/detail-requests/{$request->uuid}/withdraw")->assertOk();
+    }
+
+    public function test_feed_names_the_one_active_request_so_the_phone_can_retire_the_rest(): void
+    {
+        $this->assertNull($this->statusRow()['active_request']);
+        $this->assertSame([], $this->statusRow()['detail_requests']);
+
+        $a = $this->openRequest();
+        $row = $this->statusRow();
+        $this->assertSame(['uuid' => $a->uuid, 'status' => 'open', 'revision' => 1], $row['active_request']);
+
+        // A is replaced by B while the phone is offline, then B is closed with the case.
+        $this->withdraw($a);
+        $b = $this->openRequest();
+        $row = $this->statusRow();
+        $this->assertSame(['uuid' => $b->uuid, 'status' => 'open', 'revision' => 2], $row['active_request']);
+
+        $b->update(['status' => ReportDetailRequest::STATUS_CLOSED_WITH_CASE, 'closed_at' => now()]);
+        $this->report->touch();
+        $row = $this->statusRow();
+
+        $this->assertNull($row['active_request']);
+        $this->assertSame([
+            ['uuid' => $b->uuid, 'status' => 'closed_with_case', 'revision' => 2],
+            ['uuid' => $a->uuid, 'status' => 'withdrawn', 'revision' => 1],
+        ], $row['detail_requests']);
+        // The legacy slot still shows the most recent request.
+        $this->assertSame($b->uuid, $row['detail_request']['uuid']);
+    }
+
+    public function test_an_ignored_field_reports_the_office_value_and_the_rest_are_accepted(): void
+    {
+        $request = $this->openRequest();
+        $this->officeCorrectsCropAge();
+
+        $this->answer($request, [
+            'crop_age' => ['value' => '7 months'],
+            'sugarcane_variety' => ['value' => 'Phil 2000'],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.ignored_fields', ['crop_age'])
+            ->assertJsonPath('data.outcomes.crop_age', [
+                'status' => 'ignored',
+                'value' => '9 months',
+                'reason' => 'office_corrected',
+            ])
+            ->assertJsonPath('data.outcomes.sugarcane_variety', ['status' => 'accepted', 'value' => 'Phil 2000']);
+    }
+
+    public function test_an_unknown_answer_is_accepted_with_a_null_value(): void
+    {
+        $request = $this->openRequest();
+
+        $this->answer($request, ['crop_age' => ['unknown' => true], 'sugarcane_variety' => ['value' => 'Phil 2000']])
+            ->assertOk()
+            ->assertJsonPath('data.outcomes.crop_age', ['status' => 'accepted', 'value' => null]);
+    }
+
+    public function test_a_replayed_receipt_returns_the_same_outcomes_even_after_the_office_edits_again(): void
+    {
+        $request = $this->openRequest();
+        $this->officeCorrectsCropAge();
+        $clientUuid = (string) Str::uuid();
+        $answers = ['crop_age' => ['value' => '7 months'], 'sugarcane_variety' => ['value' => 'Phil 2000']];
+
+        $first = $this->answer($request, $answers, $clientUuid)->assertOk()->json();
+        $this->report->forceFill(['crop_age' => '10 months'])->saveQuietly();
+
+        $replay = $this->answer($request, $answers, $clientUuid)->assertOk()->assertJsonPath('replayed', true)->json();
+
+        $this->assertSame($first['data'], $replay['data']);
+        $this->assertSame('9 months', $replay['data']['outcomes']['crop_age']['value']);
+    }
+
+    public function test_a_late_answer_to_a_superseded_request_names_the_current_request(): void
+    {
+        $a = $this->openRequest();
+        $this->withdraw($a);
+        $b = $this->openRequest();
+
+        $this->answer($a, ['crop_age' => ['unknown' => true], 'sugarcane_variety' => ['unknown' => true]])
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'REQUEST_CLOSED')
+            ->assertJsonPath('status', 'withdrawn')
+            ->assertJsonPath('active_request', ['uuid' => $b->uuid, 'status' => 'open', 'revision' => 2]);
+    }
+
+    public function test_a_late_answer_to_a_closed_case_request_has_no_active_request(): void
+    {
+        $request = $this->openRequest();
+        $request->update(['status' => ReportDetailRequest::STATUS_CLOSED_WITH_CASE, 'closed_at' => now()]);
+
+        $this->answer($request, ['crop_age' => ['unknown' => true], 'sugarcane_variety' => ['unknown' => true]])
+            ->assertStatus(409)
+            ->assertJsonPath('status', 'closed_with_case')
+            ->assertJsonPath('active_request', null);
+    }
+
+    public function test_the_legacy_response_and_feed_keys_are_unchanged(): void
+    {
+        $request = $this->openRequest();
+        $body = $this->answer($request, ['crop_age' => ['value' => '7 months'], 'sugarcane_variety' => ['unknown' => true]])
+            ->assertOk()->json();
+
+        $this->assertEqualsCanonicalizing(['detail_request', 'ignored_fields', 'case', 'outcomes'], array_keys($body['data']));
+        $this->assertSame(
+            ['uuid', 'fields', 'message', 'status', 'answers', 'requested_at', 'answered_at'],
+            array_keys($body['data']['detail_request']),
+        );
+        $this->assertSame([], $body['data']['ignored_fields']);
+        $this->assertSame(['uuid', 'version'], array_keys($body['data']['case']));
+
+        $row = $this->statusRow();
+        $this->assertSame(
+            ['uuid', 'fields', 'message', 'status', 'requested_at', 'answered_at'],
+            array_keys($row['detail_request']),
+        );
+    }
+
+    private function officeCorrectsCropAge(): void
+    {
+        ReportAudit::query()->create([
+            'report_id' => $this->report->getKey(),
+            'actor_id' => $this->reviewer->getKey(),
+            'field' => 'crop_age',
+            'original_value' => null,
+            'corrected_value' => '9 months',
+            'reason' => 'Phoned the farmer.',
+            'created_at' => now()->utc()->addSecond(),
+        ]);
+        $this->report->forceFill(['crop_age' => '9 months'])->saveQuietly();
+    }
+
     public function test_feed_prefers_the_open_request_over_older_ones(): void
     {
         $old = $this->openRequest();

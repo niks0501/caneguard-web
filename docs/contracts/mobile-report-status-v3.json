@@ -84,6 +84,35 @@
         "requested_at": { "type": "date-time", "required": true, "nullable": false },
         "answered_at": { "type": "date-time", "required": true, "nullable": true }
       }
+    },
+    "active_request": {
+      "type": "object",
+      "required": true,
+      "nullable": true,
+      "description": "Additive. The only open (answerable) request of the case, else null. The phone retires every other cached request of the case; null retires them all.",
+      "required_keys": ["uuid", "status", "revision"],
+      "additional_properties": false,
+      "properties": {
+        "uuid": { "type": "uuid", "required": true, "nullable": false },
+        "status": { "type": "string", "required": true, "nullable": false, "enum": ["open"] },
+        "revision": { "type": "integer", "required": true, "nullable": false, "minimum": 1, "description": "1-based order of the request within its case." }
+      }
+    },
+    "detail_requests": {
+      "type": "array",
+      "required": true,
+      "nullable": false,
+      "description": "Additive. Every request the case has had, newest first, so the phone can set the terminal status of any cached request.",
+      "items": {
+        "type": "object",
+        "required_keys": ["uuid", "status", "revision"],
+        "additional_properties": false,
+        "properties": {
+          "uuid": { "type": "uuid", "required": true, "nullable": false },
+          "status": { "type": "string", "required": true, "nullable": false, "enum": ["open", "answered", "withdrawn", "closed_with_case"] },
+          "revision": { "type": "integer", "required": true, "nullable": false, "minimum": 1 }
+        }
+      }
     }
   },
   "versioning": {
