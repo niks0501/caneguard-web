@@ -86,6 +86,30 @@ const caneReasonSchema = z.enum([
   "affected_not_measured",
   "reference_incomplete",
 ]);
+export const harvestOutcomeSchema = z.object({
+  id: z.number().int().positive(),
+  field_survey_id: z.number().int().positive(),
+  lineage_root_id: z.number().int().positive(),
+  crop_year: z.number().int(),
+  crop_year_label: z.string(),
+  tonnes: z.number().nonnegative(),
+  tonnes_per_hectare: z.number().nonnegative().nullable(),
+  entered_unit: z.enum(["tonnes", "truckloads"]),
+  entered_amount: z.number().nonnegative(),
+  truckload_t: z.number().positive().nullable(),
+  harvest_date: z.string(),
+  source: z.enum(["weight_ticket", "mill_record", "farmer_reported"]),
+  note: z.string().nullable(),
+  plot_hectares: z.number().nonnegative().nullable(),
+  estimated_tonnes: z.number().nonnegative().nullable(),
+  shortfall_tonnes: z.number().nullable(),
+  recorded_by: z.object({ name: z.string() }).nullable(),
+  recorded_at: z.string(),
+});
+export type HarvestOutcomeDto = z.infer<typeof harvestOutcomeSchema>;
+export const harvestOutcomeResponseSchema = z.object({
+  data: z.object({ harvest_outcome: harvestOutcomeSchema, created: z.boolean() }),
+});
 export const caneValueSchema = z.object({
   area_source: z.literal("confirmed_field_maps"),
   field_survey_ids: z.array(z.number().int().positive()),
@@ -110,7 +134,20 @@ export const caneValueSchema = z.object({
     }),
     z.object({ status: z.literal("not_estimated"), reason: caneReasonSchema }),
   ]),
-  actual_loss: z.object({ status: z.literal("not_recorded") }),
+  fields: z.array(z.object({
+    lineage_root_id: z.number().int().positive(),
+    field_survey_id: z.number().int().positive(),
+    plot_hectares: z.number().nonnegative().nullable(),
+  })).optional().default([]),
+  actual_loss: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("not_recorded") }),
+    z.object({
+      status: z.literal("recorded"),
+      measure: z.literal("shortfall_against_estimate"),
+      caption: z.string(),
+      harvests: z.array(harvestOutcomeSchema),
+    }),
+  ]),
   reference_set: z.object({ version: z.number().int().nonnegative(), recorded_at: z.string().nullable() }),
   missing_keys: z.array(z.string()).optional().default([]),
 });

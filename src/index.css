@@ -13328,6 +13328,28 @@ input[type="checkbox"] {
   font-size: var(--text-body-sm);
 }
 
+.yield-ref__evidence {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.yield-ref__suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.yield-ref__suggestion p {
+  margin: 0;
+}
+
 .yield-ref__error {
   color: var(--color-danger);
   font-size: var(--text-body-sm);
@@ -13396,6 +13418,39 @@ input[type="checkbox"] {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--space-2);
+}
+
+.harvest-outcome {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.harvest-outcome__cell {
+  background: var(--color-surface);
+}
+
+.harvest-outcome__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.harvest-outcome__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.harvest-dialog__hint {
+  margin: 0;
+  font-size: var(--text-body-sm);
+  color: var(--color-muted);
+}
+
+.harvest-dialog__error {
+  color: var(--color-danger);
 }
 
 .cane-value__how {

@@ -22,7 +22,23 @@ describe("cane_value schema", () => {
     expect(() => caneValueSchema.parse({ ...payload, exposure: { status: "not_estimated", reason: "guess" } })).toThrow();
   });
 
-  it("never accepts a loss figure: actual_loss can only be not_recorded", () => {
+  it("never accepts a modelled loss figure: actual_loss is not_recorded or a recorded shortfall", () => {
     expect(() => caneValueSchema.parse({ ...payload, actual_loss: { status: "estimated" } })).toThrow();
+  });
+
+  it("accepts a recorded harvest as a shortfall against the estimate, with its caption", () => {
+    const harvest = {
+      id: 9, field_survey_id: 115, lineage_root_id: 115, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,
+      entered_unit: "tonnes", entered_amount: 39.6, truckload_t: null, harvest_date: "2027-03-14", source: "weight_ticket", note: null,
+      plot_hectares: 1.2, estimated_tonnes: 48, shortfall_tonnes: 8.4, recorded_by: { name: "M. Santos" }, recorded_at: "2027-03-15T06:10:00.000Z",
+    };
+    const parsed = caneValueSchema.parse({
+      ...payload,
+      fields: [{ lineage_root_id: 115, field_survey_id: 115, plot_hectares: 1.2 }],
+      actual_loss: { status: "recorded", measure: "shortfall_against_estimate", caption: "Weather, variety and ratoon age also affect harvest", harvests: [harvest] },
+    });
+    expect(parsed.actual_loss).toMatchObject({ status: "recorded", caption: "Weather, variety and ratoon age also affect harvest" });
+    expect(() => caneValueSchema.parse({ ...payload, actual_loss: { status: "recorded", measure: "disease_loss", caption: "x", harvests: [harvest] } })).toThrow();
+    expect(() => caneValueSchema.parse({ ...payload, actual_loss: { status: "recorded", measure: "shortfall_against_estimate", caption: "x", harvests: [{ ...harvest, source: "guess" }] } })).toThrow();
   });
 });

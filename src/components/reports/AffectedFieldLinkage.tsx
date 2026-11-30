@@ -372,7 +372,7 @@ export function AffectedFieldLinkage({
         <p className="affected-field-linkage__empty">No field map on this case yet.</p>
       ) : null}
 
-      {showCaneValue ? <CaneValueBlock caneValue={report.caneValue!} /> : null}
+      {showCaneValue ? <CaneValueBlock caneValue={report.caneValue!} reportId={report.uuid} /> : null}
 
       {!drawerOpen && !awaitingConfirmation ? (
         <div className="affected-field-linkage__actions">

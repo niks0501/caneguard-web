@@ -2,6 +2,7 @@
 
 namespace App\Support\Cane;
 
+use App\Models\FieldHarvestOutcome;
 use App\Models\Report;
 
 /**
@@ -35,7 +36,7 @@ final class BuildCaseCaneValue
                 ? self::REASON_FIELD_NOT_CONFIRMED
                 : self::REASON_NO_FIELD_MAP;
 
-            return $this->block([], $this->unavailable($reason), $reference);
+            return $this->block([], $this->unavailable($reason), $reference, [], []);
         }
 
         $plot = 0;
@@ -54,6 +55,8 @@ final class BuildCaseCaneValue
             array_map(fn (array $lineage) => $lineage['source_survey_id'], $lineages),
             $result,
             $reference,
+            $this->fields($lineages),
+            $this->harvests($lineages, $set),
         );
     }
 
@@ -66,8 +69,46 @@ final class BuildCaseCaneValue
         ];
     }
 
-    /** @param list<int> $surveyIds */
-    private function block(array $surveyIds, array $result, array $reference): array
+    /**
+     * One entry per confirmed plot lineage: where a harvest is recorded.
+     *
+     * @param  list<array<string, mixed>>  $lineages
+     * @return list<array{lineage_root_id: int, field_survey_id: int, plot_hectares: ?float}>
+     */
+    private function fields(array $lineages): array
+    {
+        return array_map(fn (array $lineage) => [
+            'lineage_root_id' => $lineage['lineage_root_id'],
+            'field_survey_id' => $lineage['source_survey_id'],
+            'plot_hectares' => $lineage['plot_units'] === null ? null : $lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE,
+        ], $lineages);
+    }
+
+    /**
+     * The latest crop year's harvest of each field. A harvest belongs to the field, so every
+     * case on that field shows the same one.
+     *
+     * @param  list<array<string, mixed>>  $lineages
+     * @return list<array<string, mixed>>
+     */
+    private function harvests(array $lineages, CaneReferenceSet $set): array
+    {
+        $sources = [];
+        foreach ($lineages as $lineage) {
+            $sources[$lineage['lineage_root_id']] = $lineage['source_survey_id'];
+        }
+        $rows = FieldHarvestOutcome::query()->with('recorder')->whereIn('lineage_root_id', array_keys($sources))
+            ->orderByDesc('crop_year')->orderByDesc('id')->get()->unique('lineage_root_id')->sortBy('lineage_root_id');
+
+        return $rows->map(fn (FieldHarvestOutcome $row) => HarvestOutcomeView::make($row, $set, $sources[$row->lineage_root_id]))->values()->all();
+    }
+
+    /**
+     * @param  list<int>  $surveyIds
+     * @param  list<array<string, mixed>>  $fields
+     * @param  list<array<string, mixed>>  $harvests
+     */
+    private function block(array $surveyIds, array $result, array $reference, array $fields, array $harvests): array
     {
         sort($surveyIds);
 
@@ -76,7 +117,15 @@ final class BuildCaseCaneValue
             'field_survey_ids' => array_values($surveyIds),
             'estimated_yield' => $result['estimated_yield'],
             'exposure' => $result['exposure'],
-            'actual_loss' => ['status' => 'not_recorded'],
+            'fields' => $fields,
+            'actual_loss' => $harvests === []
+                ? ['status' => 'not_recorded']
+                : [
+                    'status' => 'recorded',
+                    'measure' => 'shortfall_against_estimate',
+                    'caption' => HarvestOutcomeView::CAPTION,
+                    'harvests' => $harvests,
+                ],
             'reference_set' => $reference,
             'missing_keys' => $result['missing_keys'],
         ];

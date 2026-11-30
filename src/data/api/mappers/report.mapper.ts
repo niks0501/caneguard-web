@@ -14,6 +14,7 @@ import type { InspectorBoundaryAttachment, ReportAffectedField } from "../../../
 import type {
   AdvisoryDto,
   FarmerCandidateDto,
+  HarvestOutcomeDto,
   LinkedFarmerDto,
   ReportDetailDto,
   ReportDetailRequestDto,
@@ -22,8 +23,31 @@ import type {
 } from "../schemas/report.schema";
 import { env } from "../../../config/env";
 import { submitterRoleLabels } from "../../../domain/report.metadata";
-import type { CaneValue } from "../../../domain/caneValue.types";
+import type { CaneValue, HarvestOutcome } from "../../../domain/caneValue.types";
 import { mapReportLifecycle } from "./lifecycle.mapper";
+
+export function mapHarvestOutcome(dto: HarvestOutcomeDto): HarvestOutcome {
+  return {
+    id: dto.id,
+    fieldSurveyId: dto.field_survey_id,
+    lineageRootId: dto.lineage_root_id,
+    cropYear: dto.crop_year,
+    cropYearLabel: dto.crop_year_label,
+    tonnes: dto.tonnes,
+    tonnesPerHectare: dto.tonnes_per_hectare,
+    enteredUnit: dto.entered_unit,
+    enteredAmount: dto.entered_amount,
+    truckloadTonnes: dto.truckload_t,
+    harvestDate: dto.harvest_date,
+    source: dto.source,
+    note: dto.note,
+    plotHectares: dto.plot_hectares,
+    estimatedTonnes: dto.estimated_tonnes,
+    shortfallTonnes: dto.shortfall_tonnes,
+    recordedByName: dto.recorded_by?.name ?? null,
+    recordedAt: dto.recorded_at,
+  };
+}
 
 function mapCaneValue(dto: NonNullable<ReportDetailDto["cane_value"]>): CaneValue {
   return {
@@ -45,6 +69,14 @@ function mapCaneValue(dto: NonNullable<ReportDetailDto["cane_value"]>): CaneValu
           phpHigh: dto.exposure.php_high,
         }
       : { status: "not_estimated", reason: dto.exposure.reason },
+    fields: dto.fields.map((field) => ({
+      lineageRootId: field.lineage_root_id,
+      fieldSurveyId: field.field_survey_id,
+      plotHectares: field.plot_hectares,
+    })),
+    actualLoss: dto.actual_loss.status === "recorded"
+      ? { status: "recorded", caption: dto.actual_loss.caption, harvests: dto.actual_loss.harvests.map(mapHarvestOutcome) }
+      : { status: "not_recorded" },
     referenceSet: { version: dto.reference_set.version, recordedAt: dto.reference_set.recorded_at },
     missingKeys: dto.missing_keys,
   };
