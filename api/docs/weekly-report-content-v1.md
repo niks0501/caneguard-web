@@ -18,6 +18,18 @@ The five rows are Healthy, RSSI, Sugarcane Mosaic, Sugarcane Rust and Sugarcane 
 
 New preparations carry `weekly-report-content-v2`: v1 plus a `comparison` block (previous-week case total and delta, per-disease suspected/under review/confirmed previous vs now, barangays with first cases in four weeks, and a method statement signers can review). Approval and the renderer accept both contracts; sealed v1 versions are never rewritten and download their stored bytes. Previous-week figures use the same receipt-week rules, so late evidence is counted once, in the week it was received.
 
+New preparations carry `weekly-report-content-v3`: v2 plus an `exposure` block and a sealed `reference_set` snapshot (the yield, truckload and payment values with their citations, as in force when the version was prepared). Sealed v1 and v2 versions are never rewritten, stay readable, and render exactly as before because the document prints the exposure section only when the block exists. A sealed version re-renders from its own snapshot, never from today's reference values, so changing a reference value cannot alter an earlier report; the next preparation seals the new set and creates a new version.
+
+`exposure` prices **validated** cases only (staff classification plus verified outcome; suspected and under-review cases contribute nothing) for RSSI, Mosaic, Rust and Smut. It is the value of cane on the measured affected ground, not a loss, and the document says so. See [Report cane value contract v1](report-cane-value-v1.md) for the estimator. Rules, in order:
+
+1. Duplicate-linked reports (`canonical_report_id`) are dropped.
+2. Only office-confirmed field maps count. A validated case without one is listed under `not_included.no_confirmed_field_map`; one whose confirmed maps have no measured affected area is `not_included.affected_not_measured`. Neither is filled from the phone's report figures.
+3. Per disease, one plot lineage (`outline_from_survey_id` followed to its root) counts once at its largest measured affected area. A survey linked to several cases counts once.
+4. `all_diseases` counts each lineage once at its largest area across every disease, so it is never more than the sum of the disease lines.
+5. Integer 0.0001 ha units are summed first and priced once; only display rounds. With an incomplete reference set each line is `not_estimated` with reason `reference_incomplete`, never zero.
+
+The weekly RSSI export appends two columns after the existing ones: `cane_at_stake_t` (tonnes, plain number) and `value_at_stake_php` (`26700 to 33300`, pesos to 3 significant figures; `0` for a measured zero). They are filled for validated rows with an estimable confirmed field map and blank otherwise: suspected rows, validated rows without a confirmed map or measured area, and any row while the reference set is incomplete. Existing columns keep their order and content. A summary line states that rows sharing a field repeat it, so rows must not be added.
+
 All weeks are half-open UTC query intervals corresponding to Monday 12:00 AM through Sunday 11:59 PM Asia/Manila. Counts use server `submitted_at` (receipt), never the observation week. Late arrivals list affected prior observation weeks. Re-preparing an earlier week also records observations from that week received later, without adding them to its case counts. Those later rows join source evidence so reconciliation creates a new version.
 
 - Case counts exclude `canonical_report_id` rows, but all duplicate source references remain sealed.

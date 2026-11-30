@@ -6,6 +6,8 @@ use App\Models\District;
 use App\Models\Report;
 use App\Models\User;
 use App\Security\DistrictAccess;
+use App\Support\Cane\BuildCaseCaneValue;
+use App\Support\Cane\CaneReferenceSet;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -43,11 +45,12 @@ final class BuildWeeklyRssiReport
         $actor ??= request()->user();
         $period = $this->periods->resolvePeriod($input);
 
+        $reference = CaneReferenceSet::current();
         $validated = [];
         $suspected = [];
         foreach ($this->query($actor, $period['start'], $period['end'])->get() as $report) {
             if ($this->isValidated($report)) {
-                $validated[] = $this->row($report) + ['section' => self::SECTION_VALIDATED];
+                $validated[] = $this->validatedRow($report, $reference);
 
                 continue;
             }
@@ -86,6 +89,7 @@ final class BuildWeeklyRssiReport
                 'boundary' => 'Cases received inside the selected Asia/Manila period, on their receipt date. Duplicate-linked reports and records staff classified as another condition are excluded.',
                 'privacy' => 'No farmer or farm names are included in this export.',
             ],
+            'reference_set' => ['version' => $reference->version],
             'omitted_metrics' => [
                 [
                     'key' => 'infestation_percentage',
@@ -108,11 +112,12 @@ final class BuildWeeklyRssiReport
         $start = $period['start'];
         $end = $period['end'];
 
+        $reference = CaneReferenceSet::current();
         $validated = [];
         $suspected = [];
         foreach ($this->queryForDistrict($district->id, $start, $end)->get() as $report) {
             if ($this->isValidated($report)) {
-                $validated[] = $this->row($report) + ['section' => self::SECTION_VALIDATED];
+                $validated[] = $this->validatedRow($report, $reference);
 
                 continue;
             }
@@ -154,6 +159,7 @@ final class BuildWeeklyRssiReport
                 'boundary' => 'Cases received inside the selected Asia/Manila period, on their receipt date. Duplicate-linked reports and records staff classified as another condition are excluded.',
                 'privacy' => 'No farmer or farm names are included in this export.',
             ],
+            'reference_set' => ['version' => $reference->version],
             'omitted_metrics' => [
                 [
                     'key' => 'infestation_percentage',
@@ -228,7 +234,31 @@ final class BuildWeeklyRssiReport
             'verification_outcome' => $this->verificationLabel($report->verification_outcome),
             'area_hectares' => $measured ? round((float) $report->affected_area_hectares, 4) : null,
             'area_measurement' => $measured ? 'Measured' : 'Not measured',
+            // Only validated rows are priced (validatedRow). Suspected rows stay blank.
+            'cane_at_stake_t' => null,
+            'value_at_stake_php_low' => null,
+            'value_at_stake_php_high' => null,
         ];
+    }
+
+    /**
+     * A validated row also carries the cane at stake on the case's office-confirmed field map.
+     * Blank, never zero, when it cannot be estimated. Not a loss figure.
+     *
+     * @return array<string, mixed>
+     */
+    private function validatedRow(Report $report, CaneReferenceSet $reference): array
+    {
+        $row = $this->row($report) + ['section' => self::SECTION_VALIDATED];
+        $report->loadMissing('affectedFieldSurveys');
+        $exposure = app(BuildCaseCaneValue::class)->handle($report, $reference)['exposure'];
+        if ($exposure['status'] === 'estimated') {
+            $row['cane_at_stake_t'] = $exposure['tonnes'];
+            $row['value_at_stake_php_low'] = $exposure['php_low'];
+            $row['value_at_stake_php_high'] = $exposure['php_high'];
+        }
+
+        return $row;
     }
 
     private function verificationLabel(?string $outcome): string
