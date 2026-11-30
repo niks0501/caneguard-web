@@ -82,12 +82,13 @@ final class BuildCaseCaneValue
     private function fields(array $lineages, iterable $surveys, CaneReferenceSet $set): array
     {
         $byId = collect($surveys)->keyBy(fn ($survey) => (int) $survey->getKey());
+        $conversion = new TruckloadConversion($set);
 
-        return array_map(function (array $lineage) use ($byId, $set) {
+        return array_map(function (array $lineage) use ($byId, $conversion) {
             $stated = collect($lineage['survey_ids'])->sortDesc()
                 ->map(fn (int $id) => $byId->get($id))
                 ->first(fn ($survey) => $survey !== null && $survey->farmer_reported_truckloads !== null);
-            $truckload = $stated === null ? null : $this->truckloadFor($stated->cane_reference_version, $set);
+            $converted = $stated === null ? null : $conversion->for($stated->cane_reference_version === null ? null : (int) $stated->cane_reference_version);
 
             return [
                 'lineage_root_id' => $lineage['lineage_root_id'],
@@ -95,20 +96,13 @@ final class BuildCaseCaneValue
                 'plot_hectares' => $lineage['plot_units'] === null ? null : $lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE,
                 'farmer_reported' => $stated === null ? null : [
                     'truckloads' => (int) $stated->farmer_reported_truckloads,
-                    'tonnes' => $truckload === null ? null : round($stated->farmer_reported_truckloads * $truckload, 4),
+                    'tonnes' => $converted['tonnes_per_load'] === null ? null : round($stated->farmer_reported_truckloads * $converted['tonnes_per_load'], 4),
                     'field_survey_id' => (int) $stated->getKey(),
+                    'conversion' => $converted['basis'],
+                    'cane_reference_version' => $stated->cane_reference_version === null ? null : (int) $stated->cane_reference_version,
                 ],
             ];
         }, $lineages);
-    }
-
-    /** The truckload size the phone showed when the farmer answered; the current one for older phones. */
-    private function truckloadFor(?int $version, CaneReferenceSet $current): ?float
-    {
-        $set = $version === null || $version === $current->version ? $current : (CaneReferenceSet::atVersion($version) ?? $current);
-        $truck = $set->truckloadTonnes();
-
-        return $truck !== null && $truck > 0 ? $truck : null;
     }
 
     /**

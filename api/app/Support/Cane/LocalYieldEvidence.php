@@ -58,7 +58,7 @@ final class LocalYieldEvidence
             ],
             'farmer_stated' => [
                 'harvests' => self::group($farmer),
-                'survey_truckloads' => self::group($this->surveyTruckloads()),
+                'survey_truckloads' => $this->surveyTruckloads(),
             ],
             'suggestion' => $this->suggestion($unaffected, $years, $yieldBounds),
         ];
@@ -66,32 +66,39 @@ final class LocalYieldEvidence
 
     /**
      * Farmer-stated t/ha from surveys: truckloads told to the inspector times the truckload size the phone
-     * showed (the one in force for older phones), over the plot. One value per plot lineage, newest survey.
+     * showed (see TruckloadConversion), over the plot. One value per plot lineage, newest survey. A survey
+     * whose named version cannot be resolved is counted in `withheld`, never converted with today's size;
+     * one with no version is converted with the current size and counted in `approximate`.
      *
-     * @return list<float>
+     * @return array{n: int, median_t_per_ha: ?float, approximate: int, withheld: int}
      */
     private function surveyTruckloads(): array
     {
         $surveys = FieldSurvey::query()->where('farmer_reported_truckloads', '>', 0)->where('area_sqm', '>', 0)
             ->orderByDesc('id')->get();
         if ($surveys->isEmpty()) {
-            return [];
+            return [...self::group([]), 'approximate' => 0, 'withheld' => 0];
         }
-        $current = CaneReferenceSet::current();
-        $sets = [];
+        $conversion = new TruckloadConversion(CaneReferenceSet::current());
         $values = [];
+        $approximate = 0;
+        $withheld = 0;
         foreach ((new ResolveMeasuredGround)->lineages($surveys) as $lineage) {
             $survey = $surveys->firstWhere('id', max($lineage['survey_ids']));
-            $version = $survey->cane_reference_version;
-            $set = $version === null || $version === $current->version ? $current : ($sets[$version] ??= CaneReferenceSet::atVersion($version) ?? $current);
-            $truck = $set->truckloadTonnes();
-            if ($truck === null || $truck <= 0 || $lineage['plot_units'] === null) {
+            $converted = $conversion->for($survey->cane_reference_version === null ? null : (int) $survey->cane_reference_version);
+            if ($converted['tonnes_per_load'] === null) {
+                $withheld++;
+
                 continue;
             }
-            $values[] = $survey->farmer_reported_truckloads * $truck / ($lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE);
+            if ($lineage['plot_units'] === null) {
+                continue;
+            }
+            $converted['basis'] === TruckloadConversion::APPROXIMATE && $approximate++;
+            $values[] = $survey->farmer_reported_truckloads * $converted['tonnes_per_load'] / ($lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE);
         }
 
-        return $values;
+        return [...self::group($values), 'approximate' => $approximate, 'withheld' => $withheld];
     }
 
     /** @param list<float> $values */

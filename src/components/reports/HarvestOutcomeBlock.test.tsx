@@ -75,9 +75,19 @@ describe("HarvestOutcomeBlock", () => {
   });
 
   it("shows what the farmer says beside the estimate, as a stated figure", () => {
-    show(cane({ fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: { truckloads: 3, tonnes: 36 } }] }));
+    show(cane({ fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: { truckloads: 3, tonnes: 36, conversion: "captured" } }] }));
     expect(screen.getByText(/Farmer says about 3 truckloads \(≈ 36\.0 t\)/)).toBeInTheDocument();
     expect(screen.getByText(/farmer.s own figure, not a weighed harvest/)).toBeInTheDocument();
+  });
+
+  it("labels tonnes approximate for an older phone and withholds them when the reference is unknown", () => {
+    const field = { lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2 };
+    const { unmount } = show(cane({ fields: [{ ...field, farmerReported: { truckloads: 3, tonnes: 36, conversion: "approximate" } }] }));
+    expect(screen.getByText(/Farmer says about 3 truckloads \(≈ 36\.0 t, approximate\)/)).toBeInTheDocument();
+    unmount();
+    show(cane({ fields: [{ ...field, farmerReported: { truckloads: 3, tonnes: null, conversion: "unavailable" } }] }));
+    expect(screen.getByText(/Farmer says about 3 truckloads \(tonnes unavailable\)/)).toBeInTheDocument();
+    expect(screen.queryByText(/36/)).not.toBeInTheDocument();
   });
 
   it("offers nothing without a confirmed field", () => {
