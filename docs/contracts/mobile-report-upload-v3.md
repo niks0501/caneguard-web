@@ -2,7 +2,7 @@
 
 `mobile-report-upload-v3` is `mobile-report-upload-v2` plus one optional field: `field_survey_client_uuid`, the link from a report to the walked-field measure the phone uploaded through [`POST /api/v1/mobile/field-surveys`](../../api/docs/mobile-field-surveys-v1.md).
 
-The machine-readable source of truth is [`mobile-report-upload-v3.json`](mobile-report-upload-v3.json). Every other field, bound, encoding, location rule, image rule and authority rule is identical to [v2](mobile-report-upload-v2.md). The v2 endpoint, artifact and behaviour are unchanged.
+The machine-readable source of truth is [`mobile-report-upload-v3.json`](mobile-report-upload-v3.json). The [v2 contract](mobile-report-upload-v2.md) describes the base fields and rules. V3 additions and widened fields are documented below.
 
 ## Endpoint
 
@@ -21,7 +21,9 @@ The machine-readable source of truth is [`mobile-report-upload-v3.json`](mobile-
 
 ## Widened fields (same major)
 
-These optional fields were added to v3 as backward-compatible widening, using the artifact's `same_major_compatible_widening` rules. A payload that omits them is accepted and persisted exactly as before; there is no v4.
+V3 accepts `rssi` in `symptom_keys[]` as a checklist observation. It also accepts `yellow-midrib` from older scans and queued reports.
+
+These optional fields were added to v3 under the artifact's `same_major_compatible_widening` rules.
 
 | Name | Wire | Type | Required | Nullable | Notes |
 | --- | --- | --- | --- | --- | --- |
