@@ -58,6 +58,7 @@ use App\Http\Controllers\Api\V1\ReviewReportController;
 use App\Http\Controllers\Api\V1\UpdateReportAffectedFieldsController;
 use App\Http\Controllers\Api\V1\WebAccountsController;
 use App\Http\Controllers\Api\V1\WeeklyRssiExportController;
+use App\Http\Controllers\Api\V1\YieldReferenceSettingsController;
 use App\Http\Controllers\Api\V2\AccountsController;
 use App\Http\Controllers\Api\V2\MobileReportController as MobileV2ReportController;
 use App\Http\Controllers\Api\V3\MobileReportController as MobileV3ReportController;
@@ -135,6 +136,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::get('/district-rssi-reports/{version}/csv', [DistrictRssiReportController::class, 'csv']);
         Route::get('/district-reporting-settings', [DistrictReportingSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::put('/district-reporting-settings', [DistrictReportingSettingsController::class, 'update'])->middleware(EnsureAccountsAccess::class);
+        Route::get('/settings/yield-reference', [YieldReferenceSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
+        Route::post('/settings/yield-reference', [YieldReferenceSettingsController::class, 'store'])->middleware([EnsureAccountsAccess::class, 'throttle:10,1']);
         Route::get('/admin/aerial-analysis', [AerialAnalysisSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::put('/admin/aerial-analysis', [AerialAnalysisSettingsController::class, 'update'])->middleware(EnsureAccountsAccess::class);
         Route::match(['get', 'post'], '/district-recipient-sets/{operation?}', fn () => response()->json([
