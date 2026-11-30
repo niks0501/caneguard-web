@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
 import type { NotificationCategory } from "../domain/notificationPresentation";
 import { notificationsRepository } from "../services/notifications.service";
 import { getOperationalQueryRefreshOptions } from "./queryRefresh";
@@ -44,5 +44,7 @@ export const notificationPagesQueryOptions = (filters: NotificationPageFilters) 
       }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // Changing tab or search keeps the current rows up until the next ones arrive.
+    placeholderData: keepPreviousData,
     ...getOperationalQueryRefreshOptions(),
   });
