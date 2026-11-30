@@ -22,6 +22,12 @@ describe("simplified account transport", () => {
       expect(() => listSchema.parse({ ...fixture, data: [{ ...webAccount, ...change }] })).toThrow();
     }
   });
+  it("parses old responses without counts and new ones with them", () => {
+    expect(listSchema.parse(fixture).meta.counts).toBeUndefined();
+    const counts = { web: 3, field: 5, farmers: 9 };
+    expect(listSchema.parse({ ...fixture, meta: { ...fixture.meta, counts } }).meta.counts).toEqual(counts);
+    expect(() => listSchema.parse({ ...fixture, meta: { ...fixture.meta, counts: { web: "3" } } })).toThrow();
+  });
   it("sends only role/status and step-up to the supported API with CSRF", async () => {
     const command = { role: "admin" as const, is_active: false, expected_access_version: 1 };
     vi.mocked(axiosClient.patch).mockResolvedValue({ data: { data: webAccount } });

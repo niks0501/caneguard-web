@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useSearchParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,12 +11,15 @@ import { saveListPreferences } from "../components/ui/listPreferences";
 import { useToast } from "../components/ui/toastContext";
 import { ACCOUNT_TABS, ACCOUNT_TAB_LABELS, ACCOUNTS_TAB_MEMORY_KEY, rememberedAccountTab, resolveAccountTab } from "./accountsUrlState";
 import type { AccountTab } from "./accountsUrlState";
+import type { AccountCounts } from "../services/accountsAdmin.api";
 
 export function AccountsPage() {
   const client = useQueryClient();
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const tab = useMemo(() => resolveAccountTab(params, rememberedAccountTab()), [params]);
+  // Whole-directory totals ride on every list response; the last ones seen stay until a fresher response arrives.
+  const [counts, setCounts] = useState<AccountCounts>();
   useEffect(() => { document.title = "User Management | CaneGuard"; }, []);
   // A new tab starts clean: search, filters and page belong to the tab they were set on.
   function selectTab(next: AccountTab) {
@@ -35,10 +38,10 @@ export function AccountsPage() {
   return <PageContent className="accounts-page">
     <PageHeader title="User Management" actions={<AddAccountDialog onCreated={async message => { toast.show({ message }); await client.invalidateQueries({ queryKey: ["accounts"] }); }} />} />
     <div className="accounts-views" role="tablist" aria-label="Account types" onKeyDown={moveFocus}>
-      {ACCOUNT_TABS.map(name => <button key={name} type="button" role="tab" id={`accounts-tab-${name}`} aria-selected={tab === name} aria-controls="accounts-panel" tabIndex={tab === name ? 0 : -1} onClick={() => selectTab(name)}>{ACCOUNT_TAB_LABELS[name]}</button>)}
+      {ACCOUNT_TABS.map(name => <button key={name} type="button" role="tab" id={`accounts-tab-${name}`} aria-selected={tab === name} aria-label={counts ? `${ACCOUNT_TAB_LABELS[name]}, ${counts[name]}` : undefined} aria-controls="accounts-panel" tabIndex={tab === name ? 0 : -1} onClick={() => selectTab(name)}>{ACCOUNT_TAB_LABELS[name]}{counts ? <span>{counts[name]}</span> : null}</button>)}
     </div>
     <div id="accounts-panel" role="tabpanel" aria-labelledby={`accounts-tab-${tab}`} className="accounts-field">
-      {tab === "web" ? <WebAccountsSection /> : tab === "field" ? <FieldAccountsSection /> : <FarmerAccountsSection />}
+      {tab === "web" ? <WebAccountsSection onCounts={setCounts} /> : tab === "field" ? <FieldAccountsSection onCounts={setCounts} /> : <FarmerAccountsSection onCounts={setCounts} />}
     </div>
   </PageContent>;
 }

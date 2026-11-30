@@ -36,9 +36,14 @@ export const inquirySchema = z.object({
 export type FarmerInquiry = z.infer<typeof inquirySchema>;
 const listSchema = z.object({
   data: z.array(inquirySchema),
-  meta: z.object({ page: z.number().int(), per_page: z.number().int(), total: z.number().int(), waiting: z.number().int() }),
+  meta: z.object({
+    page: z.number().int(), per_page: z.number().int(), total: z.number().int(), waiting: z.number().int(),
+    // Optional so an older server still parses; a missing object hides the pill counts.
+    counts: z.object({ new: z.number().int(), reviewing: z.number().int(), replied: z.number().int() }).optional(),
+  }),
 });
 const oneSchema = z.object({ data: inquirySchema });
+export type InquiryCounts = NonNullable<z.infer<typeof listSchema>["meta"]["counts"]>;
 export type InquirySort = "waiting" | "-created_at";
 export type InquiryFilters = { page: number; status: "" | InquiryStatus; barangay: string; sort?: InquirySort; search?: string };
 

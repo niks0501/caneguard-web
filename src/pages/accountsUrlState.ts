@@ -10,9 +10,10 @@ export const ACCOUNT_TAB_LABELS: Record<AccountTab, string> = { web: "Web users"
 export const ACCOUNTS_TAB_MEMORY_KEY = "accounts";
 export const accountsSortMemoryKey = (tab: AccountTab) => `accounts-${tab}`;
 
-/** The API's sort whitelist; the select that offers it lands in PR 2b. */
+/** The API's sort whitelist, offered by each tab's "Sort by" select. */
 export const ACCOUNT_SORTS = ["name", "-created_at", "status"] as const;
 export type AccountSort = (typeof ACCOUNT_SORTS)[number];
+export const ACCOUNT_SORT_LABELS: Record<AccountSort, string> = { name: "Name A–Z", "-created_at": "Newest first", status: "Status" };
 
 const tabField = z.enum(ACCOUNT_TABS);
 const searchField = z.string().max(160).default("");
