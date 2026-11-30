@@ -111,18 +111,23 @@ export function EmptyState({ title = "No submitted reports yet", message = "New 
 export function NoResultsState({
   onClear,
   scopeLabel,
+  title,
+  message,
 }: {
   onClear: () => void;
   /** Names the queue the list is scoped to, so the empty state says where it looked. */
   scopeLabel?: string;
+  /** Wording for a list that is not the reports queue; overrides the defaults. */
+  title?: string;
+  message?: string;
 }) {
   return (
     <StatePanel
       icon={<SearchX aria-hidden="true" />}
-      title={scopeLabel ? `Nothing in ${scopeLabel}` : "No reports match these filters"}
-      message={scopeLabel
+      title={title ?? (scopeLabel ? `Nothing in ${scopeLabel}` : "No reports match these filters")}
+      message={message ?? (scopeLabel
         ? "No report matches this queue and the filters set. Clear the filters to leave the queue."
-        : "Try another keyword or clear the filters to view the full work queue."}
+        : "Try another keyword or clear the filters to view the full work queue.")}
       state="no-results"
       action={
         <Button type="button" variant="secondary" onClick={onClear}>

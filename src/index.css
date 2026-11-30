@@ -13196,3 +13196,11 @@ input[type="checkbox"] {
     margin-left: 10px;
   }
 }
+
+/* Farmer requests: whole-row open target and the overdue marker (list toolkit X1, X3). */
+.report-table tbody tr.request-row { cursor: pointer; }
+.request-row__landmark { display: block; color: var(--color-muted); }
+.request-overdue-badge {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}

@@ -39,10 +39,11 @@ const listSchema = z.object({
   meta: z.object({ page: z.number().int(), per_page: z.number().int(), total: z.number().int(), waiting: z.number().int() }),
 });
 const oneSchema = z.object({ data: inquirySchema });
-export type InquiryFilters = { page: number; status: "" | InquiryStatus; barangay: string };
+export type InquirySort = "waiting" | "-created_at";
+export type InquiryFilters = { page: number; status: "" | InquiryStatus; barangay: string; sort?: InquirySort; search?: string };
 
 export async function listFarmerInquiries(filters: InquiryFilters, signal?: AbortSignal) {
-  const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined };
+  const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
   return listSchema.parse((await axiosClient.get("/api/v1/farmer-inquiries", { params, signal })).data);
 }
 export async function getFarmerInquiry(uuid: string) {

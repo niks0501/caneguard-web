@@ -18,6 +18,9 @@ export interface ListStateProps {
   errorMessage?: string;
   errorKind?: ErrorKind;
   scopeLabel?: string;
+  /** No-results wording for lists that are not the reports queue. */
+  noResultsTitle?: string;
+  noResultsMessage?: string;
 }
 
 /**
@@ -40,6 +43,8 @@ export function ListState({
   errorMessage,
   errorKind,
   scopeLabel,
+  noResultsTitle,
+  noResultsMessage,
 }: ListStateProps) {
   if (isLoading) {
     return columns ? (
@@ -52,6 +57,8 @@ export function ListState({
     return <ErrorState message={errorMessage} kind={errorKind} onRetry={onRetry} />;
   }
   if (!isEmpty) return null;
-  if (hasActiveFilters) return <NoResultsState onClear={onClear} scopeLabel={scopeLabel} />;
+  if (hasActiveFilters) return (
+      <NoResultsState onClear={onClear} scopeLabel={scopeLabel} title={noResultsTitle} message={noResultsMessage} />
+    );
   return <EmptyState title={emptyTitle} message={emptyMessage} />;
 }
