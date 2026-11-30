@@ -114,6 +114,50 @@ class MobileFieldMapTest extends TestCase
         $this->assertArrayNotHasKey($theirs->client_uuid, $rows->all());
     }
 
+    public function test_a_confirmation_on_one_case_never_hides_a_replacement_on_another(): void
+    {
+        $district = $this->pilotDistrict();
+        $inspector = User::factory()->inDistrict($district)->fieldReporter()->create();
+        $mapA = $this->survey($district, $inspector);
+        $mapB = $this->survey($district, User::factory()->inDistrict($district)->fieldReporter()->create());
+        $case1 = Report::factory()->inDistrict($district)->create(['field_survey_client_uuid' => $mapA->client_uuid]);
+        $case2 = Report::factory()->inDistrict($district)->create(['field_survey_client_uuid' => null]);
+
+        Sanctum::actingAs($inspector, ['report:status']);
+        $read = fn () => collect($this->getJson('/api/v1/mobile/field-surveys/office-status')->assertOk()->json('data'))
+            ->firstWhere('client_uuid', $mapA->client_uuid);
+
+        // Only case 1 carries the map, and the office has not decided: pending.
+        $row = $read();
+        $this->assertSame('pending', $row['verdict']);
+        $this->assertFalse($row['mixed']);
+        $this->assertSame(
+            [['case_uuid' => $case1->uuid, 'verdict' => 'pending', 'decided_at' => null, 'reason' => null]],
+            $row['decisions'],
+        );
+
+        // Case 1 replaces map A; case 2 confirms it.
+        $case1->affectedFieldSurveys()->attach($mapB->id);
+        $case2->affectedFieldSurveys()->attach($mapA->id);
+
+        $row = $read();
+        $this->assertSame('wrong_field', $row['verdict']);
+        $this->assertTrue($row['mixed']);
+        $byCase = collect($row['decisions'])->keyBy('case_uuid');
+        $this->assertCount(2, $byCase);
+        $this->assertSame('wrong_field', $byCase[$case1->uuid]['verdict']);
+        $this->assertSame('confirmed', $byCase[$case2->uuid]['verdict']);
+        $this->assertNotNull($byCase[$case1->uuid]['decided_at']);
+        $this->assertNotNull($byCase[$case2->uuid]['decided_at']);
+
+        // Once case 1 confirms A too, every case agrees.
+        $case1->affectedFieldSurveys()->sync([$mapA->id]);
+        $row = $read();
+        $this->assertSame('confirmed', $row['verdict']);
+        $this->assertFalse($row['mixed']);
+        $this->assertSame(['confirmed', 'confirmed'], array_column($row['decisions'], 'verdict'));
+    }
+
     public function test_phone_reports_a_standalone_map_confirmed_by_the_office(): void
     {
         $district = $this->pilotDistrict();
