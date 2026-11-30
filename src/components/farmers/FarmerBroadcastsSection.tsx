@@ -2,7 +2,9 @@ import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/ApiError";
+import { z } from "zod";
 import { useAuth } from "../../auth/useAuth";
+import { useListParams } from "../../hooks/useListParams";
 import { knownBarangays } from "../../domain/locationScope";
 import { formatDateTime } from "../../lib/formatters";
 import {
@@ -18,12 +20,20 @@ import type {
 } from "../../services/farmerBroadcasts.api";
 import { Button } from "../ui/Button";
 import { SearchInput, SelectFilter } from "../ui/FormControls";
+import { ListToolbar } from "../ui/ListToolbar";
+import { useToast } from "../ui/toastContext";
 import { Modal } from "../ui/Modal";
 import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 import { ErrorState, LoadingState } from "../ui/States";
 
 type BroadcastStatus = "live" | "withdrawn" | "ended";
 type StatusFilter = "all" | BroadcastStatus;
+
+// Status and search live in the URL. Filtering stays client-side: the server returns at most 50 rows.
+const listSchema = z.object({
+  status: z.enum(["all", "live", "withdrawn", "ended"]).default("all"),
+  q: z.string().max(160).default(""),
+});
 
 const HEADLINE_MAX = 160;
 const BODY_MAX = 2000;
@@ -64,10 +74,11 @@ function farmerCountLabel(count: number): string {
 export function FarmerBroadcastsSection() {
   const { user } = useAuth();
   const client = useQueryClient();
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const [open, setOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const list = useListParams(listSchema, { keepOnClear: [] });
+  const statusFilter: StatusFilter = list.params.status;
+  const searchQuery = list.search;
   const [viewing, setViewing] = useState<FarmerBroadcast | null>(null);
   const [withdrawing, setWithdrawing] = useState<FarmerBroadcast | null>(null);
   const [withdrawingPending, setWithdrawingPending] = useState(false);
@@ -115,14 +126,13 @@ export function FarmerBroadcastsSection() {
   async function confirmRetire() {
     if (!withdrawing || withdrawingPending) return;
     setWithdrawingPending(true);
-    setNotice("");
     try {
       await retireFarmerBroadcast(withdrawing.uuid);
       setWithdrawing(null);
-      setNotice("Broadcast withdrawn.");
+      toast.show({ message: "Broadcast withdrawn." });
     } catch {
       setWithdrawing(null);
-      setNotice("Not confirmed. Reload the list and check the broadcast before trying again.");
+      toast.show({ message: "Not confirmed. Reload the list and check the broadcast before trying again." });
     } finally {
       setWithdrawingPending(false);
     }
@@ -131,9 +141,10 @@ export function FarmerBroadcastsSection() {
 
   return (
     <section className="accounts-field" aria-label="Barangay broadcasts">
-      {notice ? <p role="status">{notice}</p> : null}
-      <div className="broadcast-toolbar">
-        <div className="broadcast-toolbar__filters">
+      <ListToolbar
+        label="Broadcasts"
+        search={{ value: searchQuery, onChange: list.setSearch, label: "Search broadcasts", placeholder: "Search headlines, advisories, or barangays…" }}
+        filters={
           <div className="broadcast-filter-pills" role="group" aria-label="Filter broadcasts by status">
             {(["all", "live", "withdrawn", "ended"] as StatusFilter[]).map((status) => (
               <button
@@ -141,23 +152,16 @@ export function FarmerBroadcastsSection() {
                 type="button"
                 className="broadcast-filter-pill"
                 aria-pressed={statusFilter === status}
-                onClick={() => setStatusFilter(status)}
+                onClick={() => list.setParams({ status })}
               >
                 <span>{status === "all" ? "All" : broadcastStatusLabel(status)}</span>
                 <span className="broadcast-filter-pill__count">({statusCounts[status]})</span>
               </button>
             ))}
           </div>
-          <SearchInput
-            label="Search broadcasts"
-            className="broadcast-search"
-            placeholder="Search headlines, advisories, or barangays…"
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-          />
-        </div>
-        <Button onClick={() => { setNotice(""); setOpen(true); }}>Publish broadcast</Button>
-      </div>
+        }
+        actions={<Button onClick={() => setOpen(true)}>Publish broadcast</Button>}
+      />
 
       {query.isPending ? (
         <LoadingState message="Loading broadcasts…" />
@@ -171,7 +175,7 @@ export function FarmerBroadcastsSection() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => { setStatusFilter("all"); setSearchQuery(""); }}
+            onClick={list.clearFilters}
           >
             Reset filters
           </Button>
@@ -247,7 +251,7 @@ export function FarmerBroadcastsSection() {
           onClose={() => setOpen(false)}
           onPublished={async () => {
             setOpen(false);
-            setNotice("Broadcast published.");
+            toast.show({ message: "Broadcast published." });
             await refresh();
           }}
         />
