@@ -22,6 +22,7 @@ import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useUpdateReportAffectedFields } from "../../hooks/useReports";
 import { routes } from "../../app/routes";
 import { Button } from "../ui/Button";
+import { CaneValueBlock } from "./CaneValueBlock";
 import { Pagination } from "../ui/Pagination";
 import { Skeleton } from "../ui/States";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
@@ -223,6 +224,13 @@ export function AffectedFieldLinkage({
     </Link>
   );
 
+  // The estimate is for the confirmed maps. Hide it while it is behind the maps shown above
+  // (just confirmed or removed, refetch pending), and on cases with no field workflow at all.
+  const caneValue = report.caneValue;
+  const showCaneValue = caneValue !== undefined
+    && (caneValue.fieldSurveyIds.length > 0) === (linkedIds.length > 0)
+    && !(caneValue.exposure.status === "not_estimated" && caneValue.exposure.reason === "no_field_map" && !report.fieldValidationAssignment);
+
   const selectionDirty = drawerOpen
     && (selection.length !== linkedIds.length || selection.some((id) => !linkedIds.includes(id)));
   useUnsavedWorkGuard(selectionDirty);
@@ -363,6 +371,8 @@ export function AffectedFieldLinkage({
       {linked.length === 0 && !awaitingConfirmation && !(attachment && !attachment.boundary) ? (
         <p className="affected-field-linkage__empty">No field map on this case yet.</p>
       ) : null}
+
+      {showCaneValue ? <CaneValueBlock caneValue={report.caneValue!} reportId={report.uuid} /> : null}
 
       {!drawerOpen && !awaitingConfirmation ? (
         <div className="affected-field-linkage__actions">

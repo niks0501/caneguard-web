@@ -71,7 +71,11 @@ class ReportMySqlSchemaTest extends TestCase
         $this->assertDecimal($columns, 'confidence', 8, 7);
         $this->assertDecimal($columns, 'affected_area_hectares', 12, 4);
         $this->assertDecimal($columns, 'plot_area_hectares', 12, 4);
-        $this->assertDecimal($columns, 'affected_portion_percent', 5, 2);
+        $this->assertDecimal($columns, 'affected_portion_percent', 7, 4);
+        $this->assertColumn($columns, 'farmer_link_outcome', 'varchar', 16);
+        $this->assertColumn($columns, 'farmer_link_reason_code', 'varchar', 32);
+        $this->assertColumn($columns, 'farmer_link_message', 'varchar', 500);
+        $this->assertNullable($columns, 'farmer_link_outcome');
         $this->assertDecimal($columns, 'final_latitude', 10, 7);
         $this->assertDecimal($columns, 'final_longitude', 10, 7);
         $this->assertDecimal($columns, 'gps_accuracy', 10, 2);

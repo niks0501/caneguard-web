@@ -620,7 +620,7 @@ class ReviewReportTest extends TestCase
         $this->assertSame('measured', $updated->plot_area_measurement);
         $this->assertNull($updated->affected_area_hectares);
         $this->assertSame('not_measured', $updated->affected_area_measurement);
-        $this->assertSame('0.00', $updated->affected_portion_percent);
+        $this->assertSame('0.0000', $updated->affected_portion_percent);
         $this->assertSame('measured', $updated->affected_portion_measurement);
         // The existing audit trail still records each corrected value.
         $this->assertEqualsCanonicalizing(

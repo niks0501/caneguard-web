@@ -8,8 +8,10 @@ use App\Actions\Reports\CalibrateReportTriage;
 use App\Actions\Reports\GuardDuplicateLinkLifecycle;
 use App\Models\Report;
 use App\Models\ReportAudit;
+use App\Models\User;
 use App\Security\DistrictAccess;
 use App\Support\AerialSwitch;
+use App\Support\Cane\BuildCaseCaneValue;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -33,6 +35,7 @@ class ReportResource extends JsonResource
                 'uuid' => $this->reporter->uuid,
                 'name' => $this->reporter->name,
                 'email' => $this->reporter->email,
+                'role' => $this->reporter->role,
             ],
             'barangay' => $this->barangay,
             'timestamps' => [
@@ -153,6 +156,12 @@ class ReportResource extends JsonResource
                 $this->relationLoaded('affectedFieldSurveys'),
                 fn () => ReportAffectedFieldResource::collection($this->affectedFieldSurveys)
                     ->resolve($request),
+            ),
+            // Office-only estimate of cane and value on the confirmed field. Never sent to farmers or phones.
+            'cane_value' => $this->when(
+                $this->relationLoaded('affectedFieldSurveys')
+                    && in_array($request->user()?->role, [User::ROLE_REVIEWER, User::ROLE_ADMIN], true),
+                fn () => app(BuildCaseCaneValue::class)->handle($this->resource),
             ),
             // Absent unless the server flag is on and the detail endpoint loaded it.
             'aerial_analyses' => $this->when(
@@ -330,6 +339,11 @@ class ReportResource extends JsonResource
             'identification_gap' => $identificationGap,
             'case_history' => app(BuildReportCaseHistory::class)
                 ->handle($this->resource),
+            // Linked farmer accounts (office only). The typed name above stays the inspector's evidence.
+            'farmers' => $this->when(
+                $this->relationLoaded('activeFarmerLinks'),
+                fn () => ReportFarmerResource::collection($this->activeFarmerLinks)->resolve($request),
+            ),
             'review_events' => $this->when(
                 $this->relationLoaded('reviewEvents'),
                 fn () => $this->reviewEvents->map(fn ($event) => [

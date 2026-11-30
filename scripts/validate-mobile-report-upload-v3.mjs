@@ -91,6 +91,12 @@ export function validateMobileReportUploadV3Artifact(
     issues.push('field_survey_client_uuid must be an optional nullable uuid');
   }
 
+  const farmer = fields?.farmer_user_uuid;
+  if (farmer?.type !== 'uuid' || farmer?.required !== false || farmer?.nullable !== true
+    || farmer?.normalization?.empty_string !== 'null') {
+    issues.push('farmer_user_uuid must be an optional nullable uuid');
+  }
+
   const authority = definition?.authority;
   const categories = ['client_owned', 'server_derived', 'server_owned_read_only'];
   const names = [];

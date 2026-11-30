@@ -10,58 +10,279 @@
     "undeclared_fields": "ignored"
   },
   "envelope": {
-    "required_keys": ["data", "links", "meta", "sync"],
+    "required_keys": [
+      "data",
+      "links",
+      "meta",
+      "sync"
+    ],
     "data_key": "data",
     "next_link": "links.next",
     "checkpoint": "sync.before",
     "sync": {
-      "required_keys": ["before", "version", "total", "truncated", "unchanged"],
-      "version": { "unchanged_request": "since", "continuation_request": "sync_version" }
+      "required_keys": [
+        "before",
+        "version",
+        "total",
+        "truncated",
+        "unchanged"
+      ],
+      "optional_keys": [
+        "mode"
+      ],
+      "mode": {
+        "enum": [
+          "unchanged",
+          "partial",
+          "full_snapshot"
+        ],
+        "note": "Additive; absent on older servers. unchanged: keep the snapshot, no rows. partial: a page with links.next set, buffer it. full_snapshot: the response that completes the window (links.next null), authoritative even with zero rows. Never infer authority from a row field."
+      },
+      "version": {
+        "unchanged_request": "since",
+        "continuation_request": "sync_version"
+      }
     },
     "selection": {
       "anchor": "sync.before",
       "unread": "always included",
       "read_history_days": 60,
       "max_rows": 500,
-      "cap_order": "created_at descending, id descending"
+      "cap_order": "created_at descending, id descending",
+      "archived": "excluded"
     }
   },
   "fields": {
-    "id": { "type": "uuid", "required": true, "nullable": false },
-    "event_type": { "type": "string", "required": true, "nullable": false, "max_length": 80 },
-    "title": { "type": "string", "required": true, "nullable": false, "max_length": 160 },
-    "message": { "type": "string", "required": true, "nullable": false, "max_length": 500 },
+    "id": {
+      "type": "uuid",
+      "required": true,
+      "nullable": false
+    },
+    "event_type": {
+      "type": "string",
+      "required": true,
+      "nullable": false,
+      "max_length": 80
+    },
+    "title": {
+      "type": "string",
+      "required": true,
+      "nullable": false,
+      "max_length": 160
+    },
+    "message": {
+      "type": "string",
+      "required": true,
+      "nullable": false,
+      "max_length": 500
+    },
     "case": {
       "type": "object",
       "required": true,
       "nullable": false,
-      "required_keys": ["uuid", "reference_code"],
+      "required_keys": [
+        "uuid",
+        "reference_code"
+      ],
       "additional_properties": false,
       "properties": {
-        "uuid": { "type": "uuid", "required": true, "nullable": true },
-        "reference_code": { "type": "string", "required": true, "nullable": true, "max_length": 32 }
+        "uuid": {
+          "type": "uuid",
+          "required": true,
+          "nullable": true
+        },
+        "reference_code": {
+          "type": "string",
+          "required": true,
+          "nullable": true,
+          "max_length": 32
+        }
       }
     },
-    "assignment_uuid": { "type": "uuid", "required": true, "nullable": true },
-    "content": { "type": "string", "required": true, "nullable": true, "max_length": 10000 },
+    "assignment_uuid": {
+      "type": "uuid",
+      "required": true,
+      "nullable": true
+    },
+    "content": {
+      "type": "string",
+      "required": true,
+      "nullable": true,
+      "max_length": 10000
+    },
     "advisory": {
       "type": "object",
       "required": true,
       "nullable": true,
-      "required_keys": ["uuid", "code", "title", "content", "status", "selected_at"],
+      "required_keys": [
+        "uuid",
+        "code",
+        "title",
+        "content",
+        "status",
+        "selected_at"
+      ],
       "additional_properties": false,
       "properties": {
-        "uuid": { "type": "uuid", "required": true, "nullable": false },
-        "code": { "type": "string", "required": true, "nullable": false, "max_length": 64 },
-        "title": { "type": "string", "required": true, "nullable": false, "max_length": 160 },
-        "content": { "type": "string", "required": true, "nullable": false, "max_length": 10000 },
-        "status": { "type": "string", "required": true, "nullable": false, "enum": ["validated"] },
-        "selected_at": { "type": "date-time", "required": true, "nullable": false }
+        "uuid": {
+          "type": "uuid",
+          "required": true,
+          "nullable": false
+        },
+        "code": {
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "max_length": 64
+        },
+        "title": {
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "max_length": 160
+        },
+        "content": {
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "max_length": 10000
+        },
+        "status": {
+          "type": "string",
+          "required": true,
+          "nullable": false,
+          "enum": [
+            "validated"
+          ]
+        },
+        "selected_at": {
+          "type": "date-time",
+          "required": true,
+          "nullable": false
+        }
       }
     },
-    "is_read": { "type": "boolean", "required": true, "nullable": false },
-    "read_at": { "type": "date-time", "required": true, "nullable": true },
-    "created_at": { "type": "date-time", "required": true, "nullable": true }
+    "is_read": {
+      "type": "boolean",
+      "required": true,
+      "nullable": false
+    },
+    "read_at": {
+      "type": "date-time",
+      "required": true,
+      "nullable": true
+    },
+    "created_at": {
+      "type": "date-time",
+      "required": true,
+      "nullable": true
+    },
+    "category": {
+      "type": "string",
+      "required": false,
+      "nullable": false,
+      "enum": [
+        "action_needed",
+        "advisory",
+        "update",
+        "reminder"
+      ]
+    },
+    "priority": {
+      "type": "string",
+      "required": false,
+      "nullable": false,
+      "enum": [
+        "urgent",
+        "high",
+        "normal",
+        "low"
+      ]
+    },
+    "title_key": {
+      "type": "string",
+      "required": false,
+      "nullable": false,
+      "max_length": 80,
+      "note": "The event_type; clients may use it to localise title and message, falling back to those fields."
+    },
+    "params": {
+      "type": "object",
+      "required": false,
+      "nullable": false,
+      "required_keys": [],
+      "additional_properties": true,
+      "properties": {},
+      "note": "Non-sensitive values already shown today: reference_code, target_visit_date, week. Never names or locations."
+    },
+    "actions": {
+      "type": "array",
+      "required": false,
+      "nullable": false,
+      "unknown_ids": "Clients must ignore an actions[].id they do not recognise and fall back to opening the item.",
+      "items": {
+        "type": "object",
+        "required_keys": [
+          "id",
+          "primary",
+          "target"
+        ],
+        "additional_properties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "required": true,
+            "nullable": false,
+            "max_length": 64
+          },
+          "primary": {
+            "type": "boolean",
+            "required": true,
+            "nullable": false
+          },
+          "target": {
+            "type": "object",
+            "required": true,
+            "nullable": false,
+            "required_keys": [
+              "type",
+              "uuid"
+            ],
+            "additional_properties": false,
+            "properties": {
+              "type": {
+                "type": "string",
+                "required": true,
+                "nullable": false,
+                "enum": [
+                  "assignment",
+                  "case",
+                  "report"
+                ]
+              },
+              "uuid": {
+                "type": "uuid",
+                "required": true,
+                "nullable": true
+              }
+            }
+          }
+        }
+      }
+    },
+    "group_key": {
+      "type": "string",
+      "required": false,
+      "nullable": false,
+      "max_length": 120,
+      "note": "case:<case uuid> when the item has a case, otherwise event:<event_type>."
+    },
+    "archived_at": {
+      "type": "date-time",
+      "required": false,
+      "nullable": true,
+      "note": "Always null in this feed: archived items leave the sync window."
+    }
   },
   "versioning": {
     "same_major_compatible_widening": [
@@ -74,6 +295,48 @@
       "changing owner-scope or read-state semantics",
       "changing pagination checkpoint semantics"
     ],
-    "selection_bound": "The envelope.selection window bounds served read history only: every unread row is still served, and no field, type, nullability, owner scope, read-state meaning or checkpoint meaning changes, so it stays within v1."
+    "selection_bound": "The envelope.selection window bounds served read history only: every unread row is still served, and no field, type, nullability, owner scope, read-state meaning or checkpoint meaning changes, so it stays within v1.",
+    "archive_sync": "Archiving removes an item from the served window and unarchiving returns it, so sync.version changes either way; a phone that refreshes receives the full window and replaces its snapshot, which drops the archived item. No field, type or checkpoint meaning changes, so this stays within v1.",
+    "sync_mode": "sync.mode is an additive optional response key naming whether a download is authoritative, so an empty window can drop archived items. No existing field, type or checkpoint meaning changes, so this stays within v1.",
+    "farmer_audience": "The farmer audience is additive: same routes and item shape, a narrower scope and a narrower advisory object for farmers only. No field, type or owner-scope meaning changes for inspectors, so it stays within v1."
+  },
+  "audiences": {
+    "field_reporter": {
+      "abilities": [
+        "notification:read"
+      ],
+      "event_types": "all"
+    },
+    "farmer": {
+      "switch": "caneguard.farmer.notifications_enabled",
+      "switch_default": false,
+      "ability": "farmer:notification",
+      "detect": "user.capabilities includes farmer:notification (sign-in response and GET /api/v1/mobile/auth/me)",
+      "event_types": [
+        "advisory_available",
+        "office_review_completed"
+      ],
+      "scope": "active report_farmers link, read live; items created after the link only",
+      "acknowledge": "inspector_only",
+      "withheld": [
+        "assignment_uuid",
+        "advisory.code",
+        "advisory.status",
+        "advisory.selected_at",
+        "inspector",
+        "reviewer",
+        "notes",
+        "coordinates",
+        "farmer_or_farm_owner_name"
+      ],
+      "advisory_keys": [
+        "uuid",
+        "title",
+        "content"
+      ],
+      "off_response": {
+        "status": 403
+      }
+    }
   }
 }

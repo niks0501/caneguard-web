@@ -48,7 +48,36 @@ function StatePanel({
   );
 }
 
-export function LoadingState({ message = "Loading submitted reports..." }) {
+export function LoadingState(
+  props: { message?: string; variant?: "panel"; columns?: never; rows?: never }
+    | { message?: string; variant: "rows"; columns: number; rows?: number },
+) {
+  const message = props.message ?? "Loading submitted reports...";
+  if (props.variant === "rows") {
+    const columns = Math.max(1, props.columns);
+    return (
+      <div
+        className="skeleton-rows"
+        role="status"
+        aria-busy="true"
+        data-state="loading"
+      >
+        <span className="sr-only">Loading…</span>
+        {Array.from({ length: props.rows ?? 6 }, (_, row) => (
+          <div
+            className="skeleton-rows__row"
+            aria-hidden="true"
+            key={row}
+            style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: columns }, (_, cell) => (
+              <span className="skeleton-rows__cell" key={cell} />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <StatePanel
       icon={<LoaderCircle className="spin" aria-hidden="true" />}
@@ -82,18 +111,23 @@ export function EmptyState({ title = "No submitted reports yet", message = "New 
 export function NoResultsState({
   onClear,
   scopeLabel,
+  title,
+  message,
 }: {
   onClear: () => void;
+  /** Overrides the report-queue wording for lists that are not reports. */
+  title?: string;
+  message?: string;
   /** Names the queue the list is scoped to, so the empty state says where it looked. */
   scopeLabel?: string;
 }) {
   return (
     <StatePanel
       icon={<SearchX aria-hidden="true" />}
-      title={scopeLabel ? `Nothing in ${scopeLabel}` : "No reports match these filters"}
-      message={scopeLabel
+      title={title ?? (scopeLabel ? `Nothing in ${scopeLabel}` : "No reports match these filters")}
+      message={message ?? (scopeLabel
         ? "No report matches this queue and the filters set. Clear the filters to leave the queue."
-        : "Try another keyword or clear the filters to view the full work queue."}
+        : "Try another keyword or clear the filters to view the full work queue.")}
       state="no-results"
       action={
         <Button type="button" variant="secondary" onClick={onClear}>

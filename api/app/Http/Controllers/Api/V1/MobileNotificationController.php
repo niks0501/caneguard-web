@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Notifications\NotificationInbox;
 use App\Actions\Notifications\ScopeNotifications;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MobileNotificationMutationRequest;
 use App\Http\Requests\MobileNotificationRequest;
+use App\Http\Requests\MobileReadAllNotificationsRequest;
+use App\Http\Requests\MobileUpdateNotificationRequest;
 use App\Http\Resources\MobileNotificationResource;
 use App\Models\Report;
 use App\Models\User;
@@ -24,6 +27,15 @@ class MobileNotificationController extends Controller
     /** Hard ceiling on rows in one feed window, newest first. */
     public const FEED_MAX_ROWS = 500;
 
+    /** `sync.mode`: the phone keeps its snapshot; no rows are sent. */
+    public const MODE_UNCHANGED = 'unchanged';
+
+    /** `sync.mode`: a page with more to come; the snapshot is not complete yet. */
+    public const MODE_PARTIAL = 'partial';
+
+    /** `sync.mode`: this response completes the window, authoritative even with zero rows. */
+    public const MODE_FULL_SNAPSHOT = 'full_snapshot';
+
     public function __invoke(
         MobileNotificationRequest $request,
     ): AnonymousResourceCollection|JsonResponse {
@@ -38,6 +50,9 @@ class MobileNotificationController extends Controller
 
         $user = $request->user();
         $window = app(ScopeNotifications::class)->handle($user->notifications(), $user)
+            // Archived items leave the window. That changes the digest below,
+            // so a phone holding one refreshes and drops it on its next sync.
+            ->whereNull('archived_at')
             ->where('created_at', '<=', $syncBefore)
             // Anchored to the pinned checkpoint so every page of one sync
             // sees the same window.
@@ -107,6 +122,14 @@ class MobileNotificationController extends Controller
                 'sync_version' => $stamp['version'],
             ]);
 
+        // Declared explicitly because an authoritative empty window (the last
+        // item was archived) has no row to carry the signal.
+        $mode = match (true) {
+            $unchanged => self::MODE_UNCHANGED,
+            $items->hasMorePages() => self::MODE_PARTIAL,
+            default => self::MODE_FULL_SNAPSHOT,
+        };
+
         return MobileNotificationResource::collection($items)->additional([
             'sync' => [
                 'before' => $syncBefore->toISOString(),
@@ -114,6 +137,7 @@ class MobileNotificationController extends Controller
                 'total' => $total,
                 'truncated' => $truncated,
                 'unchanged' => $unchanged,
+                'mode' => $mode,
             ],
         ]);
     }
@@ -138,19 +162,46 @@ class MobileNotificationController extends Controller
 
         return (new MobileNotificationResource($owned->refresh()))->additional([
             'meta' => [
-                'unread_count' => app(ScopeNotifications::class)->handle($user->unreadNotifications(), $user)->count(),
+                'unread_count' => app(ScopeNotifications::class)->handle($user->unreadNotifications(), $user)->whereNull('archived_at')->count(),
             ],
         ]);
     }
 
-    /** Acknowledge every unread notification owned by the signed-in inspector. */
+    /**
+     * Partial, idempotent update of one owner-scoped notification. Reading an
+     * advisory is still the Seen event; archiving changes the sync window.
+     */
+    public function update(
+        MobileUpdateNotificationRequest $request,
+        NotificationInbox $inbox,
+        string $notification,
+    ): MobileNotificationResource {
+        $user = $request->user();
+        $item = $inbox->update(
+            $inbox->find($user, $notification),
+            $request->has('is_read') ? $request->boolean('is_read') : null,
+            $request->has('archived') ? $request->boolean('archived') : null,
+        );
+        if ($request->has('is_read') && $request->boolean('is_read')) {
+            $this->acknowledgeAdvice($user, $item);
+        }
+
+        return (new MobileNotificationResource($item))->additional([
+            'meta' => ['unread_count' => $inbox->unreadCounts($user)['total']],
+        ]);
+    }
+
+    /** Acknowledge unread notifications owned by the signed-in inspector. */
     public function markAllAsRead(
-        MobileNotificationMutationRequest $request,
+        MobileReadAllNotificationsRequest $request,
+        NotificationInbox $inbox,
     ): JsonResponse {
         $user = $request->user();
-        $markedCount = app(ScopeNotifications::class)->handle($user->unreadNotifications(), $user)
-            ->whereNull('read_at')
-            ->update(['read_at' => now()]);
+        $markedCount = $inbox->markAllRead(
+            $user,
+            $request->filled('before') ? CarbonImmutable::parse($request->validated('before')) : null,
+            $request->validated('category'),
+        );
 
         $this->acknowledgeAdvice($user);
 
@@ -158,7 +209,7 @@ class MobileNotificationController extends Controller
             'data' => [],
             'meta' => [
                 'marked_count' => $markedCount,
-                'unread_count' => 0,
+                'unread_count' => $inbox->unreadCounts($user)['total'],
             ],
         ]);
     }
@@ -176,6 +227,12 @@ class MobileNotificationController extends Controller
      */
     private function acknowledgeAdvice(User $user, ?DatabaseNotification $only = null): void
     {
+        // Inspector-only: the Seen event is the inspector's. A farmer opening advice must
+        // never move the inspector's advisory_delivery_state or acknowledgement.
+        if ($user->role !== User::ROLE_FIELD_REPORTER) {
+            return;
+        }
+
         $data = $only !== null && is_array($only->data) ? $only->data : [];
         if ($only !== null && (($data['event_type'] ?? null) !== 'advisory_available' || empty($data['report_uuid']))) {
             return;

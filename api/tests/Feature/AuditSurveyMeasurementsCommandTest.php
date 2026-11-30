@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\AuditSurveyMeasurements;
 use App\Http\Resources\ReportAffectedFieldResource;
 use App\Models\District;
 use App\Models\FieldSurvey;
@@ -40,7 +41,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
 
         $this->assertSame($first, $second, 'the audit is deterministic');
         $this->assertTrue($first['read_only']);
-        $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_keys($first['buckets']));
+        $this->assertSame(['A', 'B', 'C', 'D', 'E', 'F'], array_keys($first['buckets']));
 
         // A: plot-only surveys that stored a forced 0. A confirmed zero is not one.
         $this->assertSame(1, $first['buckets']['A']['count']);
@@ -141,7 +142,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame([], $writes);
         $this->assertSame($before, $this->checksums(), 'a dry run changes no row in any table');
         $this->assertTrue($audit['read_only']);
-        $this->assertSame(['A', 'B', 'C', 'D', 'E'], array_keys($audit['planned_changes']));
+        $this->assertSame(['A', 'B', 'C', 'D', 'E', 'F'], array_keys($audit['planned_changes']));
         $this->assertCount(3, $audit['planned_changes']['A']);
         $this->assertCount(4, $audit['planned_changes']['B']);
 
@@ -194,7 +195,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame('measured', $real->plot_area_measurement);
         $this->assertSame('0.3000', $real->affected_area_hectares);
         $this->assertSame('measured', $real->affected_area_measurement);
-        $this->assertSame('25.00', $real->affected_portion_percent);
+        $this->assertSame('25.0000', $real->affected_portion_percent);
         $this->assertSame('measured', $real->affected_portion_measurement);
         $this->assertSame(
             (float) $real->affected_portion_percent,
@@ -242,7 +243,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $row = $report->fresh();
         $this->assertSame('0.0000', $row->affected_area_hectares);
         $this->assertSame('measured', $row->affected_area_measurement);
-        $this->assertSame('0.00', $row->affected_portion_percent);
+        $this->assertSame('0.0000', $row->affected_portion_percent);
         $this->assertSame('measured', $row->affected_portion_measurement);
     }
 
@@ -258,7 +259,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
 
         $row = $report->fresh();
         $this->assertSame('1.1900', $row->affected_area_hectares);
-        $this->assertSame('99.17', $row->affected_portion_percent);
+        $this->assertSame('99.1700', $row->affected_portion_percent);
         $this->assertSame(0, $this->audit()['buckets']['B']['count'], 'the fixed report no longer reads as plot-as-affected');
     }
 
@@ -512,7 +513,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame(0, $result['exit']);
         $fresh = $report->fresh();
         $this->assertSame('0.9950', $fresh->affected_area_hectares);
-        $this->assertSame('99.50', $fresh->affected_portion_percent);
+        $this->assertSame('99.5000', $fresh->affected_portion_percent);
         $this->assertSame('measured', $fresh->affected_area_measurement);
     }
 
@@ -560,7 +561,7 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         foreach ([$reportWithUuid, $reportOfficeLinkZero, $reportSeparatedSchema] as $report) {
             $fresh = $report->fresh();
             $this->assertSame('0.0000', $fresh->affected_area_hectares);
-            $this->assertSame('0.00', $fresh->affected_portion_percent);
+            $this->assertSame('0.0000', $fresh->affected_portion_percent);
             $this->assertSame('measured', $fresh->affected_area_measurement);
         }
     }
@@ -607,7 +608,161 @@ class AuditSurveyMeasurementsCommandTest extends TestCase
         $this->assertSame(0, $result['exit']);
         $fresh = $report->fresh();
         $this->assertSame('0.0040', $fresh->affected_area_hectares);
-        $this->assertSame('0.04', $fresh->affected_portion_percent);
+        $this->assertSame('0.0400', $fresh->affected_portion_percent);
+    }
+
+    public function test_bucket_f_restores_a_post_separation_share_from_its_own_figures(): void
+    {
+        $report = $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0.0001]);
+
+        $audit = $this->audit(['--buckets' => 'F']);
+        $this->assertSame([$report->id], $audit['buckets']['F']['ids']);
+        $this->assertSame(0, $audit['buckets']['D']['count']);
+
+        $result = $this->apply(['--buckets' => 'F']);
+
+        $this->assertSame(0, $result['exit']);
+        $fresh = $report->fresh();
+        $this->assertSame('0.0010', $fresh->affected_portion_percent);
+        $this->assertSame('0.0001', $fresh->affected_area_hectares);
+        $audits = ReportAudit::query()->where('report_id', $report->id)->get();
+        $this->assertSame(['affected_portion_percent'], $audits->pluck('field')->all());
+        $this->assertSame($this->inspector->id, $audits[0]->actor_id);
+        $this->assertSame(AuditSurveyMeasurements::REMEDIATION_REASON.' (bucket F)', $audits[0]->reason);
+    }
+
+    public function test_bucket_f_restores_a_pre_separation_share_from_a_single_survey(): void
+    {
+        $survey = $this->survey(1000000, ['affected_area_polygons' => [], 'affected_area_sqm' => 0]);
+        $report = $this->shareReport(['affected_area_hectares' => 0.5, 'field_survey_client_uuid' => $survey->client_uuid]);
+
+        $dry = $this->audit(['--buckets' => 'F']);
+        $this->assertSame([$report->id], $dry['buckets']['F']['ids']);
+        $this->assertSame($survey->id, $dry['planned_changes']['F'][0]['field_survey_id']);
+
+        $result = $this->apply(['--buckets' => 'F']);
+
+        $this->assertSame(0, $result['exit']);
+        // 5,000 m2 of 1,000,000 m2 is 0.5%.
+        $this->assertSame('0.5000', $report->fresh()->affected_portion_percent);
+        $this->assertSame(1, ReportAudit::query()->where('report_id', $report->id)->count());
+    }
+
+    public function test_bucket_f_reports_two_linked_surveys_as_ambiguous_and_writes_nothing(): void
+    {
+        $one = $this->survey(1000000, ['affected_area_polygons' => [], 'affected_area_sqm' => 0]);
+        $two = $this->survey(900000, ['affected_area_polygons' => [], 'affected_area_sqm' => 0]);
+        $report = $this->shareReport(['affected_area_hectares' => 0.5]);
+        $report->affectedFieldSurveys()->attach([$one->id, $two->id]);
+        $before = $this->checksums();
+
+        $dry = $this->audit(['--buckets' => 'F']);
+        $this->assertSame([$report->id], $dry['buckets']['F']['ids']);
+        $this->assertStringContainsString('multiple linked field surveys', $dry['planned_changes']['F'][0]['needs_manual_review']);
+
+        $result = $this->apply(['--buckets' => 'F']);
+
+        $this->assertSame(1, $result['exit']);
+        $this->assertSame('F', $result['json']['applied']['skipped'][0]['bucket']);
+        $this->assertSame($before, $this->checksums());
+    }
+
+    public function test_bucket_f_is_a_no_op_on_the_second_run(): void
+    {
+        $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0.0001]);
+
+        $this->assertSame(0, $this->apply(['--buckets' => 'F'])['exit']);
+        $after = $this->checksums();
+
+        $second = $this->apply(['--buckets' => 'F']);
+
+        $this->assertSame(0, $second['exit']);
+        $this->assertSame([], $second['json']['applied']['reports']);
+        $this->assertSame(0, $second['json']['applied']['audit_rows']);
+        $this->assertSame(0, $this->audit()['buckets']['F']['count']);
+        $this->assertSame($after, $this->checksums());
+    }
+
+    public function test_bucket_f_dry_run_writes_nothing(): void
+    {
+        $report = $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0.0001]);
+        $before = $this->checksums();
+        $writes = [];
+        DB::listen(function ($query) use (&$writes): void {
+            if (! str_starts_with(strtolower(ltrim($query->sql)), 'select')) {
+                $writes[] = $query->sql;
+            }
+        });
+
+        $dry = $this->audit();
+        $this->artisan('caneguard:audit-survey-measurements')
+            ->expectsOutputToContain('Affected share rounded to 0')
+            ->expectsOutputToContain('affected_portion_percent 0 -> 0.001')
+            ->assertSuccessful();
+
+        $this->assertSame('affected_portion_percent', array_key_first($dry['planned_changes']['F'][0]['changes']));
+        $this->assertSame([], $writes);
+        $this->assertSame($before, $this->checksums());
+        $this->assertSame('0.0000', $report->fresh()->affected_portion_percent);
+    }
+
+    public function test_bucket_f_leaves_an_office_audited_row_untouched(): void
+    {
+        $reviewer = User::factory()->inDistrict($this->district)->reviewer()->create();
+        $report = $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0.0001]);
+        ReportAudit::query()->create([
+            'report_id' => $report->id,
+            'actor_id' => $reviewer->id,
+            'field' => 'affected_portion_percent',
+            'original_value' => 5,
+            'corrected_value' => 0,
+            'reason' => 'Office confirmed the share.',
+            'created_at' => now(),
+        ]);
+        $before = $this->checksums();
+
+        $this->assertSame(0, $this->audit()['buckets']['F']['count']);
+        $this->assertSame(0, $this->apply()['exit']);
+
+        $this->assertSame($before, $this->checksums());
+        $this->assertSame('0.0000', $report->fresh()->affected_portion_percent);
+    }
+
+    public function test_bucket_f_leaves_a_true_zero_untouched(): void
+    {
+        $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0]);
+        $before = $this->checksums();
+
+        $this->assertSame(0, $this->audit()['buckets']['F']['count']);
+        $this->assertSame(0, $this->apply(['--buckets' => 'F'])['exit']);
+        $this->assertSame($before, $this->checksums());
+    }
+
+    public function test_bucket_f_lists_the_sealed_week_but_never_changes_it(): void
+    {
+        $this->shareReport(['plot_area_hectares' => 10, 'plot_area_measurement' => 'measured', 'affected_area_hectares' => 0.0001]);
+        $version = $this->version('district_report_versions', '2026-09-28');
+        $sealed = DB::table('district_report_versions')->where('id', $version)->first();
+
+        $audit = $this->audit();
+        $this->assertSame([$version], $audit['buckets']['E']['ids']['district_report_versions']);
+
+        $this->assertSame(0, $this->apply()['exit']);
+        $this->assertEquals($sealed, DB::table('district_report_versions')->where('id', $version)->first());
+    }
+
+    /**
+     * A report whose percentage was rounded to 0.00 before the decimal(7,4) widening.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    private function shareReport(array $attributes): Report
+    {
+        return $this->report('2026-09-29 10:00:00', $attributes + [
+            'affected_area_measurement' => 'measured',
+            'affected_portion_percent' => 0,
+            'affected_portion_measurement' => 'measured',
+        ]);
     }
 
     /**

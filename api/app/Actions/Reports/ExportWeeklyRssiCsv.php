@@ -3,6 +3,7 @@
 namespace App\Actions\Reports;
 
 use App\Support\AreaFormatter;
+use App\Support\Cane\CaneDisplay;
 
 /**
  * Renders the weekly RSSI export as a CSV an office staff member can open,
@@ -23,6 +24,8 @@ final class ExportWeeklyRssiCsv
         'verification_outcome',
         'reported_affected_area_hectares',
         'area_measurement',
+        'cane_at_stake_t',
+        'value_at_stake_php',
     ];
 
     /**
@@ -55,6 +58,10 @@ final class ExportWeeklyRssiCsv
                         $row['area_measurement'] ?? null,
                     ),
                     $row['area_measurement'],
+                    isset($row['cane_at_stake_t']) ? CaneDisplay::tonnesPlain((float) $row['cane_at_stake_t']) : '',
+                    isset($row['value_at_stake_php_low'], $row['value_at_stake_php_high'])
+                        ? CaneDisplay::pesoRangePlain((float) $row['value_at_stake_php_low'], (float) $row['value_at_stake_php_high'])
+                        : '',
                 ]));
             }
         }
@@ -87,6 +94,7 @@ final class ExportWeeklyRssiCsv
             ['Farmer and farm names', 'Not included'],
             ['Infestation percentage', (string) $report['omitted_metrics'][0]['reason']],
             ['Method', (string) $report['method']['confirmation']],
+            ...(isset($report['reference_set']) ? [['Cane at stake and value at stake', 'Validated rows only, per case, on its office-confirmed field map; blank when not estimated. Value at stake is not a loss figure, and rows that share a field repeat it, so do not add rows. Reference set v'.$report['reference_set']['version'].'.']] : []),
         ];
     }
 

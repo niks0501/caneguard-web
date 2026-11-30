@@ -36,14 +36,27 @@ export const inquirySchema = z.object({
 export type FarmerInquiry = z.infer<typeof inquirySchema>;
 const listSchema = z.object({
   data: z.array(inquirySchema),
-  meta: z.object({ page: z.number().int(), per_page: z.number().int(), total: z.number().int(), waiting: z.number().int() }),
+  meta: z.object({
+    page: z.number().int(), per_page: z.number().int(), total: z.number().int(), waiting: z.number().int(),
+    // Optional so an older server still parses; a missing object hides the pill counts.
+    counts: z.object({ new: z.number().int(), reviewing: z.number().int(), replied: z.number().int() }).optional(),
+  }),
 });
 const oneSchema = z.object({ data: inquirySchema });
-export type InquiryFilters = { page: number; status: "" | InquiryStatus; barangay: string };
+export type InquiryCounts = NonNullable<z.infer<typeof listSchema>["meta"]["counts"]>;
+export type InquirySort = "waiting" | "-created_at";
+export type InquiryFilters = { page: number; status: "" | InquiryStatus; barangay: string; sort?: InquirySort; search?: string };
 
 export async function listFarmerInquiries(filters: InquiryFilters, signal?: AbortSignal) {
-  const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined };
+  const params = { page: filters.page, status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
   return listSchema.parse((await axiosClient.get("/api/v1/farmer-inquiries", { params, signal })).data);
+}
+/** Every request matching the filters, not one page. `page` is never sent. */
+export async function exportFarmerInquiries(filters: Omit<InquiryFilters, "page">): Promise<Blob> {
+  const params = { status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
+  const response = await axiosClient.get<ArrayBuffer>("/api/v1/farmer-inquiries/export", { params, responseType: "arraybuffer" });
+  const type = response.headers["content-type"];
+  return new Blob([response.data], { type: typeof type === "string" ? type : "text/csv;charset=utf-8" });
 }
 export async function getFarmerInquiry(uuid: string) {
   return oneSchema.parse((await axiosClient.get(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}`)).data).data;

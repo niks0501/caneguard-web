@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Auth\RevokeUserAuthentication;
+use App\Actions\Notifications\ClearPushState;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -12,6 +13,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\DB;
@@ -26,6 +28,12 @@ class User extends Authenticatable implements MustVerifyEmail
 
     // Resolve the SQL increment before updated observers/DTOs inspect the saved identity.
     protected array $refreshes = ['access_version'];
+
+    /** Notifications use the model that stamps the server taxonomy on create. */
+    public function notifications(): MorphMany
+    {
+        return $this->morphMany(UserNotification::class, 'notifiable')->latest();
+    }
 
     public const ROLE_FARMER = 'farmer';
 
@@ -136,6 +144,12 @@ class User extends Authenticatable implements MustVerifyEmail
         });
         static::updated(function (self $user): void {
             if ($user->wasChanged(['role', 'is_active'])) {
+                // A changed role or a disabled account must stop receiving push, even where the bearer session is kept.
+                ClearPushState::devices($user);
+                if ($user->wasChanged('role')) {
+                    // Preferences are stored as differences from the role defaults; a new role starts from its own.
+                    NotificationPreference::query()->where('user_id', $user->getKey())->delete();
+                }
                 DistrictGrant::query()->where('user_id', $user->id)->update([
                     'revoked_at' => now()->utc(),
                     'revision' => DB::raw('revision + 1'),
@@ -214,6 +228,16 @@ class User extends Authenticatable implements MustVerifyEmail
     public function districtGrants(): HasMany
     {
         return $this->hasMany(DistrictGrant::class);
+    }
+
+    /**
+     * Cases an office reviewer has connected this farmer to.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function farmerCaseLinks(): HasMany
+    {
+        return $this->hasMany(ReportFarmer::class, 'farmer_user_id');
     }
 
     /**

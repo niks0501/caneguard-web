@@ -39,6 +39,10 @@ vi.mock("../hooks/useReports", () => ({
   useReport: vi.fn(),
   useUpdateReportReview: vi.fn(),
   useUpdateReportAffectedFields: vi.fn(),
+  useFarmerSuggestions: vi.fn(() => ({ data: [], isPending: false })),
+  useFarmerSearch: vi.fn(() => ({ data: [], isPending: false, isError: false })),
+  useLinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useUnlinkFarmer: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
   useCreateDetailRequest: vi.fn(() => ({ mutateAsync: vi.fn(), reset: vi.fn(), isPending: false, isError: false })),
   useWithdrawDetailRequest: vi.fn(() => ({ mutate: vi.fn(), isPending: false, isError: false })),
 }));
@@ -112,6 +116,14 @@ describe("Detail requests in the Crop group", () => {
     renderPage(missing);
     await userEvent.click(within(crop()).getByRole("button", { name: "Ask reporter" }));
     expect(screen.getByRole("dialog", { name: /for missing details/ })).toBeInTheDocument();
+  });
+
+  it("hides Ask reporter on an office-made case and on an unrecognised role", () => {
+    const { unmount } = renderPage({ ...missing, submitterRole: "reviewer" });
+    expect(screen.queryByRole("button", { name: "Ask reporter" })).not.toBeInTheDocument();
+    unmount();
+    renderPage({ ...missing, submitterRole: "unknown" });
+    expect(screen.queryByRole("button", { name: "Ask reporter" })).not.toBeInTheDocument();
   });
 
   it("hides Ask reporter when nothing is missing", () => {

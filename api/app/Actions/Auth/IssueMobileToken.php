@@ -26,7 +26,7 @@ final class IssueMobileToken
             return ['account:security'];
         }
 
-        return DistrictAccess::MOBILE_CAPABILITIES;
+        return [...DistrictAccess::MOBILE_CAPABILITIES, DistrictAccess::DEVICE_WRITE];
     }
 
     public function handle(

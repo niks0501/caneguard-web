@@ -23,3 +23,20 @@ test('v3 declares the survey link as client-owned, optional and nullable', () =>
     assert.throws(() => validateMobileReportUploadV3Artifact(changed), { name: 'MobileReportUploadV3ArtifactError' });
   }
 });
+
+test('v3 declares farmer_user_uuid as an optional nullable client-owned uuid', () => {
+  assert.ok(definition.authority.client_owned.includes('farmer_user_uuid'));
+  assert.ok(definition.versioning.same_major_compatible_widening.some((entry) => entry.includes('farmer_user_uuid')));
+  for (const change of [
+    (d) => { delete d.fields.farmer_user_uuid; },
+    (d) => { d.fields.farmer_user_uuid.required = true; },
+    (d) => { d.fields.farmer_user_uuid.nullable = false; },
+    (d) => { d.fields.farmer_user_uuid.type = 'string'; },
+    (d) => { d.fields.farmer_user_uuid.normalization = {}; },
+    (d) => d.authority.client_owned.splice(d.authority.client_owned.indexOf('farmer_user_uuid'), 1),
+  ]) {
+    const changed = structuredClone(definition);
+    change(changed);
+    assert.throws(() => validateMobileReportUploadV3Artifact(changed), { name: 'MobileReportUploadV3ArtifactError' });
+  }
+});

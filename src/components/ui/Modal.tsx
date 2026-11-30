@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { confirmDiscardUnsavedChanges } from "./confirmDiscard";
 
@@ -133,7 +134,9 @@ export function Modal({
 
   if (!open) return null;
 
-  return (
+  // Portal to <body>: an ancestor with backdrop-filter/transform (the sticky app header)
+  // becomes the containing block for `position: fixed`, trapping the overlay inside it.
+  return createPortal(
     <div className={`modal-overlay ${className}`.trim()}>
       <button
         className="modal-backdrop"
@@ -175,6 +178,7 @@ export function Modal({
         <div className="modal-body">{children}</div>
         {footer ? <div className="modal-footer">{footer}</div> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

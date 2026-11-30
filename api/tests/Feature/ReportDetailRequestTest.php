@@ -12,7 +12,9 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -340,6 +342,230 @@ class ReportDetailRequestTest extends TestCase
         ])->assertOk();
 
         $this->assertSame('open', $request->fresh()->status);
+    }
+
+    private function linkDuplicate(Report $duplicate, Report $canonical, int $version): TestResponse
+    {
+        Auth::forgetGuards();
+        Sanctum::actingAs($this->reviewer);
+
+        return $this->postJson("/api/v1/reports/{$duplicate->uuid}/duplicate-link", [
+            'canonical_report_uuid' => $canonical->uuid,
+            'close_duplicate' => true,
+            'expected_version' => $version,
+        ]);
+    }
+
+    private function assertLateAnswerRefused(ReportDetailRequest $request): void
+    {
+        $answers = ['crop_age' => ['unknown' => true], 'sugarcane_variety' => ['unknown' => true]];
+        $this->answer($request, $answers)
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'REQUEST_CLOSED')
+            ->assertJsonPath('status', 'closed_with_case');
+    }
+
+    public function test_closing_an_already_linked_duplicate_closes_its_open_request(): void
+    {
+        $request = $this->openRequest();
+        $canonical = Report::factory()->inDistrict($this->pilotDistrict())->create();
+        Sanctum::actingAs($this->reviewer);
+        $this->postJson("/api/v1/reports/{$this->report->uuid}/duplicate-link", [
+            'canonical_report_uuid' => $canonical->uuid,
+            'expected_version' => 0,
+        ])->assertOk();
+        $this->assertSame('open', $request->fresh()->status);
+
+        $this->linkDuplicate($this->report, $canonical, 1)->assertOk();
+
+        $request->refresh();
+        $this->assertSame('closed_with_case', $request->status);
+        $this->assertNotNull($request->closed_at);
+        $this->assertLateAnswerRefused($request);
+    }
+
+    public function test_linking_and_closing_a_duplicate_in_one_save_closes_its_open_request(): void
+    {
+        $request = $this->openRequest();
+        $canonical = Report::factory()->inDistrict($this->pilotDistrict())->create();
+
+        $this->linkDuplicate($this->report, $canonical, 0)->assertOk();
+
+        $this->assertSame('closed_with_case', $request->fresh()->status);
+        $this->assertLateAnswerRefused($request);
+    }
+
+    public function test_repair_migration_closes_stale_requests_and_is_safe_to_run_twice(): void
+    {
+        $stale = $this->openRequest();
+        $reviewedAt = now()->utc()->subDays(2)->startOfSecond();
+        // Query-builder writes bypass the model event, which is how a case got stuck.
+        DB::table('reports')->where('id', $this->report->id)
+            ->update(['case_state' => Report::CASE_STATE_CLOSED, 'reviewed_at' => $reviewedAt]);
+
+        $openCase = Report::factory()->inDistrict($this->pilotDistrict())->create([
+            'reporter_id' => $this->reporter->getKey(),
+            'sugarcane_variety' => null, 'crop_age' => null, 'cane_class' => null,
+        ]);
+        $healthy = $this->ask(['fields' => ['cane_class']], report: $openCase)->assertCreated()->json('data.uuid');
+        $notifications = DatabaseNotification::query()->count();
+
+        $migration = require database_path('migrations/2026_11_29_000500_close_detail_requests_left_open_on_closed_cases.php');
+        $migration->up();
+
+        $stale->refresh();
+        $this->assertSame('closed_with_case', $stale->status);
+        $this->assertSame($reviewedAt->toISOString(), $stale->closed_at->toISOString());
+        $this->assertSame('open', ReportDetailRequest::query()->where('uuid', $healthy)->value('status'));
+        $this->assertSame($notifications, DatabaseNotification::query()->count());
+
+        $closedAt = $stale->closed_at;
+        $migration->up();
+        $this->assertEquals($closedAt, $stale->fresh()->closed_at);
+        $this->assertSame('open', ReportDetailRequest::query()->where('uuid', $healthy)->value('status'));
+    }
+
+    /** @return array<string, mixed>|null */
+    private function listedChip(?Report $report = null): ?array
+    {
+        Auth::forgetGuards();
+        Sanctum::actingAs($this->reviewer);
+        $row = collect($this->getJson('/api/v1/reports?per_page=50')->assertOk()->json('data'))
+            ->firstWhere('uuid', ($report ?? $this->report)->uuid);
+        $this->assertArrayHasKey('detail_request', $row);
+
+        return $row['detail_request'];
+    }
+
+    public function test_list_flag_is_requested_while_open_and_null_without_a_request(): void
+    {
+        $this->assertNull($this->listedChip());
+
+        $request = $this->openRequest();
+        $chip = $this->listedChip();
+        $this->assertSame('requested', $chip['flag']);
+        $this->assertEqualsCanonicalizing(['crop_age', 'sugarcane_variety'], $chip['fields']);
+        $this->assertSame($request->requested_at->utc()->toISOString(), $chip['requested_at']);
+        $this->assertNull($chip['answered_at']);
+    }
+
+    public function test_list_flag_is_received_until_the_next_review_save(): void
+    {
+        $request = $this->openRequest();
+        $this->travel(5)->seconds();
+        $this->answer($request, ['crop_age' => ['value' => '7 months'], 'sugarcane_variety' => ['unknown' => true]])->assertOk();
+
+        $chip = $this->listedChip();
+        $this->assertSame('received', $chip['flag']);
+        $this->assertNotNull($chip['answered_at']);
+
+        $this->travel(5)->seconds();
+        Sanctum::actingAs($this->reviewer);
+        $this->patchJson("/api/v1/reports/{$this->report->uuid}/review", [
+            'notes' => 'Used the answer.',
+            'expected_version' => 1,
+        ])->assertOk();
+
+        $this->assertNull($this->listedChip());
+    }
+
+    public function test_a_review_save_from_before_the_answer_conflicts_and_keeps_the_chip(): void
+    {
+        $request = $this->openRequest();
+        $this->travel(5)->seconds();
+        $this->answer($request, ['crop_age' => ['value' => '7 months'], 'sugarcane_variety' => ['unknown' => true]])->assertOk();
+        $this->assertSame(1, (int) $this->report->fresh()->lock_version);
+
+        $this->travel(5)->seconds();
+        Sanctum::actingAs($this->reviewer);
+        // The reviewer's page was loaded before the answer, so it still holds version 0.
+        $this->patchJson("/api/v1/reports/{$this->report->uuid}/review", [
+            'notes' => 'Saved without seeing the answer.',
+            'expected_version' => 0,
+        ])->assertStatus(409);
+        $this->assertSame('received', $this->listedChip()['flag']);
+
+        Sanctum::actingAs($this->reviewer);
+        $this->patchJson("/api/v1/reports/{$this->report->uuid}/review", [
+            'notes' => 'Saved with the answer.',
+            'expected_version' => 1,
+        ])->assertOk();
+        $this->assertNull($this->listedChip());
+    }
+
+    public function test_list_flag_is_null_after_withdraw_and_after_close(): void
+    {
+        $withdrawn = $this->openRequest();
+        Sanctum::actingAs($this->reviewer);
+        $this->postJson("/api/v1/reports/{$this->report->uuid}/detail-requests/{$withdrawn->uuid}/withdraw")->assertOk();
+        $this->assertNull($this->listedChip());
+
+        $other = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $this->reporter->getKey(), 'sugarcane_variety' => null, 'crop_age' => null, 'cane_class' => null]);
+        $request = ReportDetailRequest::query()->where(
+            'uuid',
+            $this->ask(['fields' => ['cane_class']], report: $other)->assertCreated()->json('data.uuid'),
+        )->firstOrFail();
+        $this->travel(5)->seconds();
+        $this->answer($request, ['cane_class' => ['unknown' => true]], report: $other)->assertOk();
+        $this->assertSame('received', $this->listedChip($other)['flag']);
+
+        // An answered request on a case that is then closed carries no chip.
+        $this->travel(5)->seconds();
+        Sanctum::actingAs($this->reviewer);
+        $this->patchJson("/api/v1/reports/{$other->uuid}/review", [
+            'case_state' => Report::CASE_STATE_CLOSED,
+            'expected_version' => 1,
+        ])->assertOk();
+        $this->assertNull($this->listedChip($other));
+    }
+
+    public function test_list_does_not_run_a_query_per_row_for_the_flag(): void
+    {
+        $count = function (): int {
+            Auth::forgetGuards();
+            Sanctum::actingAs($this->reviewer);
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $rows = $this->getJson('/api/v1/reports?per_page=50')->assertOk()->json('data');
+            // The relation must be loaded for every row, or the flag is silently absent.
+            foreach ($rows as $row) {
+                $this->assertArrayHasKey('detail_request', $row);
+            }
+            $queries = count(DB::getQueryLog());
+            DB::disableQueryLog();
+
+            return $queries;
+        };
+
+        $this->openRequest();
+        $before = $count();
+
+        foreach (range(1, 4) as $_) {
+            $report = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $this->reporter->getKey(), 'sugarcane_variety' => null, 'crop_age' => null, 'cane_class' => null]);
+            $this->ask(report: $report)->assertCreated();
+        }
+
+        $this->assertSame($before, $count());
+    }
+
+    public function test_dashboard_recent_reports_carry_the_flag(): void
+    {
+        $this->openRequest();
+        Sanctum::actingAs($this->reviewer);
+        $this->getJson('/api/v1/dashboard/summary')->assertOk()
+            ->assertJsonPath('data.recent_reports.0.detail_request.flag', 'requested');
+    }
+
+    public function test_reporter_role_is_on_both_list_and_detail(): void
+    {
+        Sanctum::actingAs($this->reviewer);
+        $this->getJson("/api/v1/reports/{$this->report->uuid}")->assertOk()
+            ->assertJsonPath('data.reporter.role', User::ROLE_FIELD_REPORTER);
+
+        $office = Report::factory()->inDistrict($this->pilotDistrict())->create(['reporter_id' => $this->reviewer->getKey()]);
+        $rows = collect($this->getJson('/api/v1/reports?per_page=50')->assertOk()->json('data'));
+        $this->assertSame(User::ROLE_FIELD_REPORTER, $rows->firstWhere('uuid', $this->report->uuid)['reporter']['role']);
+        $this->assertSame(User::ROLE_REVIEWER, $rows->firstWhere('uuid', $office->uuid)['reporter']['role']);
     }
 
     public function test_only_the_reports_own_reporter_can_answer(): void

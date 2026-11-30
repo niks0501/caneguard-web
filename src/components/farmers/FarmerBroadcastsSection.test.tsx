@@ -1,6 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation } from "react-router";
+import { ToastProvider } from "../ui/ToastRegion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuth } from "../../auth/useAuth";
 import * as api from "../../services/farmerBroadcasts.api";
@@ -59,10 +61,19 @@ const reachMeta: api.BroadcastReachMeta = {
   },
 };
 
-function renderSection() {
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().search}</output>;
+}
+
+function renderSection(entry = "/farmer-broadcasts") {
   return render(
     <QueryClientProvider client={new QueryClient()}>
-      <FarmerBroadcastsSection />
+      <ToastProvider>
+        <MemoryRouter initialEntries={[entry]}>
+          <FarmerBroadcastsSection />
+          <LocationProbe />
+        </MemoryRouter>
+      </ToastProvider>
     </QueryClientProvider>,
   );
 }
@@ -127,6 +138,7 @@ describe("Barangay broadcasts", () => {
 
     const statusFilters = screen.getByRole("group", { name: "Filter broadcasts by status" });
     await user.click(within(statusFilters).getByRole("button", { name: /Withdrawn/i }));
+    expect(screen.getByTestId("location")).toHaveTextContent("?status=withdrawn");
     expect(screen.queryByText("Smut reminder")).not.toBeInTheDocument();
     expect(screen.getByText("Withdrawn alert")).toBeInTheDocument();
 
@@ -134,12 +146,24 @@ describe("Barangay broadcasts", () => {
     await user.type(screen.getByRole("searchbox", { name: "Search broadcasts" }), "Banilad");
     expect(screen.getByText("Smut reminder")).toBeInTheDocument();
     expect(screen.queryByText("Withdrawn alert")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("?q=Banilad"));
 
     await user.click(screen.getByRole("button", { name: "View Smut reminder" }));
     const viewer = await screen.findByRole("dialog", { name: "Broadcast message" });
     expect(within(viewer).getByText("Putulin at ibalot ang may itim na usbong.")).toBeInTheDocument();
     expect(within(viewer).getByText("Cut and bag shoots with black whips.")).toBeInTheDocument();
     await user.click(within(viewer).getByRole("button", { name: "Done" }));
+  });
+
+  it("restores the status pill and search from the URL and resets them from the empty state", async () => {
+    vi.mocked(api.listFarmerBroadcasts).mockResolvedValue({ items: [live], meta: reachMeta });
+    renderSection("/farmer-broadcasts?status=withdrawn&q=zzz");
+    const user = userEvent.setup();
+    expect(await screen.findByText("No broadcasts match the current filter.")).toBeInTheDocument();
+    expect(screen.getByRole("searchbox", { name: "Search broadcasts" })).toHaveValue("zzz");
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(await screen.findByRole("table", { name: "Barangay broadcasts" })).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
   });
 
   it("shows an error alert with retry when the validated advisory library fails to load", async () => {

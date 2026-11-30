@@ -29,7 +29,7 @@ class FarmerMobileAccessTest extends TestCase
             ->json('token');
 
         $this->assertNotEmpty($token);
-        $this->assertSame(['account:security', 'farmer:inquiry', 'farmer:advisory'], $farmer->tokens()->firstOrFail()->abilities);
+        $this->assertSame(['account:security', 'device:write', 'farmer:inquiry', 'farmer:advisory'], $farmer->tokens()->firstOrFail()->abilities);
 
         $this->withToken($token)->getJson('/api/v1/mobile/auth/me')->assertOk()
             ->assertJsonPath('user.uuid', $farmer->uuid)

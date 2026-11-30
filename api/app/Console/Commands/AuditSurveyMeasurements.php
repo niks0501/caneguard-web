@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
 /**
  * Audit, and optionally remediate, how survey measurements reached reports.
  *
- * It classifies historical rows into five buckets so the office can size the
+ * It classifies historical rows into six buckets so the office can size the
  * damage. By default it is a dry run: only SELECT statements run, the planned
  * change for every row is printed (old -> new), and sealed weekly versions are
  * listed, never touched.
@@ -27,9 +27,14 @@ use Illuminate\Support\Facades\Schema;
  *  B  report carries the plot area in its affected-area figure
  *  C  report measurement flag disagrees with its value
  *  D  report rounded a real patch (under 50 m2) to 0
- *  E  sealed weekly versions whose period contains a B, C or D report
+ *  E  sealed weekly versions whose period contains a B, C, D or F report
+ *  F  report kept a real affected area but its percentage was rounded to 0.00
+ *     (a row stored before reports.affected_portion_percent became decimal(7,4)).
+ *     The share is recomputed from the report's own plot area, or from its single
+ *     linked survey when the report has none; two linked surveys are ambiguous.
+ *     D wins when both match, and office-audited rows are left alone.
  *
- * `--apply --actor=<user>` remediates buckets A-D (`--buckets=` narrows them).
+ * `--apply --actor=<user>` remediates buckets A-D and F (`--buckets=` narrows them).
  * Each survey or report changes in its own transaction together with its audit
  * rows (field_survey_audits / report_audits), so a row is either fully fixed and
  * recorded or untouched. A fixed row no longer matches its bucket, which makes a
@@ -44,7 +49,7 @@ final class AuditSurveyMeasurements extends Command
     public const REMEDIATION_REASON = 'survey_measurement_mapping_remediation';
 
     /** Buckets that can be applied. E is informational only. */
-    private const APPLICABLE_BUCKETS = ['A', 'B', 'C', 'D'];
+    private const APPLICABLE_BUCKETS = ['A', 'B', 'C', 'D', 'F'];
 
     /** B: how close the affected figure must sit to the plot area to count as "the plot". */
     private const PLOT_MATCH_TOLERANCE_HECTARES = 0.01;
@@ -62,7 +67,8 @@ final class AuditSurveyMeasurements extends Command
         'B' => 'Plot area mapped as affected area',
         'C' => 'Measurement flag disagrees with value',
         'D' => 'Tiny positive patch rounded to 0',
-        'E' => 'Sealed weekly versions containing a B, C or D report',
+        'E' => 'Sealed weekly versions containing a B, C, D or F report',
+        'F' => 'Affected share rounded to 0',
     ];
 
     /** Report value field => its measurement flag. */
@@ -81,12 +87,12 @@ final class AuditSurveyMeasurements extends Command
 
     protected $signature = 'caneguard:audit-survey-measurements
         {--json : Print the buckets as JSON}
-        {--apply : Write the planned changes for buckets A-D (default is a read-only dry run)}
-        {--buckets= : Comma-separated buckets to plan or apply, from A,B,C,D (default all four; E is never applied)}
+        {--apply : Write the planned changes for buckets A-D and F (default is a read-only dry run)}
+        {--buckets= : Comma-separated buckets to plan or apply, from A,B,C,D,F (default all five; E is never applied)}
         {--actor= : User id or email recorded as the actor on audit rows; required with --apply}
         {--force : Apply in production without the confirmation prompt}';
 
-    protected $description = 'Classify surveys and reports whose plot, affected-area and percentage measurements were mixed up (buckets A-E). Dry run by default; --apply remediates A-D with audit rows';
+    protected $description = 'Classify surveys and reports whose plot, affected-area and percentage measurements were mixed up (buckets A-F). Dry run by default; --apply remediates A-D and F with audit rows';
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $items = [];
@@ -208,12 +214,12 @@ final class AuditSurveyMeasurements extends Command
         foreach (explode(',', strtoupper((string) $option)) as $bucket) {
             $bucket = trim($bucket);
             if ($bucket === 'E') {
-                $this->error('Bucket E (sealed versions) is never applied; it is only listed. Choose from A, B, C, D.');
+                $this->error('Bucket E (sealed versions) is never applied; it is only listed. Choose from A, B, C, D, F.');
 
                 return null;
             }
             if (! in_array($bucket, self::APPLICABLE_BUCKETS, true)) {
-                $this->error("Unknown bucket '{$bucket}'. Choose from A, B, C, D.");
+                $this->error("Unknown bucket '{$bucket}'. Choose from A, B, C, D, F.");
 
                 return null;
             }
@@ -297,7 +303,7 @@ final class AuditSurveyMeasurements extends Command
             && $survey->affected_area_measurement !== 'measured';
     }
 
-    /** Buckets B, C and D. */
+    /** Buckets B, C, D and F. */
     private function auditReports(): void
     {
         DB::table('reports')->orderBy('id')->chunkById(500, function (Collection $reports): void {
@@ -322,12 +328,22 @@ final class AuditSurveyMeasurements extends Command
                     $this->items['C'][] = $this->reportItem($report) + ['fields' => $fields];
                 }
 
+                $dMatched = false;
                 if (! $officeAudited
                     && $this->isPreSeparationReport($report)
                     && ! $this->isConfirmedZeroReport($report, $source)) {
                     $dMatches = $this->allMatching($linked, fn (object $candidate): bool => $this->tinyPatchRoundedToZero($report, $candidate));
                     if ($dMatches !== []) {
+                        $dMatched = true;
                         $this->items['D'][] = $this->reportItem($report) + ['field_survey_id' => (int) $dMatches[0]->id];
+                    }
+                }
+
+                if (! $officeAudited && ! $dMatched) {
+                    $share = $this->shareRoundedToZero($report, $linked);
+                    if ($share !== null) {
+                        $this->items['F'][] = $this->reportItem($report)
+                            + ($share['survey_id'] === null ? [] : ['field_survey_id' => $share['survey_id']]);
                     }
                 }
             }
@@ -468,6 +484,54 @@ final class AuditSurveyMeasurements extends Command
             && (float) $report->affected_portion_percent === 0.0;
     }
 
+    /**
+     * Bucket F: a measured real affected area whose percentage reads 0. Rows
+     * saved before reports.affected_portion_percent held four decimals rounded a
+     * tiny share to 0.00. The plot area comes from the report itself, else from
+     * its one linked survey. Hectares above 0 rule out a confirmed zero, so the
+     * confirmed-zero guard D uses can never apply here.
+     *
+     * @param  list<object>  $linked
+     * @return array{survey_id: ?int, percent: ?float, reason: ?string}|null
+     */
+    private function shareRoundedToZero(object $report, array $linked): ?array
+    {
+        if ($report->affected_portion_measurement !== Report::MEASUREMENT_MEASURED
+            || $report->affected_portion_percent === null
+            || (float) $report->affected_portion_percent !== 0.0
+            || $report->affected_area_hectares === null
+            || (float) $report->affected_area_hectares <= 0.0) {
+            return null;
+        }
+
+        $surveyId = null;
+        if ($report->plot_area_hectares !== null && (float) $report->plot_area_hectares > 0.0) {
+            $plotSqm = (float) $report->plot_area_hectares * 10000;
+        } elseif (count($linked) > 1) {
+            return [
+                'survey_id' => (int) $linked[0]->id,
+                'percent' => null,
+                'reason' => 'multiple linked field surveys ('.implode(',', array_map(fn (object $s): int => (int) $s->id, $linked)).')',
+            ];
+        } elseif (count($linked) === 1 && $linked[0]->area_sqm !== null && (float) $linked[0]->area_sqm > 0.0) {
+            $plotSqm = (float) $linked[0]->area_sqm;
+            $surveyId = (int) $linked[0]->id;
+        } else {
+            return null;
+        }
+
+        $percent = ReportAffectedFieldResource::percentFromAreas((float) $report->affected_area_hectares * 10000, $plotSqm);
+        if ($percent === null || $percent === 0.0) {
+            return [
+                'survey_id' => $surveyId,
+                'percent' => null,
+                'reason' => 'the share still computes to 0 from the stored figures',
+            ];
+        }
+
+        return ['survey_id' => $surveyId, 'percent' => $percent, 'reason' => null];
+    }
+
     private function plotMappedAsAffected(object $report, object $survey): bool
     {
         if ($report->affected_area_hectares === null || $survey->area_sqm === null) {
@@ -551,7 +615,7 @@ final class AuditSurveyMeasurements extends Command
     private function auditSealedVersions(): void
     {
         $affected = [];
-        foreach (['B', 'C', 'D'] as $bucket) {
+        foreach (['B', 'C', 'D', 'F'] as $bucket) {
             foreach ($this->items[$bucket] as $item) {
                 $affected[$item['report_id']] = $item['report_id'];
             }
@@ -673,7 +737,7 @@ final class AuditSurveyMeasurements extends Command
      */
     private function plan(array $buckets): array
     {
-        $planned = ['A' => [], 'B' => [], 'C' => [], 'D' => [], 'E' => []];
+        $planned = ['A' => [], 'B' => [], 'C' => [], 'D' => [], 'E' => [], 'F' => []];
         $reportPlans = [];
 
         if (in_array('A', $buckets, true)) {
@@ -687,7 +751,7 @@ final class AuditSurveyMeasurements extends Command
         }
 
         $reportIds = [];
-        foreach (array_intersect($buckets, ['B', 'C', 'D']) as $bucket) {
+        foreach (array_intersect($buckets, ['B', 'C', 'D', 'F']) as $bucket) {
             foreach ($this->items[$bucket] as $item) {
                 $reportIds[$item['report_id']] = $item['report_id'];
             }
@@ -715,7 +779,7 @@ final class AuditSurveyMeasurements extends Command
 
                 foreach ($byBucket as $bucket => $changes) {
                     $entry = ['report_id' => (int) $report->id, 'reference_code' => $report->reference_code];
-                    if ($reportPlan['field_survey_id'] !== null && in_array($bucket, ['B', 'D'], true)) {
+                    if ($reportPlan['field_survey_id'] !== null && in_array($bucket, ['B', 'D', 'F'], true)) {
                         $entry['field_survey_id'] = $reportPlan['field_survey_id'];
                     }
                     $entry['changes'] = $changes;
@@ -727,7 +791,7 @@ final class AuditSurveyMeasurements extends Command
             }
         }
 
-        foreach (['B', 'C', 'D'] as $bucket) {
+        foreach (['B', 'C', 'D', 'F'] as $bucket) {
             usort($planned[$bucket], fn (array $a, array $b): int => $a['report_id'] <=> $b['report_id']);
         }
 
@@ -761,7 +825,7 @@ final class AuditSurveyMeasurements extends Command
 
     /**
      * Combine every selected bucket's change for one report, applied in order
-     * B, D, C on a working copy so a report in several buckets is fixed once.
+     * B, D, F, C on a working copy so a report in several buckets is fixed once.
      *
      * @param  array{surveys: list<object>, source: 'uuid'|'office_link'|'none'}  $linkInfo
      * @param  list<string>  $buckets
@@ -841,6 +905,21 @@ final class AuditSurveyMeasurements extends Command
                         }
                     }
                     $set('D', $dTarget);
+                }
+            }
+        }
+
+        if (in_array('F', $buckets, true) && ! $officeAudited && ! isset($tags['affected_portion_percent'])) {
+            $dHit = $this->isPreSeparationReport($report)
+                && ! $this->isConfirmedZeroReport($report, $source)
+                && $this->allMatching($linked, fn (object $candidate): bool => $this->tinyPatchRoundedToZero($report, $candidate)) !== [];
+            $share = $dHit ? null : $this->shareRoundedToZero($report, $linked);
+            if ($share !== null) {
+                $surveyId ??= $share['survey_id'];
+                if ($share['percent'] === null) {
+                    $ambiguousBuckets['F'] = $share['reason'];
+                } else {
+                    $set('F', ['affected_portion_percent' => $share['percent']]);
                 }
             }
         }
@@ -1046,7 +1125,7 @@ final class AuditSurveyMeasurements extends Command
         }
 
         $reportIds = [];
-        foreach (array_intersect($buckets, ['B', 'C', 'D']) as $bucket) {
+        foreach (array_intersect($buckets, ['B', 'C', 'D', 'F']) as $bucket) {
             foreach ($this->items[$bucket] as $item) {
                 $reportIds[$item['report_id']] = $item['report_id'];
             }
@@ -1166,7 +1245,7 @@ final class AuditSurveyMeasurements extends Command
     /** @param  array<string, list<array<string, mixed>>>  $planned */
     private function hasPlannedChanges(array $planned): bool
     {
-        foreach (['A', 'B', 'C', 'D'] as $bucket) {
+        foreach (['A', 'B', 'C', 'D', 'F'] as $bucket) {
             if ($planned[$bucket] !== []) {
                 return true;
             }

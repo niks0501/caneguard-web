@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError } from "../../api/ApiError";
 import { axiosClient } from "../../api/axiosClient";
 import type { ReportsRepository } from "../contracts/ReportsRepository";
+import type { HarvestOutcome, HarvestOutcomeInput } from "../../domain/caneValue.types";
 import type { MonthlyReportSummary } from "../../domain/dashboard.types";
 import type { UpdateAffectedFieldsInput, UpdateAffectedFieldsResult } from "../../domain/fieldSurvey.types";
 import type {
@@ -13,6 +14,9 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FarmerCandidate,
+  FarmerLinkResult,
+  FarmerSearchInput,
   PaginatedReports,
   PossibleRecentMatches,
   ReportDetailRequest,
@@ -27,6 +31,9 @@ import { mapPossibleRecentMatches } from "./mappers/duplicate.mapper";
 import {
   mapAdvisory,
   mapAerialAnalysis,
+  mapFarmerCandidate,
+  mapHarvestOutcome,
+  mapLinkedFarmer,
   mapPaginationMeta,
   mapReportAffectedField,
   mapDetailRequest,
@@ -41,6 +48,10 @@ import {
   aerialAnalysisResponseSchema,
   aerialRemovalResponseSchema,
   detailRequestResponseSchema,
+  farmerCandidatesResponseSchema,
+  farmerLinkResponseSchema,
+  farmerUnlinkResponseSchema,
+  harvestOutcomeResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
   reportListResponseSchema,
@@ -86,6 +97,7 @@ function toQueryParams(
       filters.barangay && filters.barangay !== "all"
         ? filters.barangay
         : undefined,
+    farmer_link: filters.farmerLink,
     location:
       filters.location && filters.location !== "all"
         ? filters.location
@@ -370,6 +382,69 @@ export class ApiReportsRepository implements ReportsRepository {
     );
 
     return mapDetailRequest(detailRequestResponseSchema.parse(response.data).data);
+  }
+
+  async getFarmerSuggestions(reportId: string): Promise<FarmerCandidate[]> {
+    const response = await this.client.get(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmer-suggestions`,
+    );
+
+    return farmerCandidatesResponseSchema.parse(response.data).data.map(mapFarmerCandidate);
+  }
+
+  async searchFarmers(reportId: string, input: FarmerSearchInput): Promise<FarmerCandidate[]> {
+    const response = await this.client.get(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmer-search`,
+      {
+        params: {
+          q: input.query?.trim() || undefined,
+          barangay: input.barangay && input.barangay !== "all" ? input.barangay : undefined,
+        },
+      },
+    );
+
+    return farmerCandidatesResponseSchema.parse(response.data).data.map(mapFarmerCandidate);
+  }
+
+  async linkFarmer(reportId: string, farmerUuid: string): Promise<FarmerLinkResult> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmers`,
+      { farmer_uuid: farmerUuid },
+    );
+    const body = farmerLinkResponseSchema.parse(response.data);
+
+    return {
+      farmer: mapLinkedFarmer(body.data),
+      warnings: body.warnings,
+      changed: response.status === 201,
+    };
+  }
+
+  async unlinkFarmer(reportId: string, farmerUuid: string, reason: string): Promise<{ changed: boolean }> {
+    const response = await this.client.delete(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/farmers/${encodeURIComponent(farmerUuid)}`,
+      { data: { reason: reason.trim() } },
+    );
+
+    return { changed: farmerUnlinkResponseSchema.parse(response.data).meta.changed };
+  }
+
+  async recordHarvestOutcome(reportId: string, input: HarvestOutcomeInput): Promise<{ harvest: HarvestOutcome; created: boolean }> {
+    const url = `/api/v1/reports/${encodeURIComponent(reportId)}/harvest-outcome`;
+    const body = {
+      ...(input.fieldSurveyId === undefined ? {} : { field_survey_id: input.fieldSurveyId }),
+      unit: input.unit,
+      amount: input.amount,
+      harvest_date: input.harvestDate,
+      source: input.source,
+      note: input.note ?? null,
+    };
+    const response = input.correctCropYear === undefined
+      ? await this.client.post(url, body)
+      : await this.client.put(url, { ...body, crop_year: input.correctCropYear });
+    const data = harvestOutcomeResponseSchema.parse(response.data).data;
+
+    return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

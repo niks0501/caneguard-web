@@ -138,6 +138,14 @@ describe("parseReportListUrl", () => {
     expect(parseReportListUrl(new URLSearchParams("concern=rust")).invalid).toBe(true);
   });
 
+  it("accepts only the no-farmer-linked backfill filter", () => {
+    const state = parseReportListUrl(new URLSearchParams("farmer_link=none"));
+    expect(state.filters.farmerLink).toBe("none");
+    expect(state.hasActiveFilters).toBe(true);
+    expect(parseReportListUrl(new URLSearchParams("farmer_link=all")).invalid).toBe(true);
+    expect(parseReportListUrl(new URLSearchParams("")).filters.farmerLink).toBeUndefined();
+  });
+
   it("validates the date-only calendar month in the shared URL grammar", () => {
     expect(parseReportListUrl(new URLSearchParams("calendar_month=2026-09")).calendarMonth)
       .toBe("2026-09");

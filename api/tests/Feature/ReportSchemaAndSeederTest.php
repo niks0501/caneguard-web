@@ -152,7 +152,7 @@ class ReportSchemaAndSeederTest extends TestCase
         $this->assertSame('6 months', $report->crop_age);
         $this->assertSame('Class A', $report->cane_class);
         $this->assertSame('12.5000', $report->affected_area_hectares);
-        $this->assertSame('42.75', $report->affected_portion_percent);
+        $this->assertSame('42.7500', $report->affected_portion_percent);
         $this->assertSame('Observed along the eastern edge.', $report->field_notes);
         $this->assertSame('Juan Dela Cruz', $report->farmer_or_farm_owner_name);
         $this->assertSame('Negros Occidental', $report->province);

@@ -47,6 +47,7 @@ class ReportController extends Controller
             'referrals.consultReviewedBy',
             'referral.symptomFindings',
             'referrals.symptomFindings',
+            'activeFarmerLinks.farmer',
             'classScores',
             'symptoms',
             'qualityWarnings',

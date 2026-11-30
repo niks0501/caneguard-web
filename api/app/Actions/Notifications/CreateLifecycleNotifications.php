@@ -13,6 +13,8 @@ use App\Notifications\CaseAttentionNotification;
 use App\Notifications\DetailsReceivedNotification;
 use App\Notifications\DetailsRequestedNotification;
 use App\Notifications\DetailsRequestWithdrawnNotification;
+use App\Notifications\FarmerAdvisoryAvailableNotification;
+use App\Notifications\FarmerOfficeReviewCompletedNotification;
 use App\Notifications\FieldValidationAssignedNotification;
 use App\Notifications\FieldValidationAssignmentChangedNotification;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
@@ -20,9 +22,12 @@ use App\Notifications\FieldValidationCompletedNotification;
 use App\Notifications\FollowUpDueNotification;
 use App\Notifications\OfficeReviewCompletedNotification;
 use App\Security\DistrictAccess;
+use App\Security\FarmerCaseAccess;
+use App\Support\FarmerAccess;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\DatabaseNotification;
+use Illuminate\Support\Collection;
 
 class CreateLifecycleNotifications
 {
@@ -121,31 +126,41 @@ class CreateLifecycleNotifications
     {
         $report->loadMissing(['reporter']);
         $recipient = $report->reporter;
-        if ($recipient === null || $recipient->role !== User::ROLE_FIELD_REPORTER) {
-            return;
+        if ($recipient !== null && $recipient->role === User::ROLE_FIELD_REPORTER) {
+            $notification = new AdvisoryAvailableNotification(
+                $recipient->uuid,
+                $report->uuid,
+                $report->reference_code,
+                $advisory,
+                (string) $report->lock_version,
+                Report::selectionGeneration($report->advisory_selected_at),
+            );
+            $this->send($recipient, $notification);
+
+            // A database notification and the v3 status snapshot are the two
+            // agreed delivery channels. Mark the case delivered only after the
+            // durable notification exists; retries remain idempotent by key.
+            $report->newQuery()
+                ->whereKey($report->getKey())
+                ->where('advisory_id', $advisory->getKey())
+                ->where('advisory_delivery_state', Report::ADVISORY_DELIVERY_PENDING)
+                ->update([
+                    'advisory_delivery_state' => Report::ADVISORY_DELIVERY_DELIVERED,
+                    'advisory_delivered_at' => now()->utc(),
+                ]);
         }
 
-        $notification = new AdvisoryAvailableNotification(
-            $recipient->uuid,
-            $report->uuid,
-            $report->reference_code,
-            $advisory,
-            (string) $report->lock_version,
-            Report::selectionGeneration($report->advisory_selected_at),
-        );
-        $this->send($recipient, $notification);
-
-        // A database notification and the v3 status snapshot are the two
-        // agreed delivery channels. Mark the case delivered only after the
-        // durable notification exists; retries remain idempotent by key.
-        $report->newQuery()
-            ->whereKey($report->getKey())
-            ->where('advisory_id', $advisory->getKey())
-            ->where('advisory_delivery_state', Report::ADVISORY_DELIVERY_PENDING)
-            ->update([
-                'advisory_delivery_state' => Report::ADVISORY_DELIVERY_DELIVERED,
-                'advisory_delivered_at' => now()->utc(),
-            ]);
+        // Linked farmers hear about it too. Their path never touches
+        // advisory_delivery_state: that state means "delivered to the inspector".
+        foreach ($this->linkedFarmers($report) as $farmer) {
+            $this->send($farmer, new FarmerAdvisoryAvailableNotification(
+                $farmer,
+                $report->uuid,
+                $report->reference_code,
+                $advisory,
+                (string) $report->lock_version,
+            ));
+        }
     }
 
     public function detailsRequested(ReportDetailRequest $request): void
@@ -219,7 +234,35 @@ class CreateLifecycleNotifications
                 ),
             );
         }
+
+        foreach ($this->linkedFarmers($report) as $farmer) {
+            $this->send($farmer, new FarmerOfficeReviewCompletedNotification(
+                $farmer,
+                $report->uuid,
+                $report->reference_code,
+                (string) $report->lock_version,
+            ));
+        }
         $this->broadcast->handleOfficeUsers(OfficeReviewCompletedNotification::EVENT_TYPE);
+    }
+
+    /**
+     * Farmers the office has linked to this case right now. A link made after an
+     * event never replays it: recipients are read when the event happens.
+     *
+     * @return Collection<int, User>
+     */
+    private function linkedFarmers(Report $report): Collection
+    {
+        if (! FarmerAccess::notificationsEnabled()) {
+            return collect();
+        }
+
+        return User::query()
+            ->whereIn('id', $report->activeFarmerLinks()->select('farmer_user_id'))
+            ->get()
+            ->filter(fn (User $farmer): bool => FarmerCaseAccess::isEligibleFarmer($farmer))
+            ->values();
     }
 
     /**
@@ -292,7 +335,10 @@ class CreateLifecycleNotifications
         if ($report === null) {
             return;
         }
-        if ($requireCaseAccess && ! app(DistrictAccess::class)->report($recipient, $report, true)) {
+        if ($requireCaseAccess
+            && ! app(DistrictAccess::class)->report($recipient, $report, true)
+            // Farmers pass only through their own gate, and only for the two events they may receive.
+            && ! FarmerCaseAccess::allowsEvent($recipient, $report, $data['event_type'] ?? null)) {
             return;
         }
 

@@ -18,6 +18,7 @@ import { UnsavedWorkProvider } from "../components/ui/UnsavedWorkGuard";
 import { NotFoundPage } from "../pages/NotFoundPage";
 import { MonitoringWorkspacePage } from "../pages/MonitoringWorkspacePage";
 import { FarmerRequestsPage } from "../pages/FarmerRequestsPage";
+import { NotificationsPage } from "../pages/NotificationsPage";
 import { TodoPage } from "../pages/TodoPage";
 import { FarmerBroadcastsPage } from "../pages/FarmerBroadcastsPage";
 import { LoginPage } from "../pages/LoginPage";
@@ -34,6 +35,7 @@ import { DevicesSettings } from "../pages/settings/DevicesSettings";
 import { EmailSettings } from "../pages/settings/EmailSettings";
 import { PasswordSettings } from "../pages/settings/PasswordSettings";
 import { ProfileSettings } from "../pages/settings/ProfileSettings";
+import { YieldReferenceSettings } from "../pages/settings/YieldReferenceSettings";
 import { AerialAnalysisSettings } from "../components/reports/AerialAnalysisSettings";
 import { WeeklyReportingSettings } from "../components/reports/WeeklyReportingSettings";
 import { AppErrorFallback } from "./AppErrorBoundary";
@@ -82,6 +84,7 @@ export const appRoutes: RouteObject[] = [
                   { path: "reports/print", element: <PrintableReportsPage /> },
                   { path: "monitoring", element: <MonitoringWorkspacePage /> },
                   { path: "todo", element: <TodoPage /> },
+                  { path: "notifications", element: <NotificationsPage /> },
                   { path: "farmer-requests", element: <FarmerRequestsPage /> },
                   { path: "needs-assessment", element: <Navigate replace to={routes.todo} /> },
                   { path: "farmer-broadcasts", element: <FarmerBroadcastsPage /> },
@@ -101,6 +104,7 @@ export const appRoutes: RouteObject[] = [
                         children: [
                           { path: "weekly-reporting", element: <WeeklyReportingSettings /> },
                           { path: "aerial-analysis", element: <AerialAnalysisSettings /> },
+                          { path: "yield-reference", element: <YieldReferenceSettings /> },
                           { path: "official-recipients", element: <Navigate replace to={routes.settingsSection("weekly-reporting")} /> },
                         ],
                       },

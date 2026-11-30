@@ -49,6 +49,8 @@ final class ReportFilterRules
                 'sometimes',
                 Rule::in(Report::workflowStatuses()),
             ],
+            // Backfill queue: cases that name a farmer but have no linked farmer account.
+            'farmer_link' => ['sometimes', Rule::in(['none'])],
             'reviewer' => [
                 'sometimes',
                 'uuid',

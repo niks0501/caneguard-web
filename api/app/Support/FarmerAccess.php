@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\User;
+use App\Security\DistrictAccess;
 
 /**
  * What a farmer's Mobile token may do. Farmers never receive an inspector
@@ -17,6 +18,9 @@ final class FarmerAccess
 
     public const ADVISORY = 'farmer:advisory';
 
+    /** Read the advice and review updates for cases the office linked this farmer to. */
+    public const NOTIFICATION = 'farmer:notification';
+
     public static function inquiriesEnabled(): bool
     {
         return (bool) config('caneguard.farmer.inquiries_enabled');
@@ -27,13 +31,20 @@ final class FarmerAccess
         return (bool) config('caneguard.farmer.advisories_enabled');
     }
 
+    public static function notificationsEnabled(): bool
+    {
+        return (bool) config('caneguard.farmer.notifications_enabled');
+    }
+
     /** @return array<int, string> */
     public static function abilities(): array
     {
         return [
             self::ACCOUNT_SECURITY,
+            DistrictAccess::DEVICE_WRITE,
             ...(self::inquiriesEnabled() ? [self::INQUIRY] : []),
             ...(self::advisoriesEnabled() ? [self::ADVISORY] : []),
+            ...(self::notificationsEnabled() ? [self::NOTIFICATION] : []),
         ];
     }
 
@@ -41,7 +52,7 @@ final class FarmerAccess
     public static function capabilities(User $user): array
     {
         return $user->role === User::ROLE_FARMER
-            ? array_values(array_diff(self::abilities(), [self::ACCOUNT_SECURITY]))
+            ? array_values(array_diff(self::abilities(), [self::ACCOUNT_SECURITY, DistrictAccess::DEVICE_WRITE]))
             : [];
     }
 }

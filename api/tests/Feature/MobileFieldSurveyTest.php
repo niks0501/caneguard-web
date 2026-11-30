@@ -562,6 +562,51 @@ class MobileFieldSurveyTest extends TestCase
         ];
     }
 
+    public function test_farmer_truckloads_and_reference_version_are_optional_and_stored(): void
+    {
+        $this->loginInspector();
+        $payload = $this->payload() + ['farmer_reported_truckloads' => 3, 'cane_reference_version' => 1];
+        $this->postJson(self::ENDPOINT, $payload)->assertCreated();
+        $survey = FieldSurvey::query()->sole();
+        $this->assertSame(3, $survey->farmer_reported_truckloads);
+        $this->assertSame(1, $survey->cane_reference_version);
+
+        $older = $this->payload();
+        $this->postJson(self::ENDPOINT, $older)->assertCreated();
+        $legacy = FieldSurvey::query()->where('client_uuid', $older['client_uuid'])->sole();
+        $this->assertNull($legacy->farmer_reported_truckloads);
+        $this->assertNull($legacy->cane_reference_version);
+
+        $explicitNull = $this->payload() + ['farmer_reported_truckloads' => null, 'cane_reference_version' => null];
+        $this->postJson(self::ENDPOINT, $explicitNull)->assertCreated();
+        $zero = $this->payload() + ['farmer_reported_truckloads' => 0];
+        $this->postJson(self::ENDPOINT, $zero)->assertCreated();
+        $this->assertSame(0, FieldSurvey::query()->where('client_uuid', $zero['client_uuid'])->value('farmer_reported_truckloads'));
+    }
+
+    #[DataProvider('badTruckloads')]
+    public function test_farmer_truckloads_outside_0_to_500_or_not_whole_are_rejected(mixed $value): void
+    {
+        $this->loginInspector();
+        $this->postJson(self::ENDPOINT, $this->payload() + ['farmer_reported_truckloads' => $value])
+            ->assertUnprocessable()->assertJsonValidationErrors('farmer_reported_truckloads');
+        $this->assertSame(0, FieldSurvey::query()->count());
+    }
+
+    public static function badTruckloads(): array
+    {
+        return [[501], [-1], [2.5], ['three']];
+    }
+
+    public function test_a_replay_keeps_the_original_farmer_figure(): void
+    {
+        $this->loginInspector();
+        $payload = $this->payload() + ['farmer_reported_truckloads' => 3, 'cane_reference_version' => 1];
+        $this->postJson(self::ENDPOINT, $payload)->assertCreated();
+        $this->postJson(self::ENDPOINT, [...$payload, 'farmer_reported_truckloads' => 9])->assertSuccessful();
+        $this->assertSame(3, FieldSurvey::query()->sole()->farmer_reported_truckloads);
+    }
+
     private function loginInspector(array $abilities = ['report:submit']): User
     {
         Auth::forgetGuards();

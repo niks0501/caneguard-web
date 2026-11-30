@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\Reports\CloseOpenDetailRequests;
 use App\Contracts\MobileReportUploadContract;
 use App\Contracts\MobileReportUploadV2Contract;
 use App\Contracts\ReportLifecycleContract;
@@ -27,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'client_uuid',
     'scan_record_client_uuid',
     'field_survey_client_uuid',
+    'farmer_link_outcome',
+    'farmer_link_reason_code',
+    'farmer_link_message',
     'barangay',
     'farmer_or_farm_owner_name',
     'province',
@@ -97,6 +101,12 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Report extends Model
 {
+    public const FARMER_LINK_LINKED = 'linked';
+
+    public const FARMER_LINK_REJECTED = 'rejected';
+
+    public const FARMER_LINK_NOT_REQUESTED = 'not_requested';
+
     /** @use HasFactory<ReportFactory> */
     use HasFactory, HasUuids;
 
@@ -185,6 +195,7 @@ class Report extends Model
 
     public const CASE_STATE_OPEN = 'open';
 
+    /** Close through Eloquent only: query-builder mass updates bypass the `updated` event that closes open detail requests. */
     public const CASE_STATE_CLOSED = 'closed';
 
     public const VERIFICATION_OUTCOME_NOT_DETERMINED = 'not_determined';
@@ -333,6 +344,14 @@ class Report extends Model
                 if ($report->getAttribute($attribute) === null) {
                     $report->setAttribute($attribute, $value);
                 }
+            }
+        });
+
+        // Every close path ends here, inside the transaction and row lock the
+        // path already holds, so no path can leave a request open on a closed case.
+        static::updated(function (self $report): void {
+            if ($report->wasChanged('case_state') && $report->case_state === self::CASE_STATE_CLOSED) {
+                app(CloseOpenDetailRequests::class)->handle($report, now()->utc());
             }
         });
 
@@ -905,6 +924,17 @@ class Report extends Model
     }
 
     /**
+     * Only one request per case can be open, so the latest is the open one
+     * whenever one exists.
+     *
+     * @return HasOne<ReportDetailRequest, $this>
+     */
+    public function latestDetailRequest(): HasOne
+    {
+        return $this->hasOne(ReportDetailRequest::class)->latestOfMany();
+    }
+
+    /**
      * Office requests for skipped optional details, latest first.
      *
      * @return HasMany<ReportDetailRequest, $this>
@@ -924,6 +954,26 @@ class Report extends Model
         return $this->hasMany(ReportReviewEvent::class)
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    /**
+     * Every farmer ever linked to this case, active or unlinked.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function farmerLinks(): HasMany
+    {
+        return $this->hasMany(ReportFarmer::class)->orderBy('linked_at')->orderBy('id');
+    }
+
+    /**
+     * Farmers currently connected to this case.
+     *
+     * @return HasMany<ReportFarmer, $this>
+     */
+    public function activeFarmerLinks(): HasMany
+    {
+        return $this->farmerLinks()->where('state', ReportFarmer::STATE_ACTIVE);
     }
 
     /**
@@ -951,7 +1001,7 @@ class Report extends Model
             'plot_area_measurement' => 'string',
             'affected_area_hectares' => 'decimal:4',
             'affected_area_measurement' => 'string',
-            'affected_portion_percent' => 'decimal:2',
+            'affected_portion_percent' => 'decimal:4',
             'affected_portion_measurement' => 'string',
             'field_notes' => 'string',
             'mismatch_reported' => 'boolean',

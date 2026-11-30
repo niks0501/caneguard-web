@@ -28,8 +28,8 @@ class MobileReportUploadV3ContractTest extends TestCase
         $this->assertTrue($survey['nullable']);
 
         // Same-major widening: optional plot area and a measured affected area of 0.
-        $added = ['field_survey_client_uuid', 'plot_area_hectares', 'plot_area_measurement'];
-        foreach (['plot_area_hectares', 'plot_area_measurement'] as $name) {
+        $added = ['field_survey_client_uuid', 'plot_area_hectares', 'plot_area_measurement', 'farmer_user_uuid'];
+        foreach (['plot_area_hectares', 'plot_area_measurement', 'farmer_user_uuid'] as $name) {
             $this->assertFalse($v3['fields'][$name]['required'], "{$name} must stay optional");
         }
         $this->assertSame(0, $v3['fields']['affected_area_hectares']['minimum']);
@@ -42,6 +42,7 @@ class MobileReportUploadV3ContractTest extends TestCase
         }
         foreach (['description'] as $documentation) {
             unset($fields['affected_area_hectares'][$documentation]);
+            unset($fields['affected_portion_percent'][$documentation]);
         }
         unset($expected['affected_area_hectares']['exclusive_minimum']);
         $expected['affected_area_hectares']['minimum'] = 0;

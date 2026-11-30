@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Actions\Auth\RecordSecurityAudit;
 use App\Http\Controllers\Controller;
 use App\Models\Advisory;
 use App\Models\FarmerInquiry;
 use App\Models\FarmerInquiryReply;
+use App\Models\SecurityAudit;
 use App\Support\FarmerInquiryPresenter;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,32 +26,78 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class FarmerInquiryController extends Controller
 {
+    private const STATUSES = [FarmerInquiry::STATUS_NEW, FarmerInquiry::STATUS_REVIEWING, FarmerInquiry::STATUS_REPLIED];
+
+    private const EXPORT_HEADERS = ['submitted_at', 'farmer_name', 'barangay', 'landmark', 'concern', 'status', 'notes', 'replied_at'];
+
     private const WITH = ['farmer', 'photos', 'replies.author', 'reviewer'];
 
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', FarmerInquiry::class);
         $input = $request->validate([
-            'status' => ['sometimes', 'nullable', 'string', Rule::in([FarmerInquiry::STATUS_NEW, FarmerInquiry::STATUS_REVIEWING, FarmerInquiry::STATUS_REPLIED])],
-            'barangay' => ['sometimes', 'nullable', 'string', Rule::in(LocationReferenceController::barangayScope())],
+            ...$this->filterRules(),
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
-        $query = FarmerInquiry::query()->with(self::WITH);
+        // Search and barangay narrow both the rows and the per-status counts; status narrows the rows only.
+        $scoped = $this->scoped($input);
+        $counts = (clone $scoped)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $query = (clone $scoped)->with(self::WITH);
         if (! empty($input['status'])) {
             $query->where('status', $input['status']);
         }
-        if (! empty($input['barangay'])) {
-            $query->where('barangay', $input['barangay']);
-        }
-        // Waiting requests first, oldest first, so none is buried.
-        $page = $query->orderByRaw("case when status = 'replied' then 1 else 0 end")
-            ->orderByRaw("case when status = 'replied' then -id else id end")
-            ->paginate(25, page: $input['page'] ?? 1);
+        $this->applySort($query, $input['sort'] ?? 'waiting');
+        $page = $query->paginate(25, page: $input['page'] ?? 1);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::office($inquiry))->all(),
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(),
-                'waiting' => FarmerInquiry::query()->where('status', '!=', FarmerInquiry::STATUS_REPLIED)->count()],
+                'waiting' => FarmerInquiry::query()->where('status', '!=', FarmerInquiry::STATUS_REPLIED)->count(),
+                'counts' => collect(self::STATUSES)->mapWithKeys(fn (string $status) => [$status => (int) ($counts[$status] ?? 0)])->all()],
+        ]);
+    }
+
+    /** Streams every request that matches the same filters and sort as the queue, not one page. */
+    public function export(Request $request, RecordSecurityAudit $audits): StreamedResponse
+    {
+        Gate::authorize('viewAny', FarmerInquiry::class);
+        $input = $request->validate($this->filterRules());
+        $query = $this->scoped($input)->with('farmer');
+        if (! empty($input['status'])) {
+            $query->where('status', $input['status']);
+        }
+        $this->applySort($query, $input['sort'] ?? 'waiting');
+        // The search text can be a farmer's name, so the audit keeps only that one was used.
+        $audits->handle(SecurityAudit::ACTION_FARMER_REQUESTS_EXPORT, SecurityAudit::OUTCOME_SUCCESS, actor: $request->user(), metadata: [
+            'status' => $input['status'] ?? null,
+            'barangay' => $input['barangay'] ?? null,
+            'searched' => trim((string) ($input['search'] ?? '')) !== '',
+            'sort' => $input['sort'] ?? 'waiting',
+            'rows' => (clone $query)->reorder()->count(),
+        ]);
+
+        return response()->streamDownload(function () use ($query): void {
+            $output = fopen('php://output', 'wb');
+            if ($output === false) {
+                return;
+            }
+            fputcsv($output, self::EXPORT_HEADERS);
+            foreach ($query->lazy(500) as $inquiry) {
+                fputcsv($output, array_map($this->neutralizeSpreadsheetFormula(...), [
+                    $this->manilaTime($inquiry->created_at),
+                    $inquiry->farmer?->name ?? '',
+                    $inquiry->barangay,
+                    $inquiry->landmark ?? '',
+                    $inquiry->concern ?? '',
+                    $inquiry->status,
+                    $inquiry->note ?? '',
+                    $this->manilaTime($inquiry->replied_at),
+                ]));
+            }
+            fclose($output);
+        }, 'caneguard-farmer-requests-'.now('Asia/Manila')->format('Y-m-d').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Cache-Control' => 'no-store, private',
         ]);
     }
 
@@ -123,6 +173,60 @@ class FarmerInquiryController extends Controller
             'Cache-Control' => 'private, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
         ]);
+    }
+
+    /** @return array<string, mixed> */
+    private function filterRules(): array
+    {
+        return [
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(self::STATUSES)],
+            'barangay' => ['sometimes', 'nullable', 'string', Rule::in(LocationReferenceController::barangayScope())],
+            'search' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'sort' => ['sometimes', 'nullable', 'string', Rule::in(['waiting', '-created_at'])],
+        ];
+    }
+
+    /** Barangay and search filters, shared by the queue, its counts and the export. */
+    private function scoped(array $input): Builder
+    {
+        $scoped = FarmerInquiry::query();
+        if (! empty($input['barangay'])) {
+            $scoped->where('barangay', $input['barangay']);
+        }
+        $search = trim((string) ($input['search'] ?? ''));
+        if ($search !== '') {
+            $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+            $scoped->where(fn ($q) => $q->where('landmark', 'like', $term)
+                ->orWhereHas('farmer', fn ($farmer) => $farmer->where('name', 'like', $term)));
+        }
+
+        return $scoped;
+    }
+
+    private function applySort(Builder $query, string $sort): void
+    {
+        if ($sort === '-created_at') {
+            $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+
+            return;
+        }
+        // Waiting requests first, oldest first, so none is buried.
+        $query->orderByRaw("case when status = 'replied' then 1 else 0 end")
+            ->orderByRaw("case when status = 'replied' then -id else id end");
+    }
+
+    private function manilaTime(?\DateTimeInterface $time): string
+    {
+        return $time === null ? '' : CarbonImmutable::instance($time)->timezone('Asia/Manila')->format('Y-m-d h:i A');
+    }
+
+    private function neutralizeSpreadsheetFormula(mixed $value): mixed
+    {
+        if (! is_string($value) || $value === '') {
+            return $value;
+        }
+
+        return in_array($value[0], ['=', '+', '-', '@', "\t", "\r", "\n"], true) ? "'".$value : $value;
     }
 
     /** Only reviewed guidance reaches a farmer: never a draft, a retired or an archived one. */

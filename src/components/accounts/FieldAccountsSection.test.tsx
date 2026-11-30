@@ -7,6 +7,7 @@ import { ApiError } from "../../api/ApiError";
 import { useAuth } from "../../auth/useAuth";
 import * as api from "../../services/accountsAdmin.api";
 import { adminAccount } from "../../test/accountFixtures";
+import { ToastProvider } from "../ui/ToastRegion";
 import { FieldAccountsSection } from "./FieldAccountsSection";
 
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
@@ -18,11 +19,17 @@ const unverified: api.FieldAccount = { ...disabled, uuid: "00000000-0000-4000-80
 const pending: api.FieldAccount = { ...active, uuid: "00000000-0000-4000-8000-000000000304", name: "Pending Sample", email_verified: false, invite_pending: true };
 const meta = { page: 1, per_page: 25, total: 1 };
 function renderSection() {
-  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FieldAccountsSection /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><FieldAccountsSection /></ToastProvider></MemoryRouter></QueryClientProvider>);
+}
+/** Opens a row's ⋯ menu and picks an item, or clicks the row's primary button. */
+async function pick(user: ReturnType<typeof userEvent.setup>, name: string, item: string) {
+  await user.click(await screen.findByRole("button", { name: `More actions for ${name}` }));
+  await user.click(within(screen.getByRole("list", { name: `Actions for ${name}` })).getByRole("button", { name: item }));
 }
 async function confirm(label: string, password = "synthetic-password") {
   const user = userEvent.setup();
-  await user.click(await screen.findByRole("button", { name: label }));
+  if (label.startsWith("Admit")) await user.click(await screen.findByRole("button", { name: label }));
+  else await pick(user, label.replace(/^(Disable|Re-enable) /, ""), label.startsWith("Disable") ? "Disable account" : "Re-enable account");
   const dialog = await screen.findByRole("dialog");
   await user.type(within(dialog).getByLabelText("Office reference"), " REF-1 ");
   await user.type(within(dialog).getByLabelText("Your current password"), password);
@@ -39,16 +46,37 @@ describe("Field accounts", () => {
     renderSection();
     await screen.findByText("Field Sample");
     await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "field@");
-    await waitFor(() => expect(api.listFieldAccounts).toHaveBeenLastCalledWith(1, "field@", expect.anything()));
+    await waitFor(() => expect(api.listFieldAccounts).toHaveBeenLastCalledWith({ page: 1, search: "field@", sort: "name" }, expect.anything()));
   });
   // Proposal; proves P10 "per-row history link reusing /events" (the detail page reads /events).
-  it("links each row to that account's history", async () => {
+  it("keeps History in the row menu instead of a button of its own", async () => {
     renderSection();
-    expect(await screen.findByRole("link", { name: "History for Field Sample" })).toHaveAttribute("href", `/accounts/${active.uuid}`);
+    await screen.findByText("Field Sample");
+    expect(screen.queryByRole("link", { name: "History for Field Sample" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "More actions for Field Sample" }));
+    const menu = screen.getByRole("list", { name: "Actions for Field Sample" });
+    expect(within(menu).getAllByRole("button").map(node => node.textContent)).toEqual(["History", "Disable account"]);
+  });
+  it("highlights the search match in the name and email", async () => {
+    renderSection();
+    await screen.findByText("Field Sample");
+    await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "field");
+    await waitFor(() => expect(screen.getAllByText(/^field$/i, { selector: "mark" }).length).toBeGreaterThanOrEqual(2));
+  });
+  it("shows a first-load skeleton, then keeps rows while the next search loads", async () => {
+    renderSection();
+    expect(document.querySelector(".skeleton-rows")).not.toBeNull();
+    await screen.findByText("Field Sample");
+    vi.mocked(api.listFieldAccounts).mockReturnValue(new Promise(() => {}));
+    await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "x");
+    expect(await screen.findByText("Updating…")).toBeInTheDocument();
+    expect(screen.getByText("Field Sample")).toBeInTheDocument();
+    expect(document.querySelector(".skeleton-rows")).toBeNull();
   });
   it("gives the office reference a placeholder and hint", async () => {
     renderSection();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Disable Field Sample" }));
+    const user = userEvent.setup();
+    await pick(user, "Field Sample", "Disable account");
     const field = within(await screen.findByRole("dialog")).getByLabelText("Office reference");
     expect(field).toHaveAttribute("placeholder", "e.g. SRA-2026-114");
     expect(field).toHaveAccessibleDescription(/Memo or ticket number/);
@@ -100,8 +128,9 @@ describe("Field accounts", () => {
     renderSection();
     expect(await screen.findByText("Legacy or unsupported identity requires controlled operator reconciliation.")).toBeInTheDocument();
     expect(screen.getByText("Email not verified. Staff issuance is unavailable.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Disable Unassigned Sample" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Re-enable Unverified Sample" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Admit Unassigned Sample" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "More actions for Unassigned Sample" }));
+    expect(within(screen.getByRole("list", { name: "Actions for Unassigned Sample" })).queryByRole("button", { name: /Disable|Re-enable/ })).not.toBeInTheDocument();
   });
   it("shows Invite pending instead of Active for an unverified inspector and resends the link", async () => {
     vi.mocked(api.listFieldAccounts).mockResolvedValue({ data: [pending], meta });

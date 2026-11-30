@@ -16,6 +16,7 @@ class ReportListResource extends JsonResource
             'reporter' => [
                 'uuid' => $this->reporter->uuid,
                 'name' => $this->reporter->name,
+                'role' => $this->reporter->role,
             ],
             'barangay' => $this->barangay,
             'farmer_or_farm_owner_name' => $this->farmer_or_farm_owner_name,
@@ -44,6 +45,9 @@ class ReportListResource extends JsonResource
                 : (float) $this->affected_area_hectares,
             'affected_area_measurement' => $this->resource->affectedAreaMeasurement(),
             'scheduled_revisit' => (bool) $this->scheduled_revisit,
+            'affected_portion_percent' => $this->affected_portion_percent === null
+                ? null
+                : (float) $this->affected_portion_percent,
             'affected_portion_measurement' => $this->resource->affectedPortionMeasurement(),
             'follow_up' => [
                 'due_on' => $this->fieldValidationAssignment?->target_visit_date?->format('Y-m-d'),
@@ -56,12 +60,29 @@ class ReportListResource extends JsonResource
             'attention_band' => $this->attention_band,
             'attention_band_reasons' => $this->attention_band_reasons ?? [],
             'identification_gap' => app(AssessIdentificationGap::class)->handle($this->resource),
+            'detail_request' => $this->whenLoaded('latestDetailRequest', fn (): ?array => $this->detailRequestChip()),
             'version' => $this->lock_version,
             'image_url' => $this->image_path === null || $this->image_path === '' ? null : route(
                 'api.v1.reports.image',
                 ['report' => $this->uuid],
                 false,
             ),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function detailRequestChip(): ?array
+    {
+        $request = $this->latestDetailRequest;
+        $flag = $request?->queueFlag($this->resource);
+
+        return $flag === null ? null : [
+            'flag' => $flag,
+            'fields' => $request->fields,
+            'requested_at' => $request->requested_at?->utc()->toISOString(),
+            'answered_at' => $request->answered_at?->utc()->toISOString(),
         ];
     }
 

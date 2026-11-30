@@ -18,7 +18,19 @@ export interface CaseMoreMenuItem {
  * outside closes it, focus leaving it closes it, and Escape or a choice
  * returns focus to the trigger.
  */
-export function CaseMoreMenu({ items, label = "More" }: { items: CaseMoreMenuItem[]; label?: string }) {
+export function CaseMoreMenu({
+  items,
+  label = "More",
+  triggerAriaLabel,
+  listAriaLabel = "Case actions",
+}: {
+  items: CaseMoreMenuItem[];
+  label?: string;
+  /** Names the trigger when its visible text is not enough, e.g. a row's "⋯". */
+  triggerAriaLabel?: string;
+  /** Names the list of actions. Defaults to the case header's wording. */
+  listAriaLabel?: string;
+}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +69,7 @@ export function CaseMoreMenu({ items, label = "More" }: { items: CaseMoreMenuIte
         ref={triggerRef}
         type="button"
         className="button button--secondary case-more__trigger"
+        aria-label={triggerAriaLabel}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
         onClick={() => setOpen((current) => !current)}
@@ -65,7 +78,7 @@ export function CaseMoreMenu({ items, label = "More" }: { items: CaseMoreMenuIte
         <ChevronDown aria-hidden="true" />
       </button>
       {open ? (
-        <ul id={listId} className="case-more__list" aria-label="Case actions">
+        <ul id={listId} className="case-more__list" aria-label={listAriaLabel}>
           {items.map((item) => (
             <li key={item.key}>
               {item.href ? (

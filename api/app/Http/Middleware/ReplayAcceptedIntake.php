@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\Reports\PersistReport;
+use App\Http\Resources\MobileReportUploadV3Resource;
 use App\Models\FieldSurvey;
 use App\Models\FieldValidationAssignment;
 use App\Models\FieldValidationCompletion;
@@ -90,7 +92,19 @@ final class ReplayAcceptedIntake
             $identity['field_survey_client_uuid'] = $report->field_survey_client_uuid;
         }
 
-        return $this->receipt(['data' => ['identity' => $identity]], $report->created_at);
+        $body = ['data' => ['identity' => $identity]];
+
+        if ($request->is('api/v3/*') && ($farmerLink = MobileReportUploadV3Resource::farmerLink($report)) !== null) {
+            $body['data']['farmer_link'] = $farmerLink;
+            if ($report->farmer_link_outcome === Report::FARMER_LINK_REJECTED) {
+                $body['meta'] = ['warnings' => [[
+                    'code' => PersistReport::FARMER_LINK_REJECTED,
+                    'message' => (string) $report->farmer_link_message,
+                ]]];
+            }
+        }
+
+        return $this->receipt($body, $report->created_at);
     }
 
     private function survey(Request $request, Closure $next, int|string $userId, string $key): Response

@@ -44,4 +44,16 @@ class ReportPolicy
     {
         return $this->view($user, $report);
     }
+
+    /** Connecting a registered farmer to a case is an office decision (reviewer or admin). */
+    public function manageFarmers(User $user, Report $report): bool
+    {
+        return $user->hasWebAccess() && $user->isOfficeUser();
+    }
+
+    /** A harvest is a record about the field, written by the office. It works on closed cases. */
+    public function recordHarvest(User $user, Report $report): bool
+    {
+        return $this->view($user, $report) && $user->isOfficeUser();
+    }
 }

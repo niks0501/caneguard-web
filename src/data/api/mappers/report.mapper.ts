@@ -1,8 +1,11 @@
 import type {
+  SubmitterRole,
   AerialAnalysis,
   Advisory,
   DiseaseReport,
+  FarmerCandidate,
   IdentificationGap,
+  LinkedFarmer,
   PaginationMeta,
   ReportCaseHistory,
   ReportDetailRequest,
@@ -10,13 +13,75 @@ import type {
 import type { InspectorBoundaryAttachment, ReportAffectedField } from "../../../domain/fieldSurvey.types";
 import type {
   AdvisoryDto,
+  FarmerCandidateDto,
+  HarvestOutcomeDto,
+  LinkedFarmerDto,
   ReportDetailDto,
   ReportDetailRequestDto,
   ReportListItemDto,
   ReportListResponseDto,
 } from "../schemas/report.schema";
 import { env } from "../../../config/env";
+import { submitterRoleLabels } from "../../../domain/report.metadata";
+import type { CaneValue, HarvestOutcome } from "../../../domain/caneValue.types";
 import { mapReportLifecycle } from "./lifecycle.mapper";
+
+export function mapHarvestOutcome(dto: HarvestOutcomeDto): HarvestOutcome {
+  return {
+    id: dto.id,
+    fieldSurveyId: dto.field_survey_id,
+    lineageRootId: dto.lineage_root_id,
+    cropYear: dto.crop_year,
+    cropYearLabel: dto.crop_year_label,
+    tonnes: dto.tonnes,
+    tonnesPerHectare: dto.tonnes_per_hectare,
+    enteredUnit: dto.entered_unit,
+    enteredAmount: dto.entered_amount,
+    truckloadTonnes: dto.truckload_t,
+    harvestDate: dto.harvest_date,
+    source: dto.source,
+    note: dto.note,
+    plotHectares: dto.plot_hectares,
+    estimatedTonnes: dto.estimated_tonnes,
+    shortfallTonnes: dto.shortfall_tonnes,
+    recordedByName: dto.recorded_by?.name ?? null,
+    recordedAt: dto.recorded_at,
+  };
+}
+
+function mapCaneValue(dto: NonNullable<ReportDetailDto["cane_value"]>): CaneValue {
+  return {
+    fieldSurveyIds: dto.field_survey_ids,
+    estimatedYield: dto.estimated_yield.status === "estimated"
+      ? {
+          status: "estimated",
+          plotHectares: dto.estimated_yield.plot_hectares,
+          tonnes: dto.estimated_yield.tonnes,
+          truckloads: dto.estimated_yield.truckloads,
+        }
+      : { status: "not_estimated", reason: dto.estimated_yield.reason },
+    exposure: dto.exposure.status === "estimated"
+      ? {
+          status: "estimated",
+          affectedHectares: dto.exposure.affected_hectares,
+          tonnes: dto.exposure.tonnes,
+          phpLow: dto.exposure.php_low,
+          phpHigh: dto.exposure.php_high,
+        }
+      : { status: "not_estimated", reason: dto.exposure.reason },
+    fields: dto.fields.map((field) => ({
+      lineageRootId: field.lineage_root_id,
+      fieldSurveyId: field.field_survey_id,
+      plotHectares: field.plot_hectares,
+      farmerReported: field.farmer_reported,
+    })),
+    actualLoss: dto.actual_loss.status === "recorded"
+      ? { status: "recorded", caption: dto.actual_loss.caption, harvests: dto.actual_loss.harvests.map(mapHarvestOutcome) }
+      : { status: "not_recorded" },
+    referenceSet: { version: dto.reference_set.version, recordedAt: dto.reference_set.recorded_at },
+    missingKeys: dto.missing_keys,
+  };
+}
 
 const humanize = (value: string) =>
   value
@@ -92,6 +157,28 @@ export function mapDetailRequest(dto: ReportDetailRequestDto): ReportDetailReque
   };
 }
 
+export function mapLinkedFarmer(dto: LinkedFarmerDto): LinkedFarmer {
+  return {
+    uuid: dto.uuid,
+    name: dto.name,
+    barangay: dto.barangay,
+    maskedEmail: dto.masked_email ?? null,
+    method: dto.method,
+    linkedAt: dto.linked_at,
+  };
+}
+
+export function mapFarmerCandidate(dto: FarmerCandidateDto): FarmerCandidate {
+  return {
+    uuid: dto.uuid,
+    name: dto.name,
+    barangay: dto.barangay,
+    maskedEmail: dto.masked_email ?? null,
+    barangayMatch: dto.barangay_match,
+    ...(dto.linked === undefined ? {} : { linked: dto.linked }),
+  };
+}
+
 function mapCaseHistory(dto: ReportDetailDto["case_history"]): ReportCaseHistory | undefined {
   if (!dto) return undefined;
 
@@ -144,6 +231,12 @@ function mapMachineFacts(dto: {
   };
 }
 
+/** A missing role keeps today's behaviour (field reporter); a role this client does not know is `unknown`. */
+export function mapSubmitterRole(role: string | undefined): SubmitterRole {
+  if (role === undefined) return "field_reporter";
+  return Object.hasOwn(submitterRoleLabels, role) && role !== "unknown" ? (role as SubmitterRole) : "unknown";
+}
+
 export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
   return {
     uuid: dto.uuid,
@@ -156,7 +249,8 @@ export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
     observedAt: dto.observed_at ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
+    detailRequestFlag: dto.detail_request?.flag,
     capturedAt: dto.captured_at,
     submittedAt: dto.submitted_at,
     firstReviewedAt: dto.first_reviewed_at ?? undefined,
@@ -310,7 +404,7 @@ export function mapReportDetail(
     municipality: dto.observations.municipality ?? undefined,
     submittedByName: dto.reporter.name,
     submitterUuid: dto.reporter.uuid,
-    submitterRole: "field_reporter",
+    submitterRole: mapSubmitterRole(dto.reporter.role),
     capturedAt: dto.timestamps.captured_at,
     observedAt: dto.timestamps.observed_at ?? undefined,
     submittedAt: dto.timestamps.submitted_at,
@@ -362,6 +456,7 @@ export function mapReportDetail(
     machineFacts: mapMachineFacts(dto.machine_facts),
     caseHistory: mapCaseHistory(dto.case_history),
     detailRequests: dto.detail_requests?.map(mapDetailRequest),
+    farmers: dto.farmers?.map(mapLinkedFarmer),
     attentionBand: dto.attention_band ?? null,
     attentionBandReasons: dto.attention_band_reasons ?? [],
     identificationGap: mapIdentificationGap(dto.identification_gap),
@@ -495,6 +590,7 @@ export function mapReportDetail(
       reason: audit.reason,
     })),
     affectedFields: dto.affected_fields?.map(mapReportAffectedField) ?? [],
+    caneValue: dto.cane_value ? mapCaneValue(dto.cane_value) : undefined,
     aerialAnalyses: dto.aerial_analyses?.map(mapAerialAnalysis),
     inspectorAttachment: dto.inspector_attachment ? mapInspectorAttachment(dto.inspector_attachment) : null,
     canonicalLinkage: dto.duplicate_linkage

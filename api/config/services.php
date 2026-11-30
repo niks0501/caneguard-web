@@ -35,4 +35,13 @@ return [
         ],
     ],
 
+    // Expo push. Disabled by default so dev and test never reach Expo.
+    'expo' => [
+        'enabled' => (bool) env('EXPO_PUSH_ENABLED', false),
+        'access_token' => env('EXPO_ACCESS_TOKEN'),
+        'url' => env('EXPO_PUSH_URL', 'https://exp.host/--/api/v2/push/send'),
+        // Events of one type within this window become one push.
+        'burst_window_seconds' => (int) env('EXPO_PUSH_BURST_WINDOW', 30),
+    ],
+
 ];

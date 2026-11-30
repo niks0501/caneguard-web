@@ -5,7 +5,7 @@ import { useAuth } from "../auth/useAuth";
 import { routes } from "../app/routes";
 import { BackLink } from "../components/layout/BackLink";
 import { PageContent, PageHeader } from "../components/layout/Page";
-import { AccountAccessTable } from "../components/accounts/AccountAccessTable";
+import { AccountAccessInline } from "../components/accounts/AccountAccessInline";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { formatDateTime } from "../lib/formatters";
 import type { Account } from "../services/accountsAdmin.api";
@@ -27,7 +27,7 @@ export function AccountDetailPage() {
         <dt>Role</dt><dd>{account.role === "farmer" ? "Farmer" : "Field inspector"}</dd>
         {account.role === "farmer" ? <><dt>Home barangay</dt><dd>{account.barangay ?? "Not set"}</dd></> : null}
         <dt>Account</dt><dd>{account.is_active ? "Enabled" : "Disabled"}</dd>
-      </dl> : <AccountAccessTable accounts={[{ ...account, role: account.role as Account["role"] }]} onSaved={async () => { await client.invalidateQueries({ queryKey: ["accounts"] }); }} />}
+      </dl> : <AccountAccessInline accounts={[{ ...account, role: account.role as Account["role"] }]} onSaved={async () => { await client.invalidateQueries({ queryKey: ["accounts"] }); }} />}
       <AccountHistory key={uuid} uuid={uuid} />
     </> : null}
   </PageContent>;

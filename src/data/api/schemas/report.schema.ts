@@ -79,6 +79,82 @@ export const duplicateLinkageSchema = z.object({
   reason: z.string().nullable(),
   link_blocked_reason: z.enum(["closed", "visit_completed"]).nullable().optional(),
 });
+const caneReasonSchema = z.enum([
+  "field_not_confirmed",
+  "no_field_map",
+  "plot_not_measured",
+  "affected_not_measured",
+  "reference_incomplete",
+]);
+export const harvestOutcomeSchema = z.object({
+  id: z.number().int().positive(),
+  field_survey_id: z.number().int().positive(),
+  lineage_root_id: z.number().int().positive(),
+  crop_year: z.number().int(),
+  crop_year_label: z.string(),
+  tonnes: z.number().nonnegative(),
+  tonnes_per_hectare: z.number().nonnegative().nullable(),
+  entered_unit: z.enum(["tonnes", "truckloads"]),
+  entered_amount: z.number().nonnegative(),
+  truckload_t: z.number().positive().nullable(),
+  harvest_date: z.string(),
+  source: z.enum(["weight_ticket", "mill_record", "farmer_reported"]),
+  note: z.string().nullable(),
+  plot_hectares: z.number().nonnegative().nullable(),
+  estimated_tonnes: z.number().nonnegative().nullable(),
+  shortfall_tonnes: z.number().nullable(),
+  recorded_by: z.object({ name: z.string() }).nullable(),
+  recorded_at: z.string(),
+});
+export type HarvestOutcomeDto = z.infer<typeof harvestOutcomeSchema>;
+export const harvestOutcomeResponseSchema = z.object({
+  data: z.object({ harvest_outcome: harvestOutcomeSchema, created: z.boolean() }),
+});
+export const caneValueSchema = z.object({
+  area_source: z.literal("confirmed_field_maps"),
+  field_survey_ids: z.array(z.number().int().positive()),
+  estimated_yield: z.discriminatedUnion("status", [
+    z.object({
+      status: z.literal("estimated"),
+      reason: z.null().optional(),
+      plot_hectares: z.number().nonnegative(),
+      tonnes: z.number().nonnegative(),
+      truckloads: z.number().nonnegative(),
+    }),
+    z.object({ status: z.literal("not_estimated"), reason: caneReasonSchema }),
+  ]),
+  exposure: z.discriminatedUnion("status", [
+    z.object({
+      status: z.literal("estimated"),
+      reason: z.null().optional(),
+      affected_hectares: z.number().nonnegative(),
+      tonnes: z.number().nonnegative(),
+      php_low: z.number().nonnegative(),
+      php_high: z.number().nonnegative(),
+    }),
+    z.object({ status: z.literal("not_estimated"), reason: caneReasonSchema }),
+  ]),
+  fields: z.array(z.object({
+    lineage_root_id: z.number().int().positive(),
+    field_survey_id: z.number().int().positive(),
+    plot_hectares: z.number().nonnegative().nullable(),
+    farmer_reported: z.object({
+      truckloads: z.number().int().nonnegative(),
+      tonnes: z.number().nonnegative().nullable(),
+    }).nullable().optional().default(null),
+  })).optional().default([]),
+  actual_loss: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("not_recorded") }),
+    z.object({
+      status: z.literal("recorded"),
+      measure: z.literal("shortfall_against_estimate"),
+      caption: z.string(),
+      harvests: z.array(harvestOutcomeSchema),
+    }),
+  ]),
+  reference_set: z.object({ version: z.number().int().nonnegative(), recorded_at: z.string().nullable() }),
+  missing_keys: z.array(z.string()).optional().default([]),
+});
 export const reportAffectedFieldSchema = z.object({
   field_survey_id: z.number().int().positive(),
   label: z.string().nullish(),
@@ -370,9 +446,41 @@ export const detailRequestResponseSchema = z.object({
   }).optional(),
 });
 
+export const linkedFarmerSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  barangay: z.string().nullable(),
+  masked_email: z.string().nullable().optional(),
+  method: z.string(),
+  linked_at: z.iso.datetime({ offset: true }),
+});
+
+export const farmerCandidateSchema = z.object({
+  uuid: z.string(),
+  name: z.string(),
+  barangay: z.string().nullable(),
+  masked_email: z.string().nullable().optional(),
+  barangay_match: z.boolean(),
+  linked: z.boolean().optional(),
+});
+
+export type LinkedFarmerDto = z.infer<typeof linkedFarmerSchema>;
+export type FarmerCandidateDto = z.infer<typeof farmerCandidateSchema>;
+
+export const farmerCandidatesResponseSchema = z.object({ data: z.array(farmerCandidateSchema) });
+
+export const farmerLinkResponseSchema = z.object({
+  data: linkedFarmerSchema,
+  warnings: z.array(z.object({ code: z.string(), message: z.string() })).default([]),
+});
+
+export const farmerUnlinkResponseSchema = z.object({
+  meta: z.object({ changed: z.boolean() }),
+});
+
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
-  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request"]),
+  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link"]),
   type_label: z.string(),
   timestamp: z.iso.datetime({ offset: true }),
   actor: z.string(),
@@ -405,10 +513,21 @@ export const reportReviewEventSchema = z.object({
   created_at: z.iso.datetime({ offset: true }),
 });
 
+/** `role` is optional so a web build ahead of the API still validates; any string is accepted and mapped safely. */
+const reporterSchema = userSchema.extend({ role: z.string().optional() });
+
+const listDetailRequestSchema = z.object({
+  flag: z.enum(["requested", "received"]),
+  fields: z.array(z.string()),
+  requested_at: z.iso.datetime({ offset: true }),
+  answered_at: z.iso.datetime({ offset: true }).nullable(),
+});
+
 export const reportListItemSchema = z.object({
   uuid: z.string(),
   reference_code: z.string(),
-  reporter: userSchema.pick({ uuid: true, name: true }),
+  reporter: reporterSchema.pick({ uuid: true, name: true, role: true }),
+  detail_request: listDetailRequestSchema.nullable().optional(),
   barangay: z.string(),
   province: z.string().nullable().optional(),
   municipality: z.string().nullable().optional(),
@@ -480,7 +599,7 @@ export const reportDetailSchema = z.object({
     client_uuid: z.string(),
     scan_record_client_uuid: z.string().nullable().optional(),
   }),
-  reporter: userSchema,
+  reporter: reporterSchema,
   barangay: z.string(),
   timestamps: z.object({
     captured_at: z.iso.datetime({ offset: true }),
@@ -551,6 +670,7 @@ export const reportDetailSchema = z.object({
   }),
   duplicate_linkage: duplicateLinkageSchema.optional(),
   affected_fields: z.array(reportAffectedFieldSchema).optional(),
+  cane_value: caneValueSchema.optional(),
   aerial_analyses: z.array(aerialAnalysisSchema).optional(),
   inspector_attachment: inspectorAttachmentSchema.nullable(),
   audit: z.object({
@@ -589,6 +709,7 @@ export const reportDetailSchema = z.object({
   referral: reportReferralSchema.nullable().optional(),
   consults: z.array(reportConsultSchema).optional(),
   review_events: z.array(reportReviewEventSchema).optional(),
+  farmers: z.array(linkedFarmerSchema).optional(),
   version: z.number().int().nonnegative(),
   review_claim: z.object({
     claimed_by: z.object({ uuid: z.string(), name: z.string() }).nullable(),

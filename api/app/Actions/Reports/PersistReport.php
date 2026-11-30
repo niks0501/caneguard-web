@@ -4,6 +4,7 @@ namespace App\Actions\Reports;
 
 use App\Actions\Notifications\CreateNewCaseNotifications;
 use App\Models\Report;
+use App\Models\ReportFarmer;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use Carbon\CarbonImmutable;
@@ -12,8 +13,11 @@ use Illuminate\Support\Facades\DB;
 
 class PersistReport
 {
+    public const FARMER_LINK_REJECTED = 'FARMER_LINK_REJECTED';
+
     public function __construct(
         private readonly CreateNewCaseNotifications $createNewCaseNotifications,
+        private readonly LinkReportFarmer $linkReportFarmer,
     ) {}
 
     /**
@@ -127,9 +131,54 @@ class PersistReport
                     ->all(),
             );
 
+            $this->linkInspectorConfirmedFarmer($reporter, $report, $data['farmer_user_uuid'] ?? null);
+
             $this->createNewCaseNotifications->handle($report);
 
             return $report;
         }, attempts: 3);
+    }
+
+    /**
+     * The inspector picked a registered farmer in person. The server still checks that
+     * the account is an active, verified farmer, but a bad pick never fails the upload:
+     * the report is kept, no link is made and the outcome is stored on the report as the
+     * upload receipt, so a replay of a lost response returns the same outcome.
+     */
+    private function linkInspectorConfirmedFarmer(User $reporter, Report $report, mixed $farmerUuid): void
+    {
+        if (! is_string($farmerUuid) || $farmerUuid === '') {
+            $this->recordReceipt($report, Report::FARMER_LINK_NOT_REQUESTED);
+
+            return;
+        }
+
+        $farmer = User::query()->where('uuid', strtolower($farmerUuid))->first();
+
+        try {
+            if ($farmer === null) {
+                throw new FarmerLinkRefused('That farmer account was not found.', FarmerLinkRefused::NOT_A_FARMER);
+            }
+
+            $this->linkReportFarmer->handle($reporter, $report, $farmer, ReportFarmer::METHOD_INSPECTOR_CONFIRMED);
+            $this->recordReceipt($report, Report::FARMER_LINK_LINKED);
+        } catch (FarmerLinkRefused $refused) {
+            $this->recordReceipt(
+                $report,
+                Report::FARMER_LINK_REJECTED,
+                $refused->reasonCode,
+                'The report was saved, but the farmer could not be linked: '.$refused->getMessage()
+                    .' The office can link a farmer later.',
+            );
+        }
+    }
+
+    private function recordReceipt(Report $report, string $outcome, ?string $reasonCode = null, ?string $message = null): void
+    {
+        $report->forceFill([
+            'farmer_link_outcome' => $outcome,
+            'farmer_link_reason_code' => $reasonCode,
+            'farmer_link_message' => $message,
+        ])->save();
     }
 }

@@ -204,8 +204,8 @@ class WeeklyRssiExportTest extends TestCase
         $cases = array_values(array_filter($rows, static fn (array $row): bool => in_array($row[0] ?? '', ['validated', 'suspected'], true)));
         $this->assertSame(
             [
-                ['validated', 'CG-CSV-VALIDATED', '2026-09-29', 'Banilad', 'RSSI', 'Verified', '1.25', 'Measured'],
-                ['suspected', 'CG-CSV-SUSPECT', '2026-09-29', 'Bucana', 'Not classified', 'Not determined', '', 'Not measured'],
+                ['validated', 'CG-CSV-VALIDATED', '2026-09-29', 'Banilad', 'RSSI', 'Verified', '1.25', 'Measured', '', ''],
+                ['suspected', 'CG-CSV-SUSPECT', '2026-09-29', 'Bucana', 'Not classified', 'Not determined', '', 'Not measured', '', ''],
             ],
             $cases,
         );

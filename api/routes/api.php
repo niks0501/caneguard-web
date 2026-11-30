@@ -23,8 +23,11 @@ use App\Http\Controllers\Api\V1\MobileAssignmentAerialAnalysisController;
 use App\Http\Controllers\Api\V1\MobileAssignmentAerialMediaController;
 use App\Http\Controllers\Api\V1\MobileAssignmentFieldMapController;
 use App\Http\Controllers\Api\V1\MobileAuthController;
+use App\Http\Controllers\Api\V1\MobileCaneReferenceController;
+use App\Http\Controllers\Api\V1\MobileDeviceController;
 use App\Http\Controllers\Api\V1\MobileFarmerAdvisoryController;
 use App\Http\Controllers\Api\V1\MobileFarmerInquiryController;
+use App\Http\Controllers\Api\V1\MobileFarmerLookupController;
 use App\Http\Controllers\Api\V1\MobileFieldSurveyController;
 use App\Http\Controllers\Api\V1\MobileFieldSurveyOfficeStatusController;
 use App\Http\Controllers\Api\V1\MobileFieldValidationAssignmentController;
@@ -39,6 +42,7 @@ use App\Http\Controllers\Api\V1\MobileReportPhotoController;
 use App\Http\Controllers\Api\V1\MobileReportStatusController;
 use App\Http\Controllers\Api\V1\MonthlyReportSummaryController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\NotificationPreferencesController;
 use App\Http\Controllers\Api\V1\OpenReportController;
 use App\Http\Controllers\Api\V1\ReferralSummaryController;
 use App\Http\Controllers\Api\V1\ReportAerialAnalysisController;
@@ -47,6 +51,8 @@ use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ReportDetailRequestController;
 use App\Http\Controllers\Api\V1\ReportDocumentController;
 use App\Http\Controllers\Api\V1\ReportExportController;
+use App\Http\Controllers\Api\V1\ReportFarmerController;
+use App\Http\Controllers\Api\V1\ReportHarvestOutcomeController;
 use App\Http\Controllers\Api\V1\ReportImageController;
 use App\Http\Controllers\Api\V1\ReportPossibleMatchesController;
 use App\Http\Controllers\Api\V1\ReportReviewClaimController;
@@ -54,6 +60,7 @@ use App\Http\Controllers\Api\V1\ReviewReportController;
 use App\Http\Controllers\Api\V1\UpdateReportAffectedFieldsController;
 use App\Http\Controllers\Api\V1\WebAccountsController;
 use App\Http\Controllers\Api\V1\WeeklyRssiExportController;
+use App\Http\Controllers\Api\V1\YieldReferenceSettingsController;
 use App\Http\Controllers\Api\V2\AccountsController;
 use App\Http\Controllers\Api\V2\MobileReportController as MobileV2ReportController;
 use App\Http\Controllers\Api\V3\MobileReportController as MobileV3ReportController;
@@ -131,6 +138,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::get('/district-rssi-reports/{version}/csv', [DistrictRssiReportController::class, 'csv']);
         Route::get('/district-reporting-settings', [DistrictReportingSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::put('/district-reporting-settings', [DistrictReportingSettingsController::class, 'update'])->middleware(EnsureAccountsAccess::class);
+        Route::get('/settings/yield-reference', [YieldReferenceSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
+        Route::post('/settings/yield-reference', [YieldReferenceSettingsController::class, 'store'])->middleware([EnsureAccountsAccess::class, 'throttle:10,1']);
         Route::get('/admin/aerial-analysis', [AerialAnalysisSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::put('/admin/aerial-analysis', [AerialAnalysisSettingsController::class, 'update'])->middleware(EnsureAccountsAccess::class);
         Route::match(['get', 'post'], '/district-recipient-sets/{operation?}', fn () => response()->json([
@@ -167,9 +176,19 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::match(['patch', 'post'], '/advisories/{advisory}/status', [AdvisoryController::class, 'setStatus'])
             ->name('api.v1.advisories.status');
         Route::get('/field-reporters', FieldReporterController::class);
+        Route::get('/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
+            ->name('api.v1.me.notification-preferences.show');
+        Route::patch('/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.me.notification-preferences.update');
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::patch('/notifications', [NotificationController::class, 'bulkUpdate'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.notifications.bulk-update');
         Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+        Route::patch('/notifications/{notification}', [NotificationController::class, 'update'])
+            ->name('api.v1.notifications.update');
         Route::get('/reports', [ReportController::class, 'index']);
         Route::get('/reports/export', ReportExportController::class)
             ->name('api.v1.reports.export');
@@ -191,6 +210,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         // Farmer requests are community triage, apart from the report queue and every KPI.
         Route::prefix('/farmer-inquiries')->middleware('farmer.feature:inquiries')->group(function () {
             Route::get('/', [FarmerInquiryController::class, 'index']);
+            Route::get('/export', [FarmerInquiryController::class, 'export'])->middleware('throttle:10,1')->name('api.v1.farmer-inquiries.export');
             Route::get('/{inquiry}', [FarmerInquiryController::class, 'show'])->whereUuid('inquiry');
             Route::post('/{inquiry}/review', [FarmerInquiryController::class, 'startReview'])->whereUuid('inquiry')->middleware('throttle:60,1');
             Route::post('/{inquiry}/replies', [FarmerInquiryController::class, 'reply'])->whereUuid('inquiry')->middleware('throttle:30,1');
@@ -225,11 +245,33 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->name('api.v1.reports.aerial-analyses.restore');
         Route::put('/reports/{report}/affected-fields', UpdateReportAffectedFieldsController::class)
             ->name('api.v1.reports.affected-fields.update');
+        Route::post('/reports/{report}/harvest-outcome', [ReportHarvestOutcomeController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.harvest-outcome.store');
+        Route::put('/reports/{report}/harvest-outcome', [ReportHarvestOutcomeController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.harvest-outcome.update');
         Route::patch('/reports/{report}/review', ReviewReportController::class);
         Route::post('/reports/{report}/detail-requests', [ReportDetailRequestController::class, 'store'])
             ->name('api.v1.reports.detail-requests.store');
         Route::post('/reports/{report}/detail-requests/{uuid}/withdraw', [ReportDetailRequestController::class, 'withdraw'])
             ->name('api.v1.reports.detail-requests.withdraw');
+        // Office-only link between a case and registered farmers; separate from the typed farmer name.
+        Route::get('/reports/{report}/farmers', [ReportFarmerController::class, 'index'])
+            ->name('api.v1.reports.farmers.index');
+        Route::post('/reports/{report}/farmers', [ReportFarmerController::class, 'store'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmers.store');
+        Route::delete('/reports/{report}/farmers/{farmer}', [ReportFarmerController::class, 'destroy'])
+            ->whereUuid('farmer')
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmers.destroy');
+        Route::get('/reports/{report}/farmer-suggestions', [ReportFarmerController::class, 'suggestions'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmer-suggestions');
+        Route::get('/reports/{report}/farmer-search', [ReportFarmerController::class, 'search'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.reports.farmer-search');
         Route::post('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'store'])
             ->name('api.v1.reports.review-claim.store');
         Route::delete('/reports/{report}/review-claim', [ReportReviewClaimController::class, 'destroy'])
@@ -270,6 +312,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
             Route::post('/{inquiry}/photos', [MobileFarmerInquiryController::class, 'addPhoto'])->whereUuid('inquiry')->middleware('throttle:20,1');
             Route::get('/{inquiry}/photos/{position}', [MobileFarmerInquiryController::class, 'photo'])->whereUuid('inquiry')->whereNumber('position');
         });
+    Route::get('/mobile/cane-reference', MobileCaneReferenceController::class)
+        ->middleware(['throttle:60,1', 'inspector.access', 'access.identity', 'abilities:report:submit'])
+        ->name('api.v1.mobile.cane-reference.show');
     Route::post('/mobile/field-surveys', MobileFieldSurveyController::class)
         ->middleware(['throttle:30,1', 'intake.replay:survey', 'inspector.access', 'access.identity', 'abilities:report:submit'])
         ->name('api.v1.mobile.field-surveys.store');
@@ -283,6 +328,20 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
     Route::post('/mobile/assignments/{assignment}/aerial-analyses', [MobileAssignmentAerialAnalysisController::class, 'store'])
         ->middleware(['throttle:6,1', 'intake.replay:aerial', 'inspector.access', 'access.identity', 'abilities:assignment:complete'])
         ->name('api.v1.mobile.assignments.aerial-analyses.store');
+    // Push registration and preferences serve farmers and inspectors alike, so they sit outside inspector.access.
+    Route::middleware(['access.identity', 'abilities:device:write'])->group(function () {
+        Route::put('/mobile/devices/{installation_id}', [MobileDeviceController::class, 'upsert'])
+            ->middleware('throttle:20,1')
+            ->name('api.v1.mobile.devices.upsert');
+        Route::delete('/mobile/devices/{installation_id}', [MobileDeviceController::class, 'destroy'])
+            ->middleware('throttle:20,1')
+            ->name('api.v1.mobile.devices.destroy');
+        Route::get('/mobile/me/notification-preferences', [NotificationPreferencesController::class, 'show'])
+            ->name('api.v1.mobile.me.notification-preferences.show');
+        Route::patch('/mobile/me/notification-preferences', [NotificationPreferencesController::class, 'update'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.mobile.me.notification-preferences.update');
+    });
     Route::get('/mobile/farmer/advisories', [MobileFarmerAdvisoryController::class, 'index'])
         ->middleware(['access.identity', 'farmer.feature:advisories', 'abilities:farmer:advisory']);
     // A farmer's own home barangay and language: account data, so it needs no feature ability.
@@ -294,6 +353,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/reports/possible-matches', MobilePossibleRecentMatchesController::class)
         ->middleware(['abilities:report:submit'])
         ->name('api.v1.mobile.reports.possible-matches');
+    Route::get('/mobile/farmers/lookup', MobileFarmerLookupController::class)
+        ->middleware(['abilities:report:submit', 'throttle:30,1'])
+        ->name('api.v1.mobile.farmers.lookup');
     Route::get('/mobile/reports/statuses', MobileReportStatusController::class)
         ->middleware(['abilities:report:status']);
     Route::get('/mobile/map-tiles/{z}/{x}/{y}.png', MobileMapTileController::class)
@@ -320,14 +382,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/assignments/{assignment}/aerial-overlay', [MobileAssignmentAerialMediaController::class, 'overlay'])
         ->middleware(['abilities:assignment:read'])
         ->name('api.v1.mobile.assignments.aerial-overlay');
-    Route::get('/mobile/notifications', MobileNotificationController::class)
-        ->middleware(['abilities:notification:read']);
-    Route::post('/mobile/notifications/read-all', [MobileNotificationController::class, 'markAllAsRead'])
-        ->middleware(['abilities:notification:read'])
-        ->name('api.v1.mobile.notifications.read-all');
-    Route::patch('/mobile/notifications/{notification}/read', [MobileNotificationController::class, 'markRead'])
-        ->middleware(['abilities:notification:read'])
-        ->name('api.v1.mobile.notifications.read');
 });
 
 Route::prefix('v2')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->group(function () {
@@ -352,4 +406,20 @@ Route::prefix('v3')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'in
     Route::get('/mobile/reports/statuses', MobileReportStatusController::class)
         ->middleware(['abilities:report:status'])
         ->name('api.v3.mobile.reports.statuses');
+});
+
+// The notification feed serves inspectors and, behind its own switch, farmers the office linked to a case.
+// A farmer must not pass inspector.access, so these routes sit in their own group.
+Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token', 'mobile.notifications', 'access.identity'])->group(function () {
+    Route::get('/mobile/notifications', MobileNotificationController::class)
+        ->middleware(['ability:notification:read,farmer:notification']);
+    Route::post('/mobile/notifications/read-all', [MobileNotificationController::class, 'markAllAsRead'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.read-all');
+    Route::patch('/mobile/notifications/{notification}/read', [MobileNotificationController::class, 'markRead'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.read');
+    Route::patch('/mobile/notifications/{notification}', [MobileNotificationController::class, 'update'])
+        ->middleware(['ability:notification:read,farmer:notification'])
+        ->name('api.v1.mobile.notifications.update');
 });
