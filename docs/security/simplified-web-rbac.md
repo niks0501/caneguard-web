@@ -31,12 +31,17 @@ All routes under `/api/v1/admin/accounts` require a Sanctum web session, an acti
 
 | Method | Route | Result |
 | --- | --- | --- |
-| GET | `/` | Web-role users; optional bounded `search` and `page`; 25 per page |
-| GET | `/field` | Read-only field-reporter directory; optional bounded `page`; 25 per page |
+| GET | `/` | Web-role users; optional bounded `search`, `sort` and `page`; 25 per page |
+| GET | `/field` | Read-only field-reporter directory; optional bounded `search`, `status` (`active`, `invite_pending`, `disabled`), `sort` and `page`; 25 per page |
+| GET | `/farmers` | Farmer directory; optional bounded `search`, `barangay`, `status`, `sort` and `page`; 25 per page |
 | GET | `/{uuid}` | One user's identity, role and status |
 | PATCH | `/{uuid}` | Password-confirmed role/status change |
 | PUT | `/{uuid}/access` | Field admission, disable or re-enable; see the [access contract](../contracts/accounts-access-v1.md#decision-requests) |
 | GET | `/{uuid}/events` | Latest 25 role/status/admin audit events, newest first |
+
+List `sort` (all three directories): `name` (default, A to Z), `-created_at` (newest first) or `status` (active, then invite pending, then disabled; by name within a group). Any other value is `422`. Keys map to fixed orderings, never to client-supplied column names, and every order ends with `id` so pages are stable. Field rows now also carry `status`, matching the farmer rows.
+
+List responses keep `meta.page`, `per_page` and `total`, and add `meta.counts` (`web`, `field`, `farmers`): whole-directory totals for the User Management tab badges. They ignore `search`, filters and `page`. Clients that do not know `counts` can ignore it.
 
 Account fields: `uuid`, `name`, `email`, `role`, `is_active`, `access_version`. PATCH writes require `role=reviewer|admin`, boolean `is_active`, `current_password`, and `expected_access_version`. Undocumented authority fields are rejected. The version protects against stale edits; it is not an administrator control.
 

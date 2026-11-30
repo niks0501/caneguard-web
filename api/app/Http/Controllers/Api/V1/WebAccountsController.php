@@ -15,6 +15,7 @@ use App\Support\MailDelivery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
@@ -53,19 +54,68 @@ class WebAccountsController extends Controller
         return $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term));
     }
 
+    /** Accepted `sort` keys for the three account lists; the first is the default. */
+    private const SORTS = ['name', '-created_at', 'status'];
+
+    private const STATUSES = ['invite_pending', 'active', 'disabled'];
+
+    /** Fixed key-to-order map: a client key never reaches SQL as a column name. `id` always breaks ties so pages stay stable. */
+    private static function ordered(Builder $query, ?string $sort): Builder
+    {
+        match ($sort) {
+            '-created_at' => $query->orderBy('created_at', 'desc')->orderBy('id', 'desc'),
+            // Active first, then invite pending, then disabled; names within each group.
+            'status' => $query->orderByRaw('case when is_active = 0 then 2 when email_verified_at is null and onboarded_at is null then 1 else 0 end')
+                ->orderBy('name')->orderBy('id'),
+            default => $query->orderBy('name')->orderBy('id'),
+        };
+
+        return $query;
+    }
+
+    private static function withStatus(Builder $query, ?string $status): Builder
+    {
+        match ($status) {
+            'disabled' => $query->where('is_active', false),
+            'invite_pending' => $query->where('is_active', true)->whereNull('email_verified_at')->whereNull('onboarded_at'),
+            'active' => $query->where('is_active', true)->where(fn ($q) => $q->whereNotNull('email_verified_at')->orWhereNotNull('onboarded_at')),
+            default => null,
+        };
+
+        return $query;
+    }
+
+    /** Whole-directory totals for the User Management tab badges: they ignore search, filters and page. */
+    private static function counts(): array
+    {
+        $byRole = User::query()->selectRaw('role, count(*) as total')->groupBy('role')->pluck('total', 'role');
+
+        return [
+            'web' => (int) $byRole->only(User::webRoles())->sum(),
+            'field' => (int) ($byRole[User::ROLE_FIELD_REPORTER] ?? 0),
+            'farmers' => (int) ($byRole[User::ROLE_FARMER] ?? 0),
+        ];
+    }
+
+    private static function meta(LengthAwarePaginator $page): array
+    {
+        return ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(), 'counts' => self::counts()];
+    }
+
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', User::class);
         $input = $request->validate([
             'search' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'sort' => ['sometimes', 'nullable', 'string', Rule::in(self::SORTS)],
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
         $query = self::matching(User::query()->whereIn('role', User::webRoles()), $input['search'] ?? '');
-        $page = $query->orderBy('name')->orderBy('id')->paginate(25);
+        $page = self::ordered($query, $input['sort'] ?? null)->paginate(25);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (User $user) => self::account($user)),
-            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'meta' => self::meta($page),
         ]);
     }
 
@@ -76,24 +126,20 @@ class WebAccountsController extends Controller
         $input = $request->validate([
             'search' => ['sometimes', 'nullable', 'string', 'max:160'],
             'barangay' => ['sometimes', 'nullable', 'string', Rule::in(LocationReferenceController::barangayScope())],
-            'status' => ['sometimes', 'nullable', 'string', Rule::in(['invite_pending', 'active', 'disabled'])],
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(self::STATUSES)],
+            'sort' => ['sometimes', 'nullable', 'string', Rule::in(self::SORTS)],
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
         $query = self::matching(User::query()->where('role', User::ROLE_FARMER), $input['search'] ?? '');
         if (! empty($input['barangay'])) {
             $query->where('barangay', $input['barangay']);
         }
-        match ($input['status'] ?? null) {
-            'disabled' => $query->where('is_active', false),
-            'invite_pending' => $query->where('is_active', true)->whereNull('email_verified_at')->whereNull('onboarded_at'),
-            'active' => $query->where('is_active', true)->where(fn ($q) => $q->whereNotNull('email_verified_at')->orWhereNotNull('onboarded_at')),
-            default => null,
-        };
-        $page = $query->orderBy('name')->orderBy('id')->paginate(25, page: $input['page'] ?? 1);
+        self::withStatus($query, $input['status'] ?? null);
+        $page = self::ordered($query, $input['sort'] ?? null)->paginate(25, page: $input['page'] ?? 1);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (User $user) => self::farmer($user)),
-            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'meta' => self::meta($page),
         ]);
     }
 
@@ -122,24 +168,30 @@ class WebAccountsController extends Controller
         Gate::authorize('viewAny', User::class);
         $input = $request->validate([
             'search' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(self::STATUSES)],
+            'sort' => ['sometimes', 'nullable', 'string', Rule::in(self::SORTS)],
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
-        $page = self::matching($directory->scope()->where('role', User::ROLE_FIELD_REPORTER), $input['search'] ?? '')->orderBy('name')->orderBy('id')->paginate(25, page: $input['page'] ?? 1);
+        $query = self::matching($directory->scope()->where('role', User::ROLE_FIELD_REPORTER), $input['search'] ?? '');
+        $page = self::ordered(self::withStatus($query, $input['status'] ?? null), $input['sort'] ?? null)->paginate(25, page: $input['page'] ?? 1);
         $actor = $request->user();
 
         return response()->json([
             'data' => $page->getCollection()->map(function (User $user) use ($directory, $actor) {
                 $detail = $directory->detail($user, $actor);
 
+                $invitePending = ! $user->hasVerifiedEmail() && ! $user->hasCompletedOnboarding();
+
                 return array_merge(self::account($user), [
-                    'invite_pending' => ! $user->hasVerifiedEmail() && ! $user->hasCompletedOnboarding(),
+                    'invite_pending' => $invitePending,
+                    'status' => ! $user->is_active ? 'disabled' : ($invitePending ? 'invite_pending' : 'active'),
                     'email_verified' => $user->hasVerifiedEmail(),
                     'membership_state' => $detail['membership_state'],
                     'allowed_actions' => $detail['allowed_actions'],
                     'denial_reasons' => $detail['denial_reasons'],
                 ]);
             }),
-            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+            'meta' => self::meta($page),
         ]);
     }
 

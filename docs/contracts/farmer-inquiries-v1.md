@@ -27,7 +27,7 @@ Accepted: JPEG, PNG or WebP, 5 MiB or less, at most 8000 px a side and 40 megapi
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/farmer-inquiries` | `status`, `barangay`, `page`. Waiting requests first, oldest first. `meta.waiting` counts unanswered requests. |
+| GET | `/api/v1/farmer-inquiries` | `status`, `barangay`, `search` (farmer name or landmark, case-insensitive, 160), `sort`, `page`. `sort` is `waiting` (default: waiting requests first, oldest first, replied last) or `-created_at` (newest first); any other value is `422`. `meta.waiting` counts all unanswered requests. `meta.counts` gives `new`, `reviewing` and `replied`: they honor `barangay` and `search` but not `status`, so the status pills always add up to the filtered list. |
 | GET | `/api/v1/farmer-inquiries/{uuid}` | Detail with `ai_hint.verified = false`. |
 | POST | `/api/v1/farmer-inquiries/{uuid}/review` | `expected_lock_version`. `new` becomes `reviewing`. |
 | POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title is frozen onto the reply. |
