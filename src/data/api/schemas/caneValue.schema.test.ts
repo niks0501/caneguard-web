@@ -26,6 +26,13 @@ describe("cane_value schema", () => {
     expect(() => caneValueSchema.parse({ ...payload, actual_loss: { status: "estimated" } })).toThrow();
   });
 
+  it("reads the farmer's stated truckloads per field and defaults to none", () => {
+    const field = { lineage_root_id: 115, field_survey_id: 115, plot_hectares: 1.2 };
+    const parsed = caneValueSchema.parse({ ...payload, fields: [{ ...field, farmer_reported: { truckloads: 3, tonnes: 36 } }, field] });
+    expect(parsed.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: 36 });
+    expect(parsed.fields[1].farmer_reported).toBeNull();
+  });
+
   it("accepts a recorded harvest as a shortfall against the estimate, with its caption", () => {
     const harvest = {
       id: 9, field_survey_id: 115, lineage_root_id: 115, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,

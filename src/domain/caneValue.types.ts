@@ -54,6 +54,8 @@ export interface CaneField {
   lineageRootId: number;
   fieldSurveyId: number;
   plotHectares: number | null;
+  /** What the farmer told the inspector the plot usually fills. Stated, never weighed. */
+  farmerReported: { truckloads: number; tonnes: number | null } | null;
 }
 
 /** "Shortfall against estimate", never a disease loss: other factors also affect harvest. */

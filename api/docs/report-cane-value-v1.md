@@ -8,7 +8,7 @@ Nothing farmer-facing contains pesos or exposure.
 It estimates the cane on the office-confirmed field and the value of cane growing on the measured
 affected ground. That value is **what is at stake, not a loss**. The estimator reads only hectare
 figures and a reference set. It never reads AI confidence, the predicted label or the phone's
-percent affected, and it never infers loss: `actual_loss` is always `not_recorded` in v1.
+percent affected, and it never infers loss: `actual_loss` is `not_recorded` until a harvest is recorded.
 
 ## Shape
 
@@ -44,6 +44,14 @@ percent affected, and it never infers loss: `actual_loss` is always `not_recorde
   `<0.01 t` for anything smaller but positive).
 - `reference_set`: the set version in force when the response was built. Cases use the live set.
   Sealed weekly reports keep their own snapshot.
+- `fields`: one entry per confirmed plot lineage (`lineage_root_id`, `field_survey_id`,
+  `plot_hectares`) and `farmer_reported`: `null`, or `{truckloads, tonnes, field_survey_id}` when an
+  inspector recorded what the farmer says the plot usually fills (newest survey of the lineage that
+  has one). `tonnes` converts with the truckload size of the reference version the phone showed (the
+  current one for older phones) and is `null` if no size is known. It is a stated figure, never
+  weighed, and is not an input to the estimate. See [harvest outcome](report-harvest-outcome-v1.md).
+- `actual_loss`: `not_recorded`, or the recorded shortfall against estimate from
+  [harvest outcome](report-harvest-outcome-v1.md).
 - `missing_keys`: reference keys the estimate cannot run without. Non-empty only with
   `reference_incomplete`. This field is an addition to the plan's section 11 shape; it supplies the
   names for the "Estimates are off until an admin sets …" message.

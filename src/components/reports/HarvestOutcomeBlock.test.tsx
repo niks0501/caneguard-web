@@ -46,7 +46,7 @@ function cane(overrides: Partial<CaneValue> = {}): CaneValue {
     fieldSurveyIds: [115],
     estimatedYield: { status: "estimated", plotHectares: 1.2, tonnes: 48, truckloads: 4 },
     exposure: { status: "estimated", affectedHectares: 0.25, tonnes: 10, phpLow: 26666.67, phpHigh: 33333.33 },
-    fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2 }],
+    fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: null }],
     actualLoss: { status: "not_recorded" },
     referenceSet: { version: 1, recordedAt: "2026-11-30T01:14:00.000Z" },
     missingKeys: [],
@@ -72,6 +72,12 @@ describe("HarvestOutcomeBlock", () => {
     show(cane());
     expect(screen.getByRole("button", { name: "Record harvest" })).toBeInTheDocument();
     expect(screen.getByText("Loss: not known until harvest")).toBeInTheDocument();
+  });
+
+  it("shows what the farmer says beside the estimate, as a stated figure", () => {
+    show(cane({ fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: { truckloads: 3, tonnes: 36 } }] }));
+    expect(screen.getByText(/Farmer says about 3 truckloads \(≈ 36\.0 t\)/)).toBeInTheDocument();
+    expect(screen.getByText(/farmer.s own figure, not a weighed harvest/)).toBeInTheDocument();
   });
 
   it("offers nothing without a confirmed field", () => {
@@ -172,8 +178,8 @@ describe("HarvestOutcomeBlock", () => {
   it("asks which field when the case has several", async () => {
     const user = userEvent.setup();
     show(cane({ fields: [
-      { lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2 },
-      { lineageRootId: 120, fieldSurveyId: 121, plotHectares: 0.5 },
+      { lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: null },
+      { lineageRootId: 120, fieldSurveyId: 121, plotHectares: 0.5, farmerReported: null },
     ] }));
     await user.click(screen.getByRole("button", { name: "Record harvest" }));
     const dialog = await screen.findByRole("dialog");

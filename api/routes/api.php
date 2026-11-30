@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\V1\MobileAssignmentAerialAnalysisController;
 use App\Http\Controllers\Api\V1\MobileAssignmentAerialMediaController;
 use App\Http\Controllers\Api\V1\MobileAssignmentFieldMapController;
 use App\Http\Controllers\Api\V1\MobileAuthController;
+use App\Http\Controllers\Api\V1\MobileCaneReferenceController;
 use App\Http\Controllers\Api\V1\MobileDeviceController;
 use App\Http\Controllers\Api\V1\MobileFarmerAdvisoryController;
 use App\Http\Controllers\Api\V1\MobileFarmerInquiryController;
@@ -311,6 +312,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
             Route::post('/{inquiry}/photos', [MobileFarmerInquiryController::class, 'addPhoto'])->whereUuid('inquiry')->middleware('throttle:20,1');
             Route::get('/{inquiry}/photos/{position}', [MobileFarmerInquiryController::class, 'photo'])->whereUuid('inquiry')->whereNumber('position');
         });
+    Route::get('/mobile/cane-reference', MobileCaneReferenceController::class)
+        ->middleware(['throttle:60,1', 'inspector.access', 'access.identity', 'abilities:report:submit'])
+        ->name('api.v1.mobile.cane-reference.show');
     Route::post('/mobile/field-surveys', MobileFieldSurveyController::class)
         ->middleware(['throttle:30,1', 'intake.replay:survey', 'inspector.access', 'access.identity', 'abilities:report:submit'])
         ->name('api.v1.mobile.field-surveys.store');

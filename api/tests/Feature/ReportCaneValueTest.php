@@ -170,4 +170,18 @@ class ReportCaneValueTest extends TestCase
             $this->assertContains($response->status(), [401, 403, 404]);
         }
     }
+
+    public function test_the_farmers_stated_truckloads_sit_beside_the_estimate_with_the_truckload_the_phone_showed(): void
+    {
+        $survey = $this->survey(12000, 2500);
+        $survey->forceFill(['farmer_reported_truckloads' => 3, 'cane_reference_version' => 1])->save();
+        $report = $this->report();
+        $report->affectedFieldSurveys()->attach($survey->id);
+        $field = $this->caseBlock($report)['fields'][0];
+        $this->assertEquals(['truckloads' => 3, 'tonnes' => 36.0, 'field_survey_id' => $survey->id], $field['farmer_reported']);
+
+        $other = $this->report();
+        $other->affectedFieldSurveys()->attach($this->survey(12000, 2500)->id);
+        $this->assertNull($this->caseBlock($other)['fields'][0]['farmer_reported']);
+    }
 }

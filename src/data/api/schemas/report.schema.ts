@@ -138,6 +138,10 @@ export const caneValueSchema = z.object({
     lineage_root_id: z.number().int().positive(),
     field_survey_id: z.number().int().positive(),
     plot_hectares: z.number().nonnegative().nullable(),
+    farmer_reported: z.object({
+      truckloads: z.number().int().nonnegative(),
+      tonnes: z.number().nonnegative().nullable(),
+    }).nullable().optional().default(null),
   })).optional().default([]),
   actual_loss: z.discriminatedUnion("status", [
     z.object({ status: z.literal("not_recorded") }),

@@ -21,7 +21,7 @@ export function LocalEvidencePanel({
   onUseSuggestion: () => void;
 }) {
   const { weighed, farmer_stated: farmer, suggestion } = evidence;
-  const none = weighed.unaffected.n + weighed.affected.n + weighed.unclassified + farmer.harvests.n === 0;
+  const none = weighed.unaffected.n + weighed.affected.n + weighed.unclassified + farmer.harvests.n + farmer.survey_truckloads.n === 0;
 
   return (
     <section className="yield-ref__evidence" aria-labelledby="yield-ref-evidence-heading">
@@ -51,8 +51,9 @@ export function LocalEvidencePanel({
             </li>
           </ul>
           <p className="yield-ref__sub">
-            Farmer-stated, not weighed: {median(farmer.harvests)} from {harvests(farmer.harvests.n)}.
-            These never count toward a suggested reference yield.
+            Farmer-stated harvests, not weighed: {median(farmer.harvests)} from {harvests(farmer.harvests.n)}.
+            {" "}Told to inspectors in the field, not weighed: {median(farmer.survey_truckloads)} from {farmer.survey_truckloads.n} plot{farmer.survey_truckloads.n === 1 ? "" : "s"}.
+            {" "}These never count toward a suggested reference yield.
           </p>
         </>
       )}

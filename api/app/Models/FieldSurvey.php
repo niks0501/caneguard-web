@@ -19,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'affected_area_measurement',
     'measurement_provenance',
     'affected_area_waypoints',
+    'farmer_reported_truckloads',
+    'cane_reference_version',
     'captured_at',
 ])]
 class FieldSurvey extends Model
@@ -41,6 +43,8 @@ class FieldSurvey extends Model
             'affected_area_measurement' => 'string',
             'measurement_provenance' => 'array',
             'affected_area_waypoints' => 'array',
+            'farmer_reported_truckloads' => 'integer',
+            'cane_reference_version' => 'integer',
             'captured_at' => 'immutable_datetime',
         ];
     }

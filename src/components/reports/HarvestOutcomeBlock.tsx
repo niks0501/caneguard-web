@@ -35,8 +35,18 @@ export function HarvestOutcomeBlock({ reportId, caneValue }: { reportId: string;
     : null;
   const unharvested = fields.filter((field) => !harvests.some((h) => h.lineageRootId === field.lineageRootId));
 
+  const stated = fields.flatMap((field, index) => (field.farmerReported ? [{ field, index, ...field.farmerReported }] : []));
+
   return (
     <div className="harvest-outcome" aria-label="Harvest">
+      {stated.map(({ field, index, truckloads, tonnes }) => (
+        <p key={field.lineageRootId} className="cane-value__s harvest-outcome__stated">
+          Farmer says about {truckloads} truckload{truckloads === 1 ? "" : "s"}
+          {tonnes !== null ? ` (≈ ${formatTonnes(tonnes)})` : ""}
+          {fields.length > 1 ? ` · field ${index + 1}` : ""}
+          <span className="sr-only">. This is the farmer&rsquo;s own figure, not a weighed harvest.</span>
+        </p>
+      ))}
       {harvests.map((harvest) => (
         <div key={harvest.id} className="cane-value__cell harvest-outcome__cell">
           <p className="cane-value__k">
