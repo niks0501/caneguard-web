@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\DistrictMembership;
 use App\Models\Report;
 use App\Models\ReportFarmer;
 use App\Models\User;
@@ -67,6 +68,7 @@ class MobileReportUploadFarmerLinkTest extends TestCase
         $response = $this->submit($clientUuid, ['farmer_user_uuid' => $farmer->uuid])->assertCreated();
 
         $response->assertJsonMissingPath('meta');
+        $response->assertJsonPath('data.farmer_link', ['status' => 'linked', 'reason_code' => null]);
         $link = $this->links($clientUuid)->sole();
         $this->assertSame($farmer->id, $link->farmer_user_id);
         $this->assertSame(ReportFarmer::METHOD_INSPECTOR_CONFIRMED, $link->method);
@@ -168,15 +170,102 @@ class MobileReportUploadFarmerLinkTest extends TestCase
         $this->assertSame(1, $links->sole()->report->reviewEvents()->where('action_taken', 'farmer_linked')->count());
     }
 
-    public function test_a_replay_of_a_rejected_link_does_not_create_one_later(): void
+    public function test_a_replay_of_a_rejected_link_returns_the_original_outcome_and_does_not_create_one_later(): void
     {
         $farmer = $this->farmer();
         $clientUuid = fake()->uuid();
 
-        $this->submit($clientUuid, ['farmer_user_uuid' => fake()->uuid()])->assertCreated();
-        $this->submit($clientUuid, ['farmer_user_uuid' => $farmer->uuid])->assertOk();
+        $first = $this->submit($clientUuid, ['farmer_user_uuid' => fake()->uuid()])->assertCreated();
+        $first->assertJsonPath('data.farmer_link', ['status' => 'rejected', 'reason_code' => 'NOT_A_FARMER']);
+
+        // The first response was lost after the commit. The retry even names a valid farmer.
+        $replay = $this->submit($clientUuid, ['farmer_user_uuid' => $farmer->uuid])->assertOk();
+
+        $replay->assertJsonPath('data.farmer_link', ['status' => 'rejected', 'reason_code' => 'NOT_A_FARMER'])
+            ->assertJsonPath('meta.warnings.0.code', 'FARMER_LINK_REJECTED');
+        $this->assertSame($first->json('meta'), $replay->json('meta'));
+        $this->assertSame($first->json('data.identity.uuid'), $replay->json('data.identity.uuid'));
+        $this->assertSame(1, Report::query()->where('client_uuid', $clientUuid)->count());
+        $this->assertCount(0, $this->links($clientUuid));
+    }
+
+    public function test_every_rejection_reason_survives_a_replay(): void
+    {
+        $cases = [
+            'FARMER_DISABLED' => $this->farmer(['is_active' => false]),
+            'FARMER_UNVERIFIED' => User::factory()->farmer()->unverified()->create(['barangay' => 'Mabini']),
+            'NOT_A_FARMER' => User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create(),
+        ];
+
+        foreach ($cases as $code => $account) {
+            $clientUuid = fake()->uuid();
+            $first = $this->submit($clientUuid, ['farmer_user_uuid' => $account->uuid])->assertCreated();
+            $replay = $this->submit($clientUuid)->assertOk();
+
+            $this->assertSame($code, $replay->json('data.farmer_link.reason_code'), $code);
+            $this->assertSame($first->json('meta'), $replay->json('meta'), $code);
+        }
+    }
+
+    public function test_a_replay_of_a_linked_upload_returns_linked_even_if_the_retry_names_no_farmer_or_the_farmer_is_disabled_since(): void
+    {
+        $farmer = $this->farmer();
+        $clientUuid = fake()->uuid();
+
+        $first = $this->submit($clientUuid, ['farmer_user_uuid' => $farmer->uuid])->assertCreated();
+        $first->assertJsonPath('data.farmer_link', ['status' => 'linked', 'reason_code' => null]);
+
+        $farmer->forceFill(['is_active' => false])->save();
+        $replay = $this->submit($clientUuid)->assertOk();
+
+        $replay->assertJsonPath('data.farmer_link', ['status' => 'linked', 'reason_code' => null])
+            ->assertJsonMissingPath('meta');
+        $this->assertSame(1, Report::query()->where('client_uuid', $clientUuid)->count());
+        $this->assertCount(1, $this->links($clientUuid));
+    }
+
+    public function test_a_report_without_a_farmer_answers_not_requested_on_first_upload_and_replay(): void
+    {
+        $clientUuid = fake()->uuid();
+
+        $this->submit($clientUuid)->assertCreated()
+            ->assertJsonPath('data.farmer_link', ['status' => 'not_requested', 'reason_code' => null]);
+        $this->submit($clientUuid, ['farmer_user_uuid' => $this->farmer()->uuid])->assertOk()
+            ->assertJsonPath('data.farmer_link', ['status' => 'not_requested', 'reason_code' => null])
+            ->assertJsonMissingPath('meta');
 
         $this->assertCount(0, $this->links($clientUuid));
+    }
+
+    public function test_a_report_accepted_before_the_receipt_existed_replays_without_a_link_outcome(): void
+    {
+        $clientUuid = fake()->uuid();
+        $this->submit($clientUuid)->assertCreated();
+        Report::query()->where('client_uuid', $clientUuid)->update(['farmer_link_outcome' => null]);
+
+        $this->submit($clientUuid)->assertOk()->assertJsonMissingPath('data.farmer_link')->assertJsonMissingPath('meta');
+    }
+
+    public function test_the_receipt_survives_a_replay_after_the_reporter_lost_inspector_access(): void
+    {
+        $clientUuid = fake()->uuid();
+        $this->submit($clientUuid, ['farmer_user_uuid' => fake()->uuid()])->assertCreated();
+
+        DistrictMembership::query()->where('user_id', $this->reporter->getKey())->update(['revoked_at' => now()]);
+
+        $this->submit($clientUuid)->assertOk()
+            ->assertJsonPath('replayed', true)
+            ->assertJsonPath('data.farmer_link', ['status' => 'rejected', 'reason_code' => 'NOT_A_FARMER'])
+            ->assertJsonPath('meta.warnings.0.code', 'FARMER_LINK_REJECTED')
+            ->assertJsonMissingPath('data.review');
+        $this->assertSame(1, Report::query()->where('client_uuid', $clientUuid)->count());
+    }
+
+    public function test_v1_and_v2_responses_carry_no_link_outcome(): void
+    {
+        $clientUuid = fake()->uuid();
+        $this->submit($clientUuid, [], 'v2')->assertCreated()->assertJsonMissingPath('data.farmer_link');
+        $this->submit($clientUuid, [], 'v2')->assertOk()->assertJsonMissingPath('data.farmer_link');
     }
 
     public function test_v2_and_v1_ignore_the_field(): void

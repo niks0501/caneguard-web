@@ -118,9 +118,17 @@
         "link_created": false,
         "warning_path": "meta.warnings",
         "warning_code": "FARMER_LINK_REJECTED",
-        "only_on_status": 201
+        "on_status": [200, 201]
       },
-      "replay": "returns the original report; creates no second link and no warning",
+      "receipt": {
+        "path": "data.farmer_link",
+        "keys": ["status", "reason_code"],
+        "statuses": ["linked", "rejected", "not_requested"],
+        "reason_codes": ["NOT_A_FARMER", "FARMER_DISABLED", "FARMER_UNVERIFIED"],
+        "stored_with_report": true,
+        "legacy_reports": "no receipt recorded; data.farmer_link is omitted"
+      },
+      "replay": "returns the original report with the original receipt and the same meta.warnings; creates no second link",
       "ignored_by": ["mobile-report-upload-v1", "mobile-report-upload-v2"]
     },
     "farmer_capability": {

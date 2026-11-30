@@ -116,6 +116,8 @@ on:
       - api/tests/Feature/MobileReportUploadV2Test.php
       - api/tests/Feature/MobileReportUploadV3ContractTest.php
       - api/tests/Feature/MobileReportUploadV3Test.php
+      - api/tests/Feature/MobileReportUploadFarmerLinkTest.php
+      - api/tests/Feature/IntakeKeyLookupFirstTest.php
       - api/tests/Feature/FieldValidationAssignmentTest.php
       - api/tests/Feature/MobileReportUploadTest.php
       - api/tests/Feature/NotificationTest.php

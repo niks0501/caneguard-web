@@ -24,6 +24,9 @@ for (const [name, change] of [
   ['a rejected link that fails the upload', (c) => { c.inspector.upload_field.rejected.report_saved = false; }],
   ['a different warning code', (c) => { c.inspector.upload_field.rejected.warning_code = 'LINK_FAILED'; }],
   ['another capability name', (c) => { c.inspector.farmer_capability.detect = 'user.capabilities includes farmer:alerts'; }],
+  ['a receipt that is not stored with the report', (c) => { c.inspector.upload_field.receipt.stored_with_report = false; }],
+  ['a receipt status the model does not declare', (c) => { c.inspector.upload_field.receipt.statuses = ['linked', 'rejected', 'maybe']; }],
+  ['a replay that does not carry the receipt', (c) => { c.inspector.upload_field.replay = 'returns the original report'; }],
   ['an edited notice', (c) => { c.farmer.notice.tl = `${c.farmer.notice.tl} Dagdag.`; }],
 ]) {
   test(`rejects ${name}`, () => {

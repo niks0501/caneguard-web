@@ -28,6 +28,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'client_uuid',
     'scan_record_client_uuid',
     'field_survey_client_uuid',
+    'farmer_link_outcome',
+    'farmer_link_reason_code',
+    'farmer_link_message',
     'barangay',
     'farmer_or_farm_owner_name',
     'province',
@@ -98,13 +101,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Report extends Model
 {
-    /**
-     * Non-fatal notes raised while the upload was persisted (for example a rejected
-     * farmer link). Never stored; read once by the upload response.
-     *
-     * @var array<int, array{code: string, message: string}>
-     */
-    public array $uploadWarnings = [];
+    public const FARMER_LINK_LINKED = 'linked';
+
+    public const FARMER_LINK_REJECTED = 'rejected';
+
+    public const FARMER_LINK_NOT_REQUESTED = 'not_requested';
 
     /** @use HasFactory<ReportFactory> */
     use HasFactory, HasUuids;

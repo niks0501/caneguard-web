@@ -142,11 +142,14 @@ class PersistReport
     /**
      * The inspector picked a registered farmer in person. The server still checks that
      * the account is an active, verified farmer, but a bad pick never fails the upload:
-     * the report is kept, no link is made and the response carries a warning.
+     * the report is kept, no link is made and the outcome is stored on the report as the
+     * upload receipt, so a replay of a lost response returns the same outcome.
      */
     private function linkInspectorConfirmedFarmer(User $reporter, Report $report, mixed $farmerUuid): void
     {
         if (! is_string($farmerUuid) || $farmerUuid === '') {
+            $this->recordReceipt($report, Report::FARMER_LINK_NOT_REQUESTED);
+
             return;
         }
 
@@ -158,12 +161,24 @@ class PersistReport
             }
 
             $this->linkReportFarmer->handle($reporter, $report, $farmer, ReportFarmer::METHOD_INSPECTOR_CONFIRMED);
+            $this->recordReceipt($report, Report::FARMER_LINK_LINKED);
         } catch (FarmerLinkRefused $refused) {
-            $report->uploadWarnings[] = [
-                'code' => self::FARMER_LINK_REJECTED,
-                'message' => 'The report was saved, but the farmer could not be linked: '.$refused->getMessage()
+            $this->recordReceipt(
+                $report,
+                Report::FARMER_LINK_REJECTED,
+                $refused->reasonCode,
+                'The report was saved, but the farmer could not be linked: '.$refused->getMessage()
                     .' The office can link a farmer later.',
-            ];
+            );
         }
+    }
+
+    private function recordReceipt(Report $report, string $outcome, ?string $reasonCode = null, ?string $message = null): void
+    {
+        $report->forceFill([
+            'farmer_link_outcome' => $outcome,
+            'farmer_link_reason_code' => $reasonCode,
+            'farmer_link_message' => $message,
+        ])->save();
     }
 }
