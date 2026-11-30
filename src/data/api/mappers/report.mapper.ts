@@ -22,7 +22,33 @@ import type {
 } from "../schemas/report.schema";
 import { env } from "../../../config/env";
 import { submitterRoleLabels } from "../../../domain/report.metadata";
+import type { CaneValue } from "../../../domain/caneValue.types";
 import { mapReportLifecycle } from "./lifecycle.mapper";
+
+function mapCaneValue(dto: NonNullable<ReportDetailDto["cane_value"]>): CaneValue {
+  return {
+    fieldSurveyIds: dto.field_survey_ids,
+    estimatedYield: dto.estimated_yield.status === "estimated"
+      ? {
+          status: "estimated",
+          plotHectares: dto.estimated_yield.plot_hectares,
+          tonnes: dto.estimated_yield.tonnes,
+          truckloads: dto.estimated_yield.truckloads,
+        }
+      : { status: "not_estimated", reason: dto.estimated_yield.reason },
+    exposure: dto.exposure.status === "estimated"
+      ? {
+          status: "estimated",
+          affectedHectares: dto.exposure.affected_hectares,
+          tonnes: dto.exposure.tonnes,
+          phpLow: dto.exposure.php_low,
+          phpHigh: dto.exposure.php_high,
+        }
+      : { status: "not_estimated", reason: dto.exposure.reason },
+    referenceSet: { version: dto.reference_set.version, recordedAt: dto.reference_set.recorded_at },
+    missingKeys: dto.missing_keys,
+  };
+}
 
 const humanize = (value: string) =>
   value
@@ -531,6 +557,7 @@ export function mapReportDetail(
       reason: audit.reason,
     })),
     affectedFields: dto.affected_fields?.map(mapReportAffectedField) ?? [],
+    caneValue: dto.cane_value ? mapCaneValue(dto.cane_value) : undefined,
     aerialAnalyses: dto.aerial_analyses?.map(mapAerialAnalysis),
     inspectorAttachment: dto.inspector_attachment ? mapInspectorAttachment(dto.inspector_attachment) : null,
     canonicalLinkage: dto.duplicate_linkage
