@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { axiosClient } from "../api/axiosClient";
-import { listFarmerInquiries } from "./farmerInquiries.api";
+import { exportFarmerInquiries, listFarmerInquiries } from "./farmerInquiries.api";
 
 vi.mock("../api/axiosClient", () => ({ axiosClient: { get: vi.fn() } }));
 vi.mock("../auth/auth.api", () => ({ initializeCsrf: vi.fn() }));
@@ -26,5 +26,13 @@ describe("farmer inquiry list transport", () => {
     expect(axiosClient.get).toHaveBeenLastCalledWith("/api/v1/farmer-inquiries", { params: expect.objectContaining({ sort: "-created_at", search: "garcia" }), signal: undefined });
     await listFarmerInquiries({ ...filters, sort: "waiting", search: "" });
     expect(axiosClient.get).toHaveBeenLastCalledWith("/api/v1/farmer-inquiries", { params: expect.objectContaining({ sort: undefined, search: undefined }), signal: undefined });
+  });
+  it("exports with the current filters, never a page, and returns the CSV blob", async () => {
+    vi.mocked(axiosClient.get).mockResolvedValue({ data: new TextEncoder().encode("a,b").buffer, headers: { "content-type": "text/csv; charset=UTF-8" } });
+    const blob = await exportFarmerInquiries({ status: "new", barangay: "Aga", sort: "-created_at", search: "maria" });
+    expect(axiosClient.get).toHaveBeenLastCalledWith("/api/v1/farmer-inquiries/export", { params: { status: "new", barangay: "Aga", sort: "-created_at", search: "maria" }, responseType: "arraybuffer" });
+    expect(blob.type).toContain("text/csv");
+    await exportFarmerInquiries({ status: "", barangay: "", sort: "waiting", search: "" });
+    expect(axiosClient.get).toHaveBeenLastCalledWith("/api/v1/farmer-inquiries/export", { params: { status: undefined, barangay: undefined, sort: undefined, search: undefined }, responseType: "arraybuffer" });
   });
 });
