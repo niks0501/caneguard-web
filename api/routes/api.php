@@ -202,6 +202,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         // Farmer requests are community triage, apart from the report queue and every KPI.
         Route::prefix('/farmer-inquiries')->middleware('farmer.feature:inquiries')->group(function () {
             Route::get('/', [FarmerInquiryController::class, 'index']);
+            Route::get('/export', [FarmerInquiryController::class, 'export'])->middleware('throttle:10,1')->name('api.v1.farmer-inquiries.export');
             Route::get('/{inquiry}', [FarmerInquiryController::class, 'show'])->whereUuid('inquiry');
             Route::post('/{inquiry}/review', [FarmerInquiryController::class, 'startReview'])->whereUuid('inquiry')->middleware('throttle:60,1');
             Route::post('/{inquiry}/replies', [FarmerInquiryController::class, 'reply'])->whereUuid('inquiry')->middleware('throttle:30,1');

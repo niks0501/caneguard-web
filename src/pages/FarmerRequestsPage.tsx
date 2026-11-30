@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { z } from "zod";
 import { ApiError } from "../api/ApiError";
 import { useAuth } from "../auth/useAuth";
+import { ExportMenu } from "../components/reports/ExportMenu";
 import { Button } from "../components/ui/Button";
 import { AppliedFilterChips } from "../components/ui/AppliedFilterChips";
 import type { AppliedFilterChip } from "../components/ui/AppliedFilterChips";
@@ -21,7 +22,7 @@ import { knownBarangays } from "../domain/locationScope";
 import { useListParams } from "../hooks/useListParams";
 import { formatDateTime } from "../lib/formatters";
 import { requestWaiting } from "../lib/farmerRequestWaiting";
-import { concernLabels, getFarmerInquiry, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
+import { concernLabels, exportFarmerInquiries, getFarmerInquiry, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
 import type { FarmerInquiry, InquiryStatus } from "../services/farmerInquiries.api";
 
 const listSchema = z.object({
@@ -84,12 +85,35 @@ export function FarmerRequestsPage() {
     ...(search ? [{ key: "q", label: `Search: ${search}` }] : []),
   ];
   const hasFilters = chips.length > 0;
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const blob = await exportFarmerInquiries({ status, barangay, sort: params.sort, search });
+      if (typeof URL.createObjectURL === "function") {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "caneguard-farmer-requests.csv";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 0);
+      }
+      toast.show({ message: hasFilters ? "Farmer requests CSV downloaded for the current filters." : "Farmer requests CSV downloaded." });
+    } catch (failure) {
+      toast.show({ message: failure instanceof ApiError && failure.status === 429 ? "Too many exports. Wait a minute and try again." : "The CSV could not be downloaded. Try again." });
+    } finally {
+      setExporting(false);
+    }
+  };
   const updating = query.isFetching && !query.isPending;
 
   return <PageContent className="accounts-page">
     <PageHeader title="Farmer requests" description={result ? `${result.meta.waiting} waiting for a reply. Not part of cases, maps or reports.` : undefined} />
     <ListToolbar
       label="Farmer requests"
+      actions={<ExportMenu actions={[{ key: "csv", label: exporting ? "Preparing CSV" : "Export CSV", disabled: exporting, onSelect: () => void exportCsv() }]} />}
       search={{ value: list.search, onChange: list.setSearch, label: "Search farmer or landmark", placeholder: "Search farmer or landmark" }}
       sort={<SelectFilter label="Sort by" value={params.sort} onChange={event => list.setParams({ sort: event.target.value as "waiting" | "-created_at" })}>
         <option value="waiting">Waiting longest</option>

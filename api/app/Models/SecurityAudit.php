@@ -61,6 +61,8 @@ class SecurityAudit extends Model
 
     public const ACTION_WEEKLY_REPORTS_GENERATED = 'weekly_reports_generated';
 
+    public const ACTION_FARMER_REQUESTS_EXPORT = 'farmer_requests_export';
+
     public $timestamps = false;
 
     /**
