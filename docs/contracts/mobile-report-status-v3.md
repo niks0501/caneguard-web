@@ -59,6 +59,15 @@ The `advisory` payload is delivered only after office validation. A later retire
 | `requested_at` | ISO-8601 date-time | When the office asked. |
 | `answered_at` | ISO-8601 date-time or null | When the reporter's answer was accepted. |
 
+### Authoritative active request (additive)
+
+Each row also carries two additive keys so the phone can retire cached requests it never saw change (A replaced by B, then B closed, all while offline):
+
+- `active_request`: `{ "uuid", "status": "open", "revision" }` or `null`. The only request the phone may still answer. `null` means no request is open, so **every** cached request of this case is retired.
+- `detail_requests`: every request the case has had, newest first, as `{ "uuid", "status", "revision" }`. Use it to set the terminal status of a cached request (`answered`, `withdrawn`, `closed_with_case`).
+
+`revision` is the request's 1-based order within its case (the first request is 1, its replacement 2). Rule for the phone: after reading a row, retire every cached request of that case whose `uuid` is not `active_request.uuid`. A cached request missing from `detail_requests` is also retired. Both keys are always present; older apps ignore them. `detail_request` is unchanged.
+
 Creating or withdrawing a request touches the report's `updated_at` without changing the review version, so the feed row is re-served. The answer endpoint is specified in [`mobile-report-detail-request-v1.md`](mobile-report-detail-request-v1.md).
 
 Validation provenance is retained in the office guidance library and printable

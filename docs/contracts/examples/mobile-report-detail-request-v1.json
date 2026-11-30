@@ -21,6 +21,10 @@
         "answered_at": "2026-09-21T01:02:03.000Z"
       },
       "ignored_fields": [],
+      "outcomes": {
+        "crop_age": { "status": "accepted", "value": "7 months" },
+        "sugarcane_variety": { "status": "accepted", "value": null }
+      },
       "case": { "uuid": "0199f2c0-7a10-7000-8000-0000000000c1", "version": 3 }
     }
   },
@@ -39,6 +43,10 @@
         "answered_at": "2026-09-21T01:02:03.000Z"
       },
       "ignored_fields": [],
+      "outcomes": {
+        "crop_age": { "status": "accepted", "value": "7 months" },
+        "sugarcane_variety": { "status": "accepted", "value": null }
+      },
       "case": { "uuid": "0199f2c0-7a10-7000-8000-0000000000c1", "version": 3 }
     },
     "replayed": true,
@@ -47,6 +55,14 @@
   "closed_response": {
     "message": "This request is no longer open.",
     "code": "REQUEST_CLOSED",
-    "status": "closed_with_case"
+    "status": "closed_with_case",
+    "active_request": { "uuid": "0199f2c0-7a10-7000-8000-000000000002", "status": "open", "revision": 2 }
+  },
+  "ignored_outcomes": {
+    "ignored_fields": ["crop_age"],
+    "outcomes": {
+      "crop_age": { "status": "ignored", "value": "9 months", "reason": "office_corrected" },
+      "sugarcane_variety": { "status": "accepted", "value": null }
+    }
   }
 }

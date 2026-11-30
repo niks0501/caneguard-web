@@ -22,6 +22,8 @@ const FIELD_NAMES = [
   'workflow_status',
   'advisory',
   'detail_request',
+  'active_request',
+  'detail_requests',
 ];
 const DETAIL_REQUEST_FIELD_NAMES = ['uuid', 'fields', 'message', 'status', 'requested_at', 'answered_at'];
 const ADVISORY_FIELD_NAMES = [
