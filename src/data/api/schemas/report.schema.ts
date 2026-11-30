@@ -147,6 +147,7 @@ export const caneValueSchema = z.object({
     farmer_reported: z.object({
       truckloads: z.number().int().nonnegative(),
       tonnes: z.number().nonnegative().nullable(),
+      conversion: z.enum(["captured", "approximate", "unavailable"]).optional().default("captured"),
     }).nullable().optional().default(null),
   })).optional().default([]),
   actual_loss: z.discriminatedUnion("status", [

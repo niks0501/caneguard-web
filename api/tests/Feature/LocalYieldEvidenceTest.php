@@ -112,4 +112,23 @@ class LocalYieldEvidenceTest extends TestCase
         $this->assertSame(0, $e['weighed']['unaffected']['n']);
         $this->assertFalse($e['suggestion']['available']);
     }
+
+    public function test_survey_truckloads_follow_the_same_rule_as_the_case_value(): void
+    {
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->create();
+        $make = fn (?int $version) => FieldSurvey::query()->create([
+            'client_uuid' => (string) Str::uuid(), 'inspector_id' => $inspector->id, 'district_id' => $this->pilotDistrict()->id,
+            'polygon' => ['type' => 'Polygon', 'coordinates' => [[[122.95, 10.7], [122.951, 10.7], [122.95, 10.701], [122.95, 10.7]]]],
+            'area_sqm' => 10000, 'affected_area_measurement' => 'not_measured', 'captured_at' => '2026-11-27 01:14:00.000000',
+            'farmer_reported_truckloads' => 5, 'cane_reference_version' => $version,
+        ]);
+        $make(1);         // captured: 5 x 12 t / 1 ha = 60 t/ha
+        $make(null);      // legacy: current set (12 t), approximate
+        $make(999999);    // unknown: withheld, never converted with the current size
+        $group = $this->evidence()['farmer_stated']['survey_truckloads'];
+        $this->assertSame(2, $group['n']);
+        $this->assertEquals(60.0, $group['median_t_per_ha']);
+        $this->assertSame(1, $group['approximate']);
+        $this->assertSame(1, $group['withheld']);
+    }
 }

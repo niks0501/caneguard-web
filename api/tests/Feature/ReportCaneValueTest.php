@@ -178,10 +178,86 @@ class ReportCaneValueTest extends TestCase
         $report = $this->report();
         $report->affectedFieldSurveys()->attach($survey->id);
         $field = $this->caseBlock($report)['fields'][0];
-        $this->assertEquals(['truckloads' => 3, 'tonnes' => 36.0, 'field_survey_id' => $survey->id], $field['farmer_reported']);
+        $this->assertEquals(['truckloads' => 3, 'tonnes' => 36.0, 'field_survey_id' => $survey->id, 'conversion' => 'captured', 'cane_reference_version' => 1], $field['farmer_reported']);
 
         $other = $this->report();
         $other->affectedFieldSurveys()->attach($this->survey(12000, 2500)->id);
         $this->assertNull($this->caseBlock($other)['fields'][0]['farmer_reported']);
+    }
+
+    /** A newer reference set whose truckload is 15 t (version 1 is 12 t). */
+    private function publishVersionTwo(): void
+    {
+        foreach (DB::table('cane_reference_values')->where('set_version', 1)->get() as $row) {
+            $copy = (array) $row;
+            unset($copy['id']);
+            $copy['set_version'] = 2;
+            if ($copy['key'] === 'truckload_t') {
+                $copy['value'] = 15;
+            }
+            DB::table('cane_reference_values')->insert($copy);
+        }
+    }
+
+    private function statedField(?int $version): array
+    {
+        $survey = $this->survey(12000, 2500);
+        $survey->forceFill(['farmer_reported_truckloads' => 3, 'cane_reference_version' => $version])->save();
+        $report = $this->report();
+        $report->affectedFieldSurveys()->attach($survey->id);
+
+        return $this->caseBlock($report)['fields'][0]['farmer_reported'];
+    }
+
+    public function test_an_unknown_explicit_version_keeps_the_count_and_withholds_tonnes(): void
+    {
+        $stated = $this->statedField(999999);
+        $this->assertSame(3, $stated['truckloads']);
+        $this->assertNull($stated['tonnes']);
+        $this->assertSame('unavailable', $stated['conversion']);
+        $this->assertSame(999999, $stated['cane_reference_version']);
+    }
+
+    public function test_a_legacy_survey_without_a_version_uses_the_current_set_and_says_approximate(): void
+    {
+        $stated = $this->statedField(null);
+        $this->assertEquals(36.0, $stated['tonnes']);
+        $this->assertSame('approximate', $stated['conversion']);
+        $this->assertNull($stated['cane_reference_version']);
+    }
+
+    public function test_a_resolved_version_is_labelled_captured(): void
+    {
+        $stated = $this->statedField(1);
+        $this->assertEquals(36.0, $stated['tonnes']);
+        $this->assertSame('captured', $stated['conversion']);
+    }
+
+    public function test_the_captured_version_still_converts_after_a_newer_set_is_published(): void
+    {
+        $this->publishVersionTwo();
+        $old = $this->statedField(1);
+        $this->assertEquals(36.0, $old['tonnes']);
+        $this->assertSame('captured', $old['conversion']);
+        $new = $this->statedField(2);
+        $this->assertEquals(45.0, $new['tonnes']);
+        $this->assertSame('approximate', $this->statedField(null)['conversion']);
+        $this->assertEquals(45.0, $this->statedField(null)['tonnes']);
+    }
+
+    public function test_the_case_and_the_local_evidence_agree_on_the_conversion(): void
+    {
+        $this->publishVersionTwo();
+        $survey = $this->survey(12000, 2500);
+        $survey->forceFill(['farmer_reported_truckloads' => 3, 'cane_reference_version' => 1])->save();
+        $report = $this->report();
+        $report->affectedFieldSurveys()->attach($survey->id);
+        $tonnes = $this->caseBlock($report)['fields'][0]['farmer_reported']['tonnes'];
+
+        Auth::forgetGuards();
+        $this->actingAs(User::factory()->admin()->inDistrict($this->pilotDistrict())->create(), 'web');
+        $group = $this->getJson('/api/v1/settings/yield-reference')->assertOk()->json('data.local_evidence.farmer_stated.survey_truckloads');
+        $this->assertEquals(36.0, $tonnes);
+        $this->assertEquals($tonnes / 1.2, $group['median_t_per_ha']);
     }
 }

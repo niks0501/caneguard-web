@@ -189,6 +189,9 @@ an old browser tab working through the deploy; every current client is protected
 - `farmer_stated.harvests` (harvests with source `farmer_reported`) and `farmer_stated.survey_truckloads`
   (what farmers told inspectors, as t/ha: truckloads × the truckload size shown ÷ plot hectares, one
   value per plot lineage, zero left out) are listed apart from weighed harvests.
+  `survey_truckloads` also carries `approximate` (plots from older phones with no reference version,
+  converted with the current size) and `withheld` (plots whose named version cannot be found: left
+  out of `n` and the median, never converted with the current size).
 - `farmer_stated` is kept apart and **never** counts toward the suggestion.
 - `suggestion.available` is true once `minimum` (10) weighed harvests from unaffected fields exist
   and the median is inside the reference-yield bounds. It is a prefill only: nothing changes until an
