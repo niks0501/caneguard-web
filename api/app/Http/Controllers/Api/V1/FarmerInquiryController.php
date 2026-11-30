@@ -22,32 +22,50 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class FarmerInquiryController extends Controller
 {
+    private const STATUSES = [FarmerInquiry::STATUS_NEW, FarmerInquiry::STATUS_REVIEWING, FarmerInquiry::STATUS_REPLIED];
+
     private const WITH = ['farmer', 'photos', 'replies.author', 'reviewer'];
 
     public function index(Request $request): JsonResponse
     {
         Gate::authorize('viewAny', FarmerInquiry::class);
         $input = $request->validate([
-            'status' => ['sometimes', 'nullable', 'string', Rule::in([FarmerInquiry::STATUS_NEW, FarmerInquiry::STATUS_REVIEWING, FarmerInquiry::STATUS_REPLIED])],
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(self::STATUSES)],
             'barangay' => ['sometimes', 'nullable', 'string', Rule::in(LocationReferenceController::barangayScope())],
+            'search' => ['sometimes', 'nullable', 'string', 'max:160'],
+            'sort' => ['sometimes', 'nullable', 'string', Rule::in(['waiting', '-created_at'])],
             'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ]);
-        $query = FarmerInquiry::query()->with(self::WITH);
+        // Search and barangay narrow both the rows and the per-status counts; status narrows the rows only.
+        $scoped = FarmerInquiry::query();
+        if (! empty($input['barangay'])) {
+            $scoped->where('barangay', $input['barangay']);
+        }
+        $search = trim((string) ($input['search'] ?? ''));
+        if ($search !== '') {
+            $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+            $scoped->where(fn ($q) => $q->where('landmark', 'like', $term)
+                ->orWhereHas('farmer', fn ($farmer) => $farmer->where('name', 'like', $term)));
+        }
+        $counts = (clone $scoped)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $query = (clone $scoped)->with(self::WITH);
         if (! empty($input['status'])) {
             $query->where('status', $input['status']);
         }
-        if (! empty($input['barangay'])) {
-            $query->where('barangay', $input['barangay']);
+        if (($input['sort'] ?? 'waiting') === '-created_at') {
+            $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+        } else {
+            // Waiting requests first, oldest first, so none is buried.
+            $query->orderByRaw("case when status = 'replied' then 1 else 0 end")
+                ->orderByRaw("case when status = 'replied' then -id else id end");
         }
-        // Waiting requests first, oldest first, so none is buried.
-        $page = $query->orderByRaw("case when status = 'replied' then 1 else 0 end")
-            ->orderByRaw("case when status = 'replied' then -id else id end")
-            ->paginate(25, page: $input['page'] ?? 1);
+        $page = $query->paginate(25, page: $input['page'] ?? 1);
 
         return response()->json([
             'data' => $page->getCollection()->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::office($inquiry))->all(),
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(),
-                'waiting' => FarmerInquiry::query()->where('status', '!=', FarmerInquiry::STATUS_REPLIED)->count()],
+                'waiting' => FarmerInquiry::query()->where('status', '!=', FarmerInquiry::STATUS_REPLIED)->count(),
+                'counts' => collect(self::STATUSES)->mapWithKeys(fn (string $status) => [$status => (int) ($counts[$status] ?? 0)])->all()],
         ]);
     }
 
