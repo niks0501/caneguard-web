@@ -6,6 +6,7 @@ import { useRealtimeInvalidation } from "../../hooks/useRealtimeInvalidation";
 import { AppHeader } from "./AppHeader";
 import { BackToTop } from "./BackToTop";
 import { Breadcrumbs } from "./Breadcrumbs";
+import { ToastProvider } from "../ui/ToastRegion";
 import { trackLocation } from "./navigationOrigin";
 import { useGoToNotificationsShortcut } from "./useGoToNotificationsShortcut";
 
@@ -101,6 +102,7 @@ export function AppShell() {
   }, [isNavigationOpen]);
 
   return (
+    <ToastProvider>
     <div className="app-shell">
       <a href="#main-content" className="skip-link">
         Skip to main content
@@ -142,5 +144,6 @@ export function AppShell() {
       </div>
       <BackToTop />
     </div>
+    </ToastProvider>
   );
 }

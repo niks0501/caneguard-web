@@ -3,12 +3,15 @@ import { useState } from "react";
 import type {
   InputHTMLAttributes,
   ReactNode,
+  Ref,
   SelectHTMLAttributes,
   TextareaHTMLAttributes,
 } from "react";
 
 interface SearchInputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
+  /** React 19 passes `ref` as a prop; it lands on the input, e.g. for a focus shortcut. */
+  ref?: Ref<HTMLInputElement>;
 }
 
 export function SearchInput({

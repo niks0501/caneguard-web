@@ -9058,6 +9058,79 @@ button.monitoring-calendar__day-number:focus-visible {
   width: 15px;
 }
 
+/* One live region hosts every toast; each stacks inside it. */
+.toast-region {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: calc(100vw - var(--space-4) * 2);
+  pointer-events: none;
+}
+.toast-region > * { pointer-events: auto; }
+.review-toast--stacked {
+  position: static;
+}
+.review-toast__action {
+  flex: none;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+/* List toolbar: search, filters, sort, actions; search spans the row on phones. */
+.list-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.list-toolbar__search { flex: 1 1 280px; min-width: 0; }
+.list-toolbar__filters,
+.list-toolbar__sort,
+.list-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+.list-toolbar__actions { margin-left: auto; }
+@media (max-width: 640px) {
+  .list-toolbar__search { flex-basis: 100%; }
+}
+
+/* First-load placeholder rows that mirror the table's columns. */
+.skeleton-rows {
+  display: grid;
+  gap: var(--space-2);
+}
+.skeleton-rows__row {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+.skeleton-rows__cell {
+  height: 14px;
+  background: var(--color-surface-muted);
+  border-radius: var(--radius-sm, 4px);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-rows__cell { animation: none; }
+}
+
 /* User Management keeps role/status editing within the office table rhythm. */
 .accounts-page { min-width: 0; }
 .accounts-views { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-3); }

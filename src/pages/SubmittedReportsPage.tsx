@@ -19,7 +19,7 @@ import { env } from "../config/env";
 import { apiEndpointDetail, serviceUnreachableMessage, serviceUnreachableWhileShowingData } from "../lib/serviceMessages";
 import { PageContent, PageHeader } from "../components/layout/Page";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
-import { AppliedFilterChips, type AppliedFilterChip } from "../components/reports/AppliedFilterChips";
+import { AppliedFilterChips, type AppliedFilterChip } from "../components/ui/AppliedFilterChips";
 import { ExportMenu } from "../components/reports/ExportMenu";
 import { MonitoringScheduleSummary } from "../components/reports/MonitoringScheduleSummary";
 import { QueueFiltersPanel } from "../components/reports/QueueFiltersPanel";
