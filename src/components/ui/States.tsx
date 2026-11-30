@@ -115,11 +115,11 @@ export function NoResultsState({
   message,
 }: {
   onClear: () => void;
-  /** Names the queue the list is scoped to, so the empty state says where it looked. */
-  scopeLabel?: string;
-  /** Wording for a list that is not the reports queue; overrides the defaults. */
+  /** Overrides the report-queue wording for lists that are not reports. */
   title?: string;
   message?: string;
+  /** Names the queue the list is scoped to, so the empty state says where it looked. */
+  scopeLabel?: string;
 }) {
   return (
     <StatePanel

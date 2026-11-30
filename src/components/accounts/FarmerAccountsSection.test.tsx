@@ -7,6 +7,7 @@ import { ApiError } from "../../api/ApiError";
 import { useAuth } from "../../auth/useAuth";
 import * as api from "../../services/accountsAdmin.api";
 import { adminAccount } from "../../test/accountFixtures";
+import { ToastProvider } from "../ui/ToastRegion";
 import { FarmerAccountsSection } from "./FarmerAccountsSection";
 
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
@@ -16,7 +17,11 @@ const pending: api.FarmerAccount = { ...active, uuid: "00000000-0000-4000-8000-0
 const disabled: api.FarmerAccount = { ...active, uuid: "00000000-0000-4000-8000-000000000503", name: "Roberto Mendoza", is_active: false, access_version: 3, status: "disabled" };
 const meta = { page: 1, per_page: 25, total: 3 };
 function renderSection() {
-  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><FarmerAccountsSection /></MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><ToastProvider><FarmerAccountsSection /></ToastProvider></MemoryRouter></QueryClientProvider>);
+}
+async function pick(user: ReturnType<typeof userEvent.setup>, name: string, item: string) {
+  await user.click(await screen.findByRole("button", { name: `More actions for ${name}` }));
+  await user.click(within(screen.getByRole("list", { name: `Actions for ${name}` })).getByRole("button", { name: item }));
 }
 describe("Farmer accounts", () => {
   beforeEach(() => {
@@ -37,18 +42,46 @@ describe("Farmer accounts", () => {
     await screen.findByText("Marites Dalisay");
     const user = userEvent.setup();
     await user.selectOptions(screen.getByLabelText("Home barangay"), "Aga");
-    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", barangay: "Aga", status: "" }, expect.anything()));
+    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", barangay: "Aga", status: "", sort: "name" }, expect.anything()));
     await user.selectOptions(screen.getByLabelText("Account status"), "disabled");
-    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", barangay: "Aga", status: "disabled" }, expect.anything()));
+    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", barangay: "Aga", status: "disabled", sort: "name" }, expect.anything()));
     await user.type(screen.getByLabelText("Search farmer accounts"), "mar");
-    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "mar", barangay: "Aga", status: "disabled" }, expect.anything()));
+    await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "mar", barangay: "Aga", status: "disabled", sort: "name" }, expect.anything()));
   });
-  it("says when a filter matches nobody instead of claiming there are no farmers", async () => {
+  it("says when a filter matches nobody and offers Clear filters", async () => {
     vi.mocked(api.listFarmerAccounts).mockResolvedValue({ data: [], meta: { ...meta, total: 0 } });
     renderSection();
-    expect(await screen.findByText("No farmer accounts.")).toBeInTheDocument();
-    await userEvent.setup().selectOptions(screen.getByLabelText("Account status"), "active");
-    expect(await screen.findByText("No matching farmer accounts.")).toBeInTheDocument();
+    expect(await screen.findByText("No farmer accounts")).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Account status"), "active");
+    expect(await screen.findByText("No farmer accounts match these filters")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" }).at(-1)!);
+    expect(await screen.findByText("No farmer accounts")).toBeInTheDocument();
+  });
+  it("shows each barangay and status filter as a removable chip", async () => {
+    renderSection();
+    await screen.findByText("Marites Dalisay");
+    const user = userEvent.setup();
+    await user.selectOptions(screen.getByLabelText("Home barangay"), "Aga");
+    await user.selectOptions(screen.getByLabelText("Account status"), "invite_pending");
+    const chips = await screen.findByRole("group", { name: "Applied:" });
+    expect(within(chips).getByText("Barangay: Aga")).toBeInTheDocument();
+    await user.click(within(chips).getByRole("button", { name: /Remove Barangay: Aga/ }));
+    await waitFor(() => expect(screen.getByLabelText("Home barangay")).toHaveValue(""));
+    expect(screen.getByLabelText("Account status")).toHaveValue("invite_pending");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => expect(screen.getByLabelText("Account status")).toHaveValue(""));
+  });
+  it("reads the filters from the URL and ignores an unknown barangay", async () => {
+    render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={["/accounts?tab=farmers&barangay=Atlantis&status=disabled&sort=-created_at"]}><ToastProvider><FarmerAccountsSection /></ToastProvider></MemoryRouter></QueryClientProvider>);
+    await screen.findByText("Marites Dalisay");
+    expect(api.listFarmerAccounts).toHaveBeenLastCalledWith({ page: 1, search: "", barangay: "", status: "disabled", sort: "-created_at" }, expect.anything());
+  });
+  it("highlights the search match in the name, email and barangay cells", async () => {
+    renderSection();
+    await screen.findByText("Marites Dalisay");
+    await userEvent.setup().type(screen.getByLabelText("Search farmer accounts"), "lum");
+    await waitFor(() => expect(screen.getAllByText("Lum", { selector: "mark" })).toHaveLength(2));
   });
   it("offers a resend only while the invite is pending", async () => {
     vi.mocked(api.resendFieldInvite).mockResolvedValue({ invite_sent: true });
@@ -58,12 +91,20 @@ describe("Farmer accounts", () => {
     await userEvent.setup().click(screen.getByRole("button", { name: "Resend set-password link to John Ley Vasquez" }));
     expect(api.resendFieldInvite).toHaveBeenCalledWith(pending.uuid);
     expect(await screen.findByText("Set-password link sent.")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /^Resend set-password link/ })).toHaveLength(1);
+  });
+  it("keeps History, Disable and Re-enable in the row menu", async () => {
+    renderSection();
+    await screen.findByText("Marites Dalisay");
+    expect(screen.queryByRole("button", { name: "Disable Marites Dalisay" })).not.toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "More actions for Marites Dalisay" }));
+    expect(within(screen.getByRole("list", { name: "Actions for Marites Dalisay" })).getAllByRole("button").map(node => node.textContent)).toEqual(["History", "Disable account"]);
   });
   it("disables an active farmer with the loaded access version", async () => {
     vi.mocked(api.changeFarmerAccount).mockResolvedValue({ data: { ...active, is_active: false, status: "disabled" } });
     renderSection();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Disable Marites Dalisay" }));
+    await pick(user, "Marites Dalisay", "Disable account");
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Scans already on their phone stay there/)).toBeInTheDocument();
     await user.type(within(dialog).getByLabelText("Your current password"), "synthetic-password");
@@ -75,7 +116,7 @@ describe("Farmer accounts", () => {
     vi.mocked(api.changeFarmerAccount).mockResolvedValue({ data: { ...disabled, is_active: true, status: "active" } });
     renderSection();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Re-enable Roberto Mendoza" }));
+    await pick(user, "Roberto Mendoza", "Re-enable account");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Your current password"), "synthetic-password");
     await user.click(within(dialog).getByRole("button", { name: "Confirm re-enable" }));
@@ -85,7 +126,7 @@ describe("Farmer accounts", () => {
     vi.mocked(api.changeFarmerAccount).mockRejectedValue(new ApiError("The given data was invalid.", { status: 422, errors: { current_password: ["The current password is incorrect."] } }));
     renderSection();
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: "Disable Marites Dalisay" }));
+    await pick(user, "Marites Dalisay", "Disable account");
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Your current password"), "wrong");
     await user.click(within(dialog).getByRole("button", { name: "Confirm disable" }));

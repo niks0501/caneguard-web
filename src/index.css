@@ -9135,9 +9135,11 @@ button.monitoring-calendar__day-number:focus-visible {
 .accounts-page { min-width: 0; }
 .accounts-views { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--color-border); padding-bottom: var(--space-3); }
 .accounts-views button { min-height: 44px; padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); cursor: pointer; font: inherit; }
-.accounts-views button[aria-current] { color: var(--color-inverse-text); background: var(--color-primary-fill); border-color: var(--color-primary-fill); font-weight: 600; }
+.accounts-views button[aria-selected="true"] { color: var(--color-inverse-text); background: var(--color-primary-fill); border-color: var(--color-primary-fill); font-weight: 600; }
 .accounts-views button:hover { text-decoration: underline; text-underline-offset: 4px; }
 .accounts-views span { margin-left: var(--space-2); font-variant-numeric: tabular-nums; }
+.accounts-updating { min-height: 1.5em; margin: 0 0 var(--space-2); color: var(--color-secondary-text); font-size: var(--text-body-sm); }
+.accounts-table mark { background: var(--color-warning-soft); color: var(--color-text); padding-inline: 1px; }
 .accounts-filters { max-width: 38rem; margin-block: var(--space-5); }
 .accounts-filters select, .accounts-editor select { width: 100%; min-height: 44px; padding: var(--space-2); border: 1px solid var(--color-border-strong); background: var(--color-surface); color: var(--color-text); font: inherit; }
 .accounts-scope { color: var(--color-secondary-text); margin-block: var(--space-4); }
@@ -9165,6 +9167,8 @@ button.monitoring-calendar__day-number:focus-visible {
 .accounts-keys input { width: 22px; height: 22px; accent-color: var(--color-primary-fill); }
 .accounts-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-block: var(--space-4); }
 .accounts-row-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; gap: var(--space-2); max-width: 18rem; }
+.accounts-row-actions .case-more__trigger { min-height: var(--control-height); }
+.accounts-row-actions .case-more__list { min-width: 11rem; }
 .accounts-row-actions > .button, .accounts-row-actions > a.button { width: 100%; justify-content: center; min-height: var(--control-height); white-space: nowrap; text-decoration: none; }
 .accounts-row-actions > .button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .accounts-row-actions > span { color: var(--color-secondary-text); }
