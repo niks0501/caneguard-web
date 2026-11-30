@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockNotificationsRepository } from "../data/mock/MockNotificationsRepository";
 import type { AppNotification } from "../domain/notification.types";
@@ -61,14 +61,20 @@ function bind(seed: AppNotification[]) {
   target.markAllNotificationsRead.mockImplementation((options) => repo.markAllNotificationsRead(options));
 }
 
-function renderPage() {
+function LocationProbe() {
+  const location = useLocation();
+  return <span data-testid="location">{location.search}</span>;
+}
+
+function renderPage(initialEntry = "/notifications") {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <NotificationsPage />
+        <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -171,7 +177,8 @@ describe("NotificationsPage", () => {
     bind([]);
     const user = userEvent.setup();
     const view = renderPage();
-    expect(screen.getByText("Loading notifications...")).toBeInTheDocument();
+    // First load draws placeholder rows, not a spinner panel.
+    expect(screen.getByRole("status")).toHaveAttribute("data-state", "loading");
     await screen.findByText(/No notifications yet/);
 
     await user.type(screen.getByLabelText("Reference code"), "CG-9");
@@ -247,5 +254,111 @@ describe("NotificationsPage", () => {
       vi.advanceTimersByTime(6100);
     });
     expect(screen.queryByText("Notification archived")).not.toBeInTheDocument();
+  });
+
+  describe("URL state", () => {
+    const seed = () => [item(1), item(2, { isRead: true }), item(3, { archivedAt: "2026-11-28T00:00:00.000Z" })];
+
+    it("opens the view named by ?view=", async () => {
+      bind(seed());
+      renderPage("/notifications?view=archived");
+      await waitFor(() => expect(rowIds()).toEqual(["n-03"]));
+      expect(screen.getByRole("button", { name: "Archived" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("falls back to the Inbox for a missing or invalid view", async () => {
+      bind(seed());
+      const view = renderPage("/notifications?view=bogus&category=nope");
+      await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02"]));
+      expect(screen.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("tab", { name: /^All/ })).toHaveAttribute("aria-selected", "true");
+      view.unmount();
+
+      renderPage("/notifications");
+      await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02"]));
+      expect(screen.getByRole("button", { name: "Inbox" })).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("writes the view, category and search to the URL and drops defaults", async () => {
+      bind(seed());
+      const user = userEvent.setup();
+      renderPage();
+      await waitFor(() => expect(rowIds()).toHaveLength(2));
+      expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
+
+      await user.click(screen.getByRole("button", { name: "Unread" }));
+      expect(screen.getByTestId("location")).toHaveTextContent("?view=unread");
+      await user.click(screen.getByRole("tab", { name: /^Action needed/ }));
+      expect(screen.getByTestId("location")).toHaveTextContent("view=unread&category=action_needed");
+      await user.click(screen.getByRole("button", { name: "Inbox" }));
+      await user.click(screen.getByRole("tab", { name: /^All/ }));
+      expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
+
+      await user.type(screen.getByLabelText("Reference code"), "CG-2026-0002");
+      await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("q=CG-2026-0002"));
+    });
+
+    it("restores the search from ?q= and clears it from the no-results state", async () => {
+      bind(seed());
+      const user = userEvent.setup();
+      renderPage("/notifications?view=unread&q=CG-9");
+      expect(screen.getByLabelText("Reference code")).toHaveValue("CG-9");
+      await screen.findByText(/Nothing in All notifications/);
+
+      await user.click(screen.getByRole("button", { name: /clear/i }));
+      await waitFor(() => expect(rowIds()).toEqual(["n-01"]));
+      // Clearing the search keeps the chosen view.
+      expect(screen.getByTestId("location")).toHaveTextContent("?view=unread");
+    });
+  });
+
+  it("keeps the list on screen while a new tab loads", async () => {
+    bind([item(1), item(2, { eventType: "advisory_available" })]);
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02"]));
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(notificationsRepository.listNotificationsPage).mockImplementation(async (query) => {
+      await gate;
+      return repo.listNotificationsPage(query);
+    });
+
+    await user.click(screen.getByRole("tab", { name: /^Advisory/ }));
+    expect(await screen.findByText("Updating…")).toBeInTheDocument();
+    // The previous rows stay; no spinner or empty state replaces them.
+    expect(rowIds()).toEqual(["n-01", "n-02"]);
+    expect(document.querySelector('[data-state="loading"]')).toBeNull();
+    expect(screen.queryByText("Nothing here")).not.toBeInTheDocument();
+
+    release();
+    await waitFor(() => expect(rowIds()).toEqual(["n-02"]));
+    expect(screen.queryByText("Updating…")).not.toBeInTheDocument();
+  });
+
+  it("keeps the list on screen while the search refetches", async () => {
+    bind([item(1), item(2)]);
+    const user = userEvent.setup();
+    renderPage();
+    await waitFor(() => expect(rowIds()).toHaveLength(2));
+
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.mocked(notificationsRepository.listNotificationsPage).mockImplementation(async (query) => {
+      await gate;
+      return repo.listNotificationsPage(query);
+    });
+
+    await user.type(screen.getByLabelText("Reference code"), "CG-2026-0002");
+    expect(await screen.findByText("Updating…")).toBeInTheDocument();
+    expect(rowIds()).toEqual(["n-01", "n-02"]);
+
+    release();
+    await waitFor(() => expect(rowIds()).toEqual(["n-02"]));
   });
 });
