@@ -48,7 +48,36 @@ function StatePanel({
   );
 }
 
-export function LoadingState({ message = "Loading submitted reports..." }) {
+export function LoadingState(
+  props: { message?: string; variant?: "panel"; columns?: never; rows?: never }
+    | { message?: string; variant: "rows"; columns: number; rows?: number },
+) {
+  const message = props.message ?? "Loading submitted reports...";
+  if (props.variant === "rows") {
+    const columns = Math.max(1, props.columns);
+    return (
+      <div
+        className="skeleton-rows"
+        role="status"
+        aria-busy="true"
+        data-state="loading"
+      >
+        <span className="sr-only">Loading…</span>
+        {Array.from({ length: props.rows ?? 6 }, (_, row) => (
+          <div
+            className="skeleton-rows__row"
+            aria-hidden="true"
+            key={row}
+            style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: columns }, (_, cell) => (
+              <span className="skeleton-rows__cell" key={cell} />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <StatePanel
       icon={<LoaderCircle className="spin" aria-hidden="true" />}
