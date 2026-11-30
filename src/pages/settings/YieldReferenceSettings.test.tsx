@@ -40,7 +40,7 @@ const reference = {
   ],
   local_evidence: {
     weighed: { unaffected: { n: 0, median_t_per_ha: null }, affected: { n: 0, median_t_per_ha: null }, unclassified: 0 },
-    farmer_stated: { harvests: { n: 0, median_t_per_ha: null } },
+    farmer_stated: { harvests: { n: 0, median_t_per_ha: null }, survey_truckloads: { n: 0, median_t_per_ha: null } },
     suggestion: { available: false, minimum: 10, n: 0 },
   },
   timezone: "Asia/Manila",
@@ -49,7 +49,7 @@ const reference = {
 
 const evidence = {
   weighed: { unaffected: { n: 12, median_t_per_ha: 35.5 }, affected: { n: 4, median_t_per_ha: 24 }, unclassified: 2 },
-  farmer_stated: { harvests: { n: 3, median_t_per_ha: 60 } },
+  farmer_stated: { harvests: { n: 3, median_t_per_ha: 60 }, survey_truckloads: { n: 5, median_t_per_ha: 72 } },
   suggestion: {
     available: true, minimum: 10, n: 12, yield_t_per_ha: 35.5, source_kind: "office_record", source_year: 2026,
     citation: "Median of 12 weighed harvests (weight tickets and mill records) from fields with no affected area found, crop years 2025–2026, recorded in CaneGuard.",
@@ -173,7 +173,8 @@ describe("yield reference settings", () => {
     expect(within(weighed).getByText("12 harvests")).toBeInTheDocument();
     expect(within(weighed).getByText("24 t/ha")).toBeInTheDocument();
     expect(within(weighed).getByText(/2 harvests left out: affected area not measured/)).toBeInTheDocument();
-    expect(within(panel).getByText(/Farmer-stated, not weighed: 60 t\/ha from 3 harvests/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Farmer-stated harvests, not weighed: 60 t\/ha from 3 harvests/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Told to inspectors in the field, not weighed: 72 t\/ha from 5 plots/)).toBeInTheDocument();
     expect(within(panel).getByText(/never count toward a suggested reference yield/)).toBeInTheDocument();
   });
 

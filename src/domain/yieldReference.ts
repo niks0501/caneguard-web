@@ -79,6 +79,7 @@ export const yieldReferenceSchema = z.object({
       }),
       farmer_stated: z.object({
         harvests: evidenceGroup,
+        survey_truckloads: evidenceGroup,
       }),
       suggestion: z.object({
         available: z.boolean(),

@@ -171,6 +171,21 @@ those payloads keep being accepted and are never mistaken for a confirmed zero:
 An explicit but invalid `affected_area_measurement` is rejected, not corrected.
 Replays keep the original record, including its measurement state.
 
+## Farmer truckload cross-check
+
+Two more optional fields let the phone record what the farmer said while the inspector stood in the
+plot. Payloads without them stay valid, so older phones keep working:
+
+- `farmer_reported_truckloads`: whole number from **0 to 500**, or `null`. How many truckloads the
+  farmer says this plot usually fills. Anything else (501, negative, fractional, text) is **422**.
+  It is a stated figure, never weighed.
+- `cane_reference_version`: the `version` of the [cane reference](mobile-cane-reference-v1.md) the
+  phone showed when it asked, so the office converts the farmer's truckloads with the truckload size
+  the farmer was shown. Whole number, or `null`.
+
+Both are stored on the survey and follow the replay rule above: a replay keeps the original values.
+The office shows the figure beside the estimate; it never reaches a farmer.
+
 ## Receipt and retries
 
 Create and valid replay both return HTTP **201**, with exactly:

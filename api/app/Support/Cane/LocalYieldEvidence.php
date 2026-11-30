@@ -3,6 +3,7 @@
 namespace App\Support\Cane;
 
 use App\Models\FieldHarvestOutcome;
+use App\Models\FieldSurvey;
 
 /**
  * Yield evidence from this district's own recorded harvests, for the Settings page.
@@ -57,9 +58,40 @@ final class LocalYieldEvidence
             ],
             'farmer_stated' => [
                 'harvests' => self::group($farmer),
+                'survey_truckloads' => self::group($this->surveyTruckloads()),
             ],
             'suggestion' => $this->suggestion($unaffected, $years, $yieldBounds),
         ];
+    }
+
+    /**
+     * Farmer-stated t/ha from surveys: truckloads told to the inspector times the truckload size the phone
+     * showed (the one in force for older phones), over the plot. One value per plot lineage, newest survey.
+     *
+     * @return list<float>
+     */
+    private function surveyTruckloads(): array
+    {
+        $surveys = FieldSurvey::query()->where('farmer_reported_truckloads', '>', 0)->where('area_sqm', '>', 0)
+            ->orderByDesc('id')->get();
+        if ($surveys->isEmpty()) {
+            return [];
+        }
+        $current = CaneReferenceSet::current();
+        $sets = [];
+        $values = [];
+        foreach ((new ResolveMeasuredGround)->lineages($surveys) as $lineage) {
+            $survey = $surveys->firstWhere('id', max($lineage['survey_ids']));
+            $version = $survey->cane_reference_version;
+            $set = $version === null || $version === $current->version ? $current : ($sets[$version] ??= CaneReferenceSet::atVersion($version) ?? $current);
+            $truck = $set->truckloadTonnes();
+            if ($truck === null || $truck <= 0 || $lineage['plot_units'] === null) {
+                continue;
+            }
+            $values[] = $survey->farmer_reported_truckloads * $truck / ($lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE);
+        }
+
+        return $values;
     }
 
     /** @param list<float> $values */

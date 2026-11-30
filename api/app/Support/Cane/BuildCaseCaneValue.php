@@ -3,6 +3,7 @@
 namespace App\Support\Cane;
 
 use App\Models\FieldHarvestOutcome;
+use App\Models\FieldSurvey;
 use App\Models\Report;
 
 /**
@@ -55,7 +56,7 @@ final class BuildCaseCaneValue
             array_map(fn (array $lineage) => $lineage['source_survey_id'], $lineages),
             $result,
             $reference,
-            $this->fields($lineages),
+            $this->fields($lineages, $report->affectedFieldSurveys, $set),
             $this->harvests($lineages, $set),
         );
     }
@@ -70,18 +71,44 @@ final class BuildCaseCaneValue
     }
 
     /**
-     * One entry per confirmed plot lineage: where a harvest is recorded.
+     * One entry per confirmed plot lineage: where a harvest is recorded, and what the farmer told
+     * the inspector the plot usually fills (the newest survey that carries one). The farmer's
+     * figure is stated, never weighed, and is shown beside the estimate only.
      *
      * @param  list<array<string, mixed>>  $lineages
-     * @return list<array{lineage_root_id: int, field_survey_id: int, plot_hectares: ?float}>
+     * @param  iterable<FieldSurvey>  $surveys
+     * @return list<array<string, mixed>>
      */
-    private function fields(array $lineages): array
+    private function fields(array $lineages, iterable $surveys, CaneReferenceSet $set): array
     {
-        return array_map(fn (array $lineage) => [
-            'lineage_root_id' => $lineage['lineage_root_id'],
-            'field_survey_id' => $lineage['source_survey_id'],
-            'plot_hectares' => $lineage['plot_units'] === null ? null : $lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE,
-        ], $lineages);
+        $byId = collect($surveys)->keyBy(fn ($survey) => (int) $survey->getKey());
+
+        return array_map(function (array $lineage) use ($byId, $set) {
+            $stated = collect($lineage['survey_ids'])->sortDesc()
+                ->map(fn (int $id) => $byId->get($id))
+                ->first(fn ($survey) => $survey !== null && $survey->farmer_reported_truckloads !== null);
+            $truckload = $stated === null ? null : $this->truckloadFor($stated->cane_reference_version, $set);
+
+            return [
+                'lineage_root_id' => $lineage['lineage_root_id'],
+                'field_survey_id' => $lineage['source_survey_id'],
+                'plot_hectares' => $lineage['plot_units'] === null ? null : $lineage['plot_units'] / EstimateCaneValue::UNITS_PER_HECTARE,
+                'farmer_reported' => $stated === null ? null : [
+                    'truckloads' => (int) $stated->farmer_reported_truckloads,
+                    'tonnes' => $truckload === null ? null : round($stated->farmer_reported_truckloads * $truckload, 4),
+                    'field_survey_id' => (int) $stated->getKey(),
+                ],
+            ];
+        }, $lineages);
+    }
+
+    /** The truckload size the phone showed when the farmer answered; the current one for older phones. */
+    private function truckloadFor(?int $version, CaneReferenceSet $current): ?float
+    {
+        $set = $version === null || $version === $current->version ? $current : (CaneReferenceSet::atVersion($version) ?? $current);
+        $truck = $set->truckloadTonnes();
+
+        return $truck !== null && $truck > 0 ? $truck : null;
     }
 
     /**

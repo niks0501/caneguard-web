@@ -73,6 +73,7 @@ function mapCaneValue(dto: NonNullable<ReportDetailDto["cane_value"]>): CaneValu
       lineageRootId: field.lineage_root_id,
       fieldSurveyId: field.field_survey_id,
       plotHectares: field.plot_hectares,
+      farmerReported: field.farmer_reported,
     })),
     actualLoss: dto.actual_loss.status === "recorded"
       ? { status: "recorded", caption: dto.actual_loss.caption, harvests: dto.actual_loss.harvests.map(mapHarvestOutcome) }

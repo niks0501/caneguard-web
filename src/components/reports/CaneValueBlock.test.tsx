@@ -12,7 +12,7 @@ function estimated(overrides: Partial<CaneValue> = {}): CaneValue {
     fieldSurveyIds: [115],
     estimatedYield: { status: "estimated", plotHectares: 1.2, tonnes: 48, truckloads: 4 },
     exposure: { status: "estimated", affectedHectares: 0.25, tonnes: 10, phpLow: 26666.67, phpHigh: 33333.33 },
-    fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2 }],
+    fields: [{ lineageRootId: 115, fieldSurveyId: 115, plotHectares: 1.2, farmerReported: null }],
     actualLoss: { status: "not_recorded" },
     referenceSet,
     missingKeys: [],

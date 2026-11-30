@@ -90,4 +90,26 @@ class LocalYieldEvidenceTest extends TestCase
         $this->assertStringContainsString('10 weighed harvests', $suggestion['citation']);
         $this->assertStringContainsString('2026–2027 to 2027–2028', $suggestion['citation']);
     }
+
+    public function test_farmer_stated_survey_truckloads_are_listed_apart_and_never_suggest_a_yield(): void
+    {
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->create();
+        $make = fn (int $truckloads, ?int $outline = null) => FieldSurvey::query()->create([
+            'client_uuid' => (string) Str::uuid(), 'inspector_id' => $inspector->id, 'district_id' => $this->pilotDistrict()->id,
+            'polygon' => ['type' => 'Polygon', 'coordinates' => [[[122.95, 10.7], [122.951, 10.7], [122.95, 10.701], [122.95, 10.7]]]],
+            'area_sqm' => 10000, 'affected_area_measurement' => 'not_measured', 'captured_at' => '2026-11-27 01:14:00.000000',
+            'farmer_reported_truckloads' => $truckloads, 'cane_reference_version' => 1, 'outline_from_survey_id' => $outline,
+        ]);
+        $first = $make(3);
+        $make(4, $first->id);      // same plot, newer: counts once, at the newer figure
+        $make(5);                  // 5 x 12 t / 1 ha = 60 t/ha
+        $make(0);                  // zero is left out
+        for ($i = 0; $i < 12; $i++) {
+            $make(6);
+        }
+        $e = $this->evidence();
+        $this->assertSame(14, $e['farmer_stated']['survey_truckloads']['n']);
+        $this->assertSame(0, $e['weighed']['unaffected']['n']);
+        $this->assertFalse($e['suggestion']['available']);
+    }
 }

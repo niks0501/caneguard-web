@@ -120,6 +120,9 @@ class StoreFieldSurveyRequest extends ApiFormRequest
                 }],
             'measurement_provenance' => ['nullable', new MeasurementProvenance],
             'affected_area_waypoints' => ['nullable', new AffectedAreaWaypoints],
+            // Optional cross-check with the farmer. Older phones omit both.
+            'farmer_reported_truckloads' => ['nullable', 'integer', 'between:0,500'],
+            'cane_reference_version' => ['nullable', 'integer', 'min:0', 'max:4294967295'],
             'captured_at' => ['required', 'string', 'max:40', 'date',
                 'regex:/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/D',
                 'after_or_equal:1000-01-01T00:00:00Z', 'before_or_equal:9999-12-31T23:59:59Z'],

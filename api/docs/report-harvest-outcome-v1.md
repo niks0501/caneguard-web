@@ -139,6 +139,9 @@ stored on the record (`truckload_t`). A later reference change never alters a re
 - `weighed` counts only `weight_ticket` and `mill_record` harvests. `unaffected` is a **measured
   zero** affected area ("no affected area found"); `affected` is a measured area above zero;
   `unclassified` counts weighed harvests whose affected area was not measured (left out of both).
+- `farmer_stated.harvests` (harvests with source `farmer_reported`) and `farmer_stated.survey_truckloads`
+  (what farmers told inspectors, as t/ha: truckloads × the truckload size shown ÷ plot hectares, one
+  value per plot lineage, zero left out) are listed apart from weighed harvests.
 - `farmer_stated` is kept apart and **never** counts toward the suggestion.
 - `suggestion.available` is true once `minimum` (10) weighed harvests from unaffected fields exist
   and the median is inside the reference-yield bounds. It is a prefill only: nothing changes until an

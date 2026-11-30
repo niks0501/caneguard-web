@@ -34,6 +34,8 @@ class MobileFieldSurveyController extends Controller
             'affected_area_measurement' => $data['affected_area_measurement'],
             'measurement_provenance' => $data['measurement_provenance'] ?? null,
             'affected_area_waypoints' => $data['affected_area_waypoints'] ?? null,
+            'farmer_reported_truckloads' => $data['farmer_reported_truckloads'] ?? null,
+            'cane_reference_version' => $data['cane_reference_version'] ?? null,
             'captured_at' => CarbonImmutable::parse($data['captured_at'])->utc(),
         ]);
 
