@@ -35,6 +35,15 @@ export interface NotificationUnreadCounts {
   reminder: number;
 }
 
+/** `unread` and `unarchive` are the Undo inverses of `read` and `archive`. */
+export type NotificationBulkAction = "read" | "unread" | "archive" | "unarchive";
+
+export interface NotificationBulkResult {
+  id: string;
+  ok: boolean;
+  reason?: string;
+}
+
 export interface NotificationsFeed {
   notifications: AppNotification[];
   /** Unread, non-archived items. */

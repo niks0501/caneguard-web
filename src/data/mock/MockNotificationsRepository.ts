@@ -1,5 +1,7 @@
 import type {
   AppNotification,
+  NotificationBulkAction,
+  NotificationBulkResult,
   NotificationUpdate,
   NotificationsFeed,
   NotificationsQuery,
@@ -83,6 +85,26 @@ export class MockNotificationsRepository implements NotificationsRepository {
     else if (update.archived === false) notification.archivedAt = null;
 
     return cloneNotification(notification);
+  }
+
+  async bulkUpdateNotifications(
+    ids: string[],
+    action: NotificationBulkAction,
+  ): Promise<NotificationBulkResult[]> {
+    const update: NotificationUpdate =
+      action === "read" ? { isRead: true }
+      : action === "unread" ? { isRead: false }
+      : { archived: action === "archive" };
+    const results: NotificationBulkResult[] = [];
+    for (const id of ids) {
+      if (!this.notifications.some((item) => item.id === id)) {
+        results.push({ id, ok: false, reason: "not_found" });
+        continue;
+      }
+      await this.updateNotification(id, update);
+      results.push({ id, ok: true });
+    }
+    return results;
   }
 
   async markAllNotificationsRead(

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockNotificationsRepository } from "../data/mock/MockNotificationsRepository";
 import type { AppNotification } from "../domain/notification.types";
 import { notificationsRepository } from "../services/notifications.service";
+import { ToastProvider } from "../components/ui/ToastRegion";
 import { NotificationsPage } from "./NotificationsPage";
 
 vi.mock("../services/notificationPreferences.service", () => ({
@@ -30,6 +31,7 @@ vi.mock("../services/notifications.service", () => ({
     markNotificationRead: vi.fn(),
     updateNotification: vi.fn(),
     markAllNotificationsRead: vi.fn(),
+    bulkUpdateNotifications: vi.fn(),
   },
 }));
 
@@ -58,6 +60,7 @@ function bind(seed: AppNotification[]) {
   target.listNotificationsPage.mockImplementation((query) => repo.listNotificationsPage(query));
   target.markNotificationRead.mockImplementation((id) => repo.markNotificationRead(id));
   target.updateNotification.mockImplementation((id, update) => repo.updateNotification(id, update));
+  target.bulkUpdateNotifications.mockImplementation((ids, action) => repo.bulkUpdateNotifications(ids, action));
   target.markAllNotificationsRead.mockImplementation((options) => repo.markAllNotificationsRead(options));
 }
 
@@ -66,14 +69,20 @@ function LocationProbe() {
   return <span data-testid="location">{location.search}</span>;
 }
 
-function renderPage(initialEntry = "/notifications") {
+function renderPage(initialEntry = "/notifications", options: { toasts?: boolean } = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <NotificationsPage />
+        {options.toasts ? (
+          <ToastProvider>
+            <NotificationsPage />
+          </ToastProvider>
+        ) : (
+          <NotificationsPage />
+        )}
         <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -360,5 +369,114 @@ describe("NotificationsPage", () => {
 
     release();
     await waitFor(() => expect(rowIds()).toEqual(["n-02"]));
+  });
+  describe("bulk selection", () => {
+    const checkbox = (id: string) => screen.getByRole("checkbox", { name: new RegExp(`^Select Title ${id}`) });
+    const selectedCount = () => screen.queryByText(/\d+ selected/);
+
+    it("selects only the rows shown and replaces the toolbar with the bar", async () => {
+      bind(Array.from({ length: 25 }, (_, index) => item(index + 1)));
+      const user = userEvent.setup();
+      renderPage("/notifications", { toasts: true });
+      await waitFor(() => expect(rowIds()).toHaveLength(20));
+      expect(screen.getByRole("search", { name: "Notifications" })).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Selected notifications" })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("checkbox", { name: "Select all 20 shown" }));
+      // The 5 rows on the next page are not selected, because they are not loaded.
+      expect(screen.getByText("20 selected")).toBeInTheDocument();
+      expect(screen.queryByRole("search", { name: "Notifications" })).not.toBeInTheDocument();
+      const bar = screen.getByRole("region", { name: "Selected notifications" });
+      expect(within(bar).getAllByRole("button").map((b) => b.textContent)).toEqual([
+        "Mark read",
+        "Archive",
+        "Clear",
+      ]);
+
+      await user.click(within(bar).getByRole("button", { name: "Clear" }));
+      expect(selectedCount()).not.toBeInTheDocument();
+      expect(screen.getByRole("search", { name: "Notifications" })).toBeInTheDocument();
+      expect(checkbox("n-01")).not.toBeChecked();
+    });
+
+    it("archives the batch with one Undo toast that restores only what succeeded", async () => {
+      bind([item(1), item(2), item(3)]);
+      const user = userEvent.setup();
+      renderPage("/notifications", { toasts: true });
+      await waitFor(() => expect(rowIds()).toHaveLength(3));
+
+      await user.click(checkbox("n-01"));
+      await user.click(checkbox("n-02"));
+      await user.click(screen.getByRole("button", { name: "Archive" }));
+
+      await screen.findByText("2 notifications archived.");
+      expect(notificationsRepository.bulkUpdateNotifications).toHaveBeenCalledWith(
+        ["n-01", "n-02"],
+        "archive",
+      );
+      await waitFor(() => expect(rowIds()).toEqual(["n-03"]));
+      expect(selectedCount()).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02", "n-03"]));
+      expect(notificationsRepository.bulkUpdateNotifications).toHaveBeenLastCalledWith(
+        ["n-01", "n-02"],
+        "unarchive",
+      );
+      expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    });
+
+    it("reports partial failure honestly and keeps the failed rows selected", async () => {
+      bind([item(1), item(2), item(3)]);
+      vi.mocked(notificationsRepository.bulkUpdateNotifications).mockResolvedValueOnce([
+        { id: "n-01", ok: true },
+        { id: "n-02", ok: false, reason: "not_found" },
+        { id: "n-03", ok: true },
+      ]);
+      const user = userEvent.setup();
+      renderPage("/notifications", { toasts: true });
+      await waitFor(() => expect(rowIds()).toHaveLength(3));
+
+      await user.click(screen.getByRole("checkbox", { name: "Select all 3 shown" }));
+      await user.click(screen.getByRole("button", { name: "Archive" }));
+
+      await screen.findByText("2 archived, 1 couldn't be.");
+      await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+      expect(checkbox("n-02")).toBeChecked();
+      // Undo would touch only the two that succeeded.
+      vi.mocked(notificationsRepository.bulkUpdateNotifications).mockClear();
+      await user.click(screen.getByRole("button", { name: "Undo" }));
+      expect(notificationsRepository.bulkUpdateNotifications).toHaveBeenCalledWith(
+        ["n-01", "n-03"],
+        "unarchive",
+      );
+    });
+
+    it("clears the selection when the view, category or search changes", async () => {
+      bind([item(1), item(2, { eventType: "advisory_available" })]);
+      const user = userEvent.setup();
+      renderPage("/notifications", { toasts: true });
+      await waitFor(() => expect(rowIds()).toHaveLength(2));
+
+      await user.click(checkbox("n-01"));
+      expect(screen.getByText("1 selected")).toBeInTheDocument();
+      await user.click(screen.getByRole("tab", { name: /^Advisory/ }));
+      await waitFor(() => expect(rowIds()).toEqual(["n-02"]));
+      expect(selectedCount()).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("tab", { name: /^All/ }));
+      await waitFor(() => expect(rowIds()).toHaveLength(2));
+      expect(checkbox("n-01")).not.toBeChecked();
+
+      await user.click(checkbox("n-01"));
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+      await user.click(checkbox("n-02"));
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+      await user.click(screen.getByRole("button", { name: "Unread" }));
+      await waitFor(() => expect(checkbox("n-01")).not.toBeChecked());
+
+      await user.click(checkbox("n-01"));
+      expect(screen.getByText("1 selected")).toBeInTheDocument();
+    });
   });
 });

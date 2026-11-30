@@ -162,6 +162,98 @@ class NotificationInboxTest extends TestCase
         $this->patchJson("/api/v1/mobile/notifications/{$held}", ['archived' => true])->assertNotFound();
     }
 
+    public function test_bulk_patch_archives_and_reads_every_id_and_undo_restores_them(): void
+    {
+        $report = $this->report('CG-2026-0001');
+        $ids = [
+            $this->insert($this->reviewer, 'new_case_submitted', $report),
+            $this->insert($this->reviewer, 'details_received', $report),
+        ];
+        $this->actingAs($this->reviewer, 'web');
+
+        $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => $ids])->assertOk()
+            ->assertJsonPath('meta.ok_count', 2)->assertJsonPath('meta.failed_count', 0)
+            ->assertJsonPath('meta.unread_counts.total', 0)
+            ->assertJsonPath('data.0', ['id' => $ids[0], 'status' => 'ok'])
+            ->assertJsonPath('data.1', ['id' => $ids[1], 'status' => 'ok']);
+        $this->assertSame(2, DatabaseNotification::query()->whereIn('id', $ids)->whereNotNull('read_at')->count());
+
+        $this->patchJson('/api/v1/notifications', ['action' => 'archive', 'ids' => $ids])->assertOk()
+            ->assertJsonPath('meta.ok_count', 2);
+        $this->assertSame(2, DatabaseNotification::query()->whereIn('id', $ids)->whereNotNull('archived_at')->count());
+
+        // Undo: the inverse actions put both flags back.
+        $this->patchJson('/api/v1/notifications', ['action' => 'unarchive', 'ids' => $ids])->assertOk();
+        $this->assertSame(0, DatabaseNotification::query()->whereIn('id', $ids)->whereNotNull('archived_at')->count());
+        $this->patchJson('/api/v1/notifications', ['action' => 'unread', 'ids' => $ids])->assertOk()
+            ->assertJsonPath('meta.unread_counts.total', 2);
+        $this->assertSame(2, DatabaseNotification::query()->whereIn('id', $ids)->whereNull('read_at')->count());
+    }
+
+    public function test_bulk_patch_reports_foreign_and_missing_ids_per_id_without_acting_on_them(): void
+    {
+        $other = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
+        $mine = $this->insert($this->reviewer, 'new_case_submitted', $this->report('CG-2026-0001'));
+        $theirs = $this->insert($other, 'new_case_submitted', $this->report('CG-2026-0002'));
+        $missing = (string) Str::uuid();
+        $this->actingAs($this->reviewer, 'web');
+
+        $response = $this->patchJson('/api/v1/notifications', [
+            'action' => 'archive',
+            'ids' => [$mine, $theirs, $missing],
+        ])->assertOk()
+            ->assertJsonPath('meta.ok_count', 1)->assertJsonPath('meta.failed_count', 2);
+
+        $this->assertSame([
+            ['id' => $mine, 'status' => 'ok'],
+            ['id' => $theirs, 'status' => 'failed', 'reason' => 'not_found'],
+            ['id' => $missing, 'status' => 'failed', 'reason' => 'not_found'],
+        ], $response->json('data'));
+        $this->assertNotNull(DatabaseNotification::query()->whereKey($mine)->value('archived_at'));
+        $this->assertNull(DatabaseNotification::query()->whereKey($theirs)->value('archived_at'));
+    }
+
+    public function test_bulk_patch_validates_the_batch(): void
+    {
+        $id = $this->insert($this->reviewer, 'new_case_submitted', $this->report('CG-2026-0001'));
+        $this->actingAs($this->reviewer, 'web');
+
+        $tooMany = array_map(fn () => (string) Str::uuid(), range(1, 51));
+        $atLimit = array_slice($tooMany, 0, 50);
+        $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => $tooMany])->assertStatus(422)
+            ->assertJsonPath('code', 'VALIDATION_ERROR');
+        $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => $atLimit])->assertOk()
+            ->assertJsonPath('meta.failed_count', 50);
+
+        foreach ([
+            ['action' => 'read', 'ids' => []],
+            ['action' => 'read'],
+            ['action' => 'read', 'ids' => [$id, $id]],
+            ['action' => 'read', 'ids' => ['not-a-uuid']],
+            ['action' => 'delete', 'ids' => [$id]],
+            ['ids' => [$id]],
+        ] as $body) {
+            $this->patchJson('/api/v1/notifications', $body)->assertStatus(422)
+                ->assertJsonPath('code', 'VALIDATION_ERROR');
+        }
+        $this->assertNull(DatabaseNotification::query()->whereKey($id)->value('read_at'));
+    }
+
+    public function test_bulk_patch_is_web_only_and_throttled(): void
+    {
+        $this->actingAs($this->reviewer, 'web');
+        for ($i = 0; $i < 30; $i++) {
+            $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => [(string) Str::uuid()]])->assertOk();
+        }
+        $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => [(string) Str::uuid()]])->assertStatus(429);
+
+        $inspector = User::factory()->inDistrict($this->pilotDistrict())->fieldReporter()->create();
+        $id = $this->insert($inspector, 'office_review_completed', $this->report('CG-2026-0003'));
+        Sanctum::actingAs($inspector, ['notification:read']);
+        $this->patchJson('/api/v1/mobile/notifications', ['action' => 'read', 'ids' => [$id]])->assertStatus(405);
+        $this->assertNull(DatabaseNotification::query()->whereKey($id)->value('read_at'));
+    }
+
     public function test_read_all_with_and_without_a_watermark_and_a_category(): void
     {
         $report = $this->report('CG-2026-0003');

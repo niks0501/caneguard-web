@@ -2,6 +2,8 @@ import type { AxiosInstance } from "axios";
 import { axiosClient } from "../../api/axiosClient";
 import type {
   AppNotification,
+  NotificationBulkAction,
+  NotificationBulkResult,
   NotificationUpdate,
   NotificationsFeed,
   NotificationsQuery,
@@ -9,6 +11,7 @@ import type {
 import type { NotificationCategory } from "../../domain/notificationPresentation";
 import type { NotificationsRepository } from "../contracts/NotificationsRepository";
 import {
+  bulkNotificationsResponseSchema,
   markAllNotificationsReadResponseSchema,
   notificationResponseSchema,
   notificationsResponseSchema,
@@ -85,6 +88,18 @@ export class ApiNotificationsRepository implements NotificationsRepository {
     return mapNotification(
       notificationResponseSchema.parse(response.data).data,
     );
+  }
+
+  async bulkUpdateNotifications(
+    ids: string[],
+    action: NotificationBulkAction,
+  ): Promise<NotificationBulkResult[]> {
+    const response = await this.client.patch("/api/v1/notifications", { action, ids });
+    return bulkNotificationsResponseSchema.parse(response.data).data.map((entry) => ({
+      id: entry.id,
+      ok: entry.status === "ok",
+      ...(entry.reason ? { reason: entry.reason } : {}),
+    }));
   }
 
   async markAllNotificationsRead(

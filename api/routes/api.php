@@ -178,6 +178,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->name('api.v1.me.notification-preferences.update');
         Route::get('/notifications', [NotificationController::class, 'index']);
         Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+        Route::patch('/notifications', [NotificationController::class, 'bulkUpdate'])
+            ->middleware('throttle:30,1')
+            ->name('api.v1.notifications.bulk-update');
         Route::patch('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
         Route::patch('/notifications/{notification}', [NotificationController::class, 'update'])
             ->name('api.v1.notifications.update');
