@@ -28,6 +28,8 @@ export function getNotificationReason(
       return isFieldReporter
         ? `You're the assignee for ${ref}, and its visit date has passed.`
         : `You review cases in your district, and the visit for ${ref} is past its date.`;
+    case "follow_up_reminder":
+      return `You're the assignee for ${ref}, and its check-back visit is coming up.`;
     case "new_case_submitted":
       return "You review new cases in your district.";
     case "details_received":

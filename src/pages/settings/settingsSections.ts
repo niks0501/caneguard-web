@@ -28,6 +28,7 @@ export const settingsSections: SettingsSection[] = [
   section("email", "Email address", "Account"),
   section("devices", "Mobile devices", "Account"),
   section("weekly-reporting", "Weekly reporting", "Workspace"),
+  section("follow-up-reminders", "Follow-up reminders", "Workspace"),
   section("aerial-analysis", "Aerial canopy check", "Workspace"),
   section("yield-reference", "Yield reference values", "Workspace"),
 ];

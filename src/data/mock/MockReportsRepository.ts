@@ -10,6 +10,7 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FieldValidationAssignment,
   FarmerCandidate,
   FarmerLinkResult,
   FarmerSearchInput,
@@ -25,6 +26,8 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../../domain/review.types";
 import { noAiScanLabel, predictedDiseaseLabel } from "../../domain/report.metadata";
 import { deriveWorkflowStatus } from "../../domain/workflowStatus";
@@ -847,6 +850,58 @@ export class MockReportsRepository implements ReportsRepository {
     };
 
     return withdrawn;
+  }
+
+  async updateValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundUpdateInput,
+  ): Promise<FieldValidationAssignment> {
+    return this.changeValidationRound(reportId, roundUuid, input.expectedVersion, (round) => ({
+      ...round,
+      ...(input.assigneeUuid !== undefined ? { assignee: { uuid: input.assigneeUuid, name: round.assignee.name } } : {}),
+      ...(input.targetVisitDate !== undefined ? { targetVisitDate: input.targetVisitDate ?? undefined } : {}),
+      updatedAt: new Date().toISOString(),
+    }));
+  }
+
+  async withdrawValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundWithdrawInput,
+  ): Promise<FieldValidationAssignment> {
+    return this.changeValidationRound(reportId, roundUuid, input.expectedVersion, (round) => ({
+      ...round,
+      status: "withdrawn",
+      closedAt: new Date().toISOString(),
+      closedReason: "withdrawn",
+    }));
+  }
+
+  private changeValidationRound(
+    reportId: string,
+    roundUuid: string,
+    expectedVersion: number,
+    change: (round: FieldValidationAssignment) => FieldValidationAssignment,
+  ): FieldValidationAssignment {
+    const index = this.reports.findIndex((report) => report.uuid === reportId);
+    if (index === -1) throw new Error(`Report ${reportId} was not found.`);
+
+    const current = this.reports[index];
+    const round = current.fieldValidationRounds?.find((item) => item.uuid === roundUuid);
+    if (!round) throw new ApiError("Round not found.", { status: 404 });
+    if ((current.reviewVersion ?? 0) !== expectedVersion) {
+      throw new ApiError("The report changed.", { status: 409, code: "VERSION_CONFLICT" });
+    }
+    if (round.completion) throw new ApiError("Completed rounds cannot change.", { status: 422, code: "ROUND_IMMUTABLE" });
+    const changed = change(round);
+    this.reports[index] = {
+      ...current,
+      reviewVersion: (current.reviewVersion ?? 0) + 1,
+      fieldValidationRounds: current.fieldValidationRounds?.map((item) => (item.uuid === roundUuid ? changed : item)),
+    };
+
+    return changed;
   }
 
   async updateAffectedFields(

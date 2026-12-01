@@ -2,7 +2,7 @@ import { CalendarClock, CircleCheckBig, Eye, Footprints, Inbox, Share2, type Luc
 import { Link } from "react-router";
 import { routes } from "../../app/routes";
 import { detailRequestChipLabel } from "../../domain/detailRequests";
-import { authorityClassifiedConditionLabels } from "../../domain/report.metadata";
+import { authorityClassifiedConditionLabels, followUpOutcomeLabels } from "../../domain/report.metadata";
 import type {
   AuthorityClassifiedCondition,
   DetailRequestFlag,
@@ -16,6 +16,7 @@ import {
   deriveWorkflowStatus,
   deriveWorkflowStatusChipLabel,
   deriveWorkflowTrackReached,
+  isFollowUpReceived,
   workflowTrackSteps,
   type WorkflowStatus,
   type WorkflowStatusInput,
@@ -50,6 +51,7 @@ export interface QueueRowView {
   scheduledRevisit?: boolean | null;
   latestValidation?: LatestValidationSummary | null;
   detailRequestFlag?: DetailRequestFlag;
+  followUp?: WorkflowStatusInput["followUp"];
 }
 
 /**
@@ -154,6 +156,11 @@ export function QueueStatusCell({ row, showIcon = false }: { row: WorkflowStatus
   const chipLabel = deriveWorkflowStatusChipLabel(row, status);
   const reached = deriveWorkflowTrackReached(row, status);
   const StatusIcon = workflowStatusIcons[status];
+  const returned = isFollowUpReceived(row) && (status === "needs_review" || status === "under_review");
+  const outcome = row.followUp?.outcome ? followUpOutcomeLabels[row.followUp.outcome] : null;
+  // A later round out with an inspector reads as awaiting its follow-up, with the round number.
+  const awaitingRound = status === "field_validation" && row.followUp?.purpose === "advisory_follow_up"
+    ? row.followUp.roundNumber ?? null : null;
 
   return (
     <span className="workflow-status">
@@ -163,6 +170,12 @@ export function QueueStatusCell({ row, showIcon = false }: { row: WorkflowStatus
         {showIcon ? <StatusIcon aria-hidden="true" size={14} className="workflow-status-badge__icon" /> : null}
         <span className="status-badge__label">{chipLabel}</span>
       </span>
+      {returned ? (
+        <span className="queue-tag queue-tag--follow-up-received">
+          Follow-up received{row.followUp?.roundNumber ? ` · Round ${row.followUp.roundNumber}` : ""}{outcome ? ` · ${outcome}` : ""}
+        </span>
+      ) : null}
+      {awaitingRound ? <span className="queue-tag queue-tag--follow-up-awaiting">Awaiting follow-up · Round {awaitingRound}</span> : null}
       <ol className="workflow-track" aria-label="Case progress">
         {workflowTrackSteps.map((step, index) => (
           <li

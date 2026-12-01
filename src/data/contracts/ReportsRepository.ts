@@ -12,6 +12,7 @@ import type {
   FarmerLinkResult,
   FarmerSearchInput,
   DiseaseReport,
+  FieldValidationAssignment,
   PaginatedReports,
   PossibleRecentMatches,
   ReportDetailRequest,
@@ -21,6 +22,8 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../../domain/review.types";
 
 export interface ReportsRepository {
@@ -52,6 +55,18 @@ export interface ReportsRepository {
     reportId: string,
     input: ReportReviewInput,
   ): Promise<DiseaseReport>;
+  /** Reassign or reschedule the active follow-up round; completed rounds never change. */
+  updateValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundUpdateInput,
+  ): Promise<FieldValidationAssignment>;
+  /** Cancel an uncompleted round; repeating the call is safe. */
+  withdrawValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundWithdrawInput,
+  ): Promise<FieldValidationAssignment>;
   linkDuplicate(
     reportId: string,
     input: DuplicateLinkInput,

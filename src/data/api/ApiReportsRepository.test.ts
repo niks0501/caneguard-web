@@ -575,6 +575,64 @@ describe("ApiReportsRepository", () => {
 
 
 
+  it("sends follow_up with the review and maps rounds, cycle and per-round photo", async () => {
+    const round = {
+      uuid: "round-2", assignee: { uuid: "u1", name: "L. Bautista" }, assigned_by: { uuid: "u2", name: "M. Santos" },
+      round_number: 2, purpose: "advisory_follow_up", status: "active", target_visit_date: "2026-12-11",
+      activated_at: "2026-12-01T00:00:00.000Z", closed_at: null, closed_reason: null, updated_at: "2026-12-01T00:00:00.000Z",
+      advisory: { action_taken: "advisory_provided", title: "Rogue stools", content: "Do it", reviewer_notes: "Check", sent_at: "2026-12-01T00:00:00.000Z" },
+    };
+    server.use(
+      http.patch(`${baseUrl}/api/v1/reports/${reportDetailDto.identity.uuid}/review`, async ({ request }) => {
+        expect(await request.json()).toEqual({
+          expected_version: reportDetailDto.version, action_taken: "advisory_provided", advisory_uuid: "a-1",
+          follow_up: { assignee_uuid: "u1", target_visit_date: "2026-12-11" },
+        });
+        return HttpResponse.json({ data: {
+          ...reportDetailDto, field_validation_rounds: [round],
+          follow_up_cycle: { current_round: 2, active_round_uuid: "round-2", can_schedule_follow_up: false, follow_up_received: false,
+            follow_up_outcome: null, follow_up_received_at: null, reminder_lead_hours: 24 },
+        } });
+      }),
+    );
+    const repository = new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+
+    await expect(repository.updateReview(reportDetailDto.identity.uuid, {
+      actionTaken: "advisory_provided", advisoryUuid: "a-1",
+      followUp: { assigneeUuid: "u1", targetVisitDate: "2026-12-11" }, expectedVersion: reportDetailDto.version,
+    })).resolves.toMatchObject({
+      fieldValidationRounds: [{ roundNumber: 2, status: "active", advisory: { title: "Rogue stools" } }],
+      followUpCycle: { activeRoundUuid: "round-2", reminderLeadHours: 24 },
+    });
+  });
+
+  it("reassigns and withdraws a round through the sub-resource and exposes the machine code on 409", async () => {
+    const base = `${baseUrl}/api/v1/reports/${reportDetailDto.identity.uuid}/validation-rounds/round-2`;
+    const round = {
+      uuid: "round-2", assignee: { uuid: "u1", name: "L. Bautista" }, assigned_by: { uuid: "u2", name: "M. Santos" },
+      round_number: 2, purpose: "advisory_follow_up", status: "active", target_visit_date: null,
+      activated_at: "2026-12-01T00:00:00.000Z", closed_at: null, closed_reason: null, updated_at: "2026-12-01T00:00:00.000Z",
+    };
+    const meta = { report_version: 9, report_updated_at: "2026-12-01T00:00:00.000Z" };
+    server.use(
+      http.patch(base, async ({ request }) => {
+        expect(await request.json()).toEqual({ expected_version: 8, assignee_uuid: "u1", target_visit_date: null });
+        return HttpResponse.json({ data: round, meta });
+      }),
+      http.post(`${base}/withdraw`, async ({ request }) => {
+        expect(await request.json()).toEqual({ expected_version: 9 });
+        return HttpResponse.json({ message: "Done.", code: "ROUND_COMPLETED" }, { status: 409 });
+      }),
+    );
+    const repository = new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+    const id = reportDetailDto.identity.uuid;
+
+    await expect(repository.updateValidationRound(id, "round-2", { expectedVersion: 8, assigneeUuid: "u1", targetVisitDate: null }))
+      .resolves.toMatchObject({ uuid: "round-2", roundNumber: 2 });
+    await expect(repository.withdrawValidationRound(id, "round-2", { expectedVersion: 9 }))
+      .rejects.toMatchObject({ status: 409, code: "ROUND_COMPLETED" });
+  });
+
   it("loads detail, writes legacy reviews, and treats 404 as missing", async () => {
     server.use(
       http.get(`${baseUrl}/api/v1/reports/${reportDetailDto.identity.uuid}`, () =>

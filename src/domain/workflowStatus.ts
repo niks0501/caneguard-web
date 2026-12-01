@@ -1,4 +1,4 @@
-import type { LatestValidationSummary, ReportLifecycle } from "./report.types";
+import type { FollowUpOutcome, LatestValidationSummary, ReportLifecycle } from "./report.types";
 
 /**
  * The one reviewer-facing workflow status. Every case surface renders exactly
@@ -61,6 +61,26 @@ export interface WorkflowStatusInput {
   scheduledRevisit?: boolean | null;
   latestValidation?: LatestValidationSummary | null;
   fieldValidationCompleted?: boolean;
+  /** Case detail: the latest visit came back and has not been reviewed yet. */
+  followUpCycle?: { followUpReceived: boolean } | null;
+  /** Queue row: same signal on a list item. */
+  followUp?: {
+    received?: boolean;
+    outcome?: FollowUpOutcome | null;
+    roundNumber?: number | null;
+    purpose?: string | null;
+  } | null;
+}
+
+/** A returned visit means the next move is the reviewer's, whatever stale flags remain. */
+export function isFollowUpReceived(input: WorkflowStatusInput): boolean {
+  return input.followUpCycle?.followUpReceived === true || input.followUp?.received === true;
+}
+
+/** The case is waiting on the reviewer: new, under review, or a follow-up visit has returned. */
+export function deriveAwaitingDecision(input: WorkflowStatusInput): boolean {
+  const status = deriveWorkflowStatus(input);
+  return status === "needs_review" || status === "under_review";
 }
 
 export function deriveWorkflowTrackReached(
@@ -109,7 +129,8 @@ export function deriveWorkflowStatus(input: WorkflowStatusInput): WorkflowStatus
   }
 
   // Follow-Up is flag-driven: a target visit date alone is not Follow-Up.
-  if (input.scheduledRevisit === true) return "follow_up";
+  // A returned visit is the reviewer's turn, so a stale flag never hides it.
+  if (input.scheduledRevisit === true && !isFollowUpReceived(input)) return "follow_up";
 
   if (input.firstReviewedAt) return "under_review";
 
