@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   TODO_LAST_LOOK_STORAGE_KEY,
   isNewSinceLastLook,
+  latestActivityAt,
+  visitsFirstNewest,
   readTodoLastLook,
   saveTodoLastLook,
 } from "./todoLastLook";
@@ -30,5 +32,21 @@ describe("todoLastLook", () => {
     expect(isNewSinceLastLook("2026-09-01T00:00:00Z", lastLook)).toBe(false);
     expect(isNewSinceLastLook("2026-09-03T00:00:00Z", null)).toBe(false);
     expect(isNewSinceLastLook("garbage", lastLook)).toBe(false);
+  });
+
+  it("treats a recent visit on an old report as new activity", () => {
+    const report = { submittedAt: "2026-08-01T00:00:00Z", latestValidation: { visitedAt: "2026-09-03T00:00:00Z" } };
+    expect(latestActivityAt(report)).toBe("2026-09-03T00:00:00Z");
+    expect(latestActivityAt({ submittedAt: "2026-08-01T00:00:00Z" })).toBe("2026-08-01T00:00:00Z");
+    expect(isNewSinceLastLook(latestActivityAt(report), Date.parse("2026-09-02T00:00:00Z"))).toBe(true);
+  });
+
+  it("lists visited cases newest visit first, then the rest in server order", () => {
+    type Row = { id: string; latestValidation?: { visitedAt: string } };
+    const a: Row = { id: "a" };
+    const b: Row = { id: "b", latestValidation: { visitedAt: "2026-09-01T00:00:00Z" } };
+    const c: Row = { id: "c", latestValidation: { visitedAt: "2026-09-03T00:00:00Z" } };
+    const d: Row = { id: "d" };
+    expect(visitsFirstNewest([a, b, d, c]).map((r) => r.id)).toEqual(["c", "b", "a", "d"]);
   });
 });
