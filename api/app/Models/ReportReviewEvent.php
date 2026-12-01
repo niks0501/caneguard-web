@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'authority_classified_condition',
     'verification_outcome',
     'notes',
+    'advisory_id',
+    'advisory_title_snapshot',
+    'advisory_content_snapshot',
     'case_state',
     'created_at',
 ])]

@@ -82,7 +82,7 @@ class QueryMapReports
                 'referral_state',
             ])
             ->withExists([
-                'fieldValidationAssignment as field_validation_completed' => fn ($assignment) => $assignment
+                'fieldValidationAssignments as field_validation_completed' => fn ($assignment) => $assignment
                     ->whereHas('completion'),
             ])
             ->orderBy('id')

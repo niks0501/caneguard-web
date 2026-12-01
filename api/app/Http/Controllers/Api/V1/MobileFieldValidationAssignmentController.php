@@ -78,9 +78,29 @@ class MobileFieldValidationAssignmentController extends Controller
                         Report::FIELD_VALIDATION_STATE_COMPLETED,
                     ]);
             })
+            // A withdrawn visit drops off the phone, and so does a finished round once
+            // a later round exists (it travels inside that round's prior_rounds).
+            ->whereNull('closed_at')
+            ->whereNotExists(function ($later): void {
+                $later->selectRaw('1')
+                    ->from('field_validation_assignments as later_round')
+                    ->whereColumn('later_round.report_id', 'field_validation_assignments.report_id')
+                    ->whereColumn('later_round.round_number', '>', 'field_validation_assignments.round_number')
+                    ->where(function ($open): void {
+                        $open->whereNull('later_round.closed_at')
+                            ->orWhere('later_round.closed_reason', '!=', FieldValidationAssignment::CLOSED_WITHDRAWN);
+                    });
+            })
             ->where('updated_at', '<=', $syncBefore);
 
-        $relations = ['assignee', 'report.reporter', 'completion'];
+        $relations = [
+            'assignee',
+            'report.reporter',
+            'completion',
+            'triggeredByReviewEvent',
+            'report.fieldValidationAssignments.assignee',
+            'report.fieldValidationAssignments.completion',
+        ];
         if (AerialSwitch::enabled()) {
             $relations[] = 'report.aerialAnalyses';
         }
@@ -205,6 +225,12 @@ class MobileFieldValidationAssignmentController extends Controller
                 $projection = MobileFieldValidationAssignmentResource::caseProjection($row);
                 if ($projection !== null) {
                     $entry[] = $projection;
+                }
+
+                if ((int) $row->round_number > 1
+                    || $row->purpose !== FieldValidationAssignment::PURPOSE_INITIAL_VALIDATION
+                ) {
+                    $entry[] = ['round' => MobileFieldValidationAssignmentResource::roundProjection($row)];
                 }
 
                 $aerialCheck = MobileFieldValidationAssignmentResource::aerialCheckPayload($row);

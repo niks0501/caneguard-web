@@ -29,6 +29,8 @@ class QueryReports
                 'fieldValidationAssignment.assignee',
                 'fieldValidationAssignment.assignedBy',
                 'fieldValidationAssignment.completion',
+                'latestCompletedFieldValidationAssignment.assignee',
+                'latestCompletedFieldValidationAssignment.completion',
                 'qualityWarnings',
                 'latestDetailRequest',
             ]);
@@ -82,7 +84,9 @@ class QueryReports
         }
 
         if ($sort === 'due_soonest') {
+            // The visit still to be made: finished and withdrawn rounds have no due date.
             $dueSubquery = FieldValidationAssignment::query()
+                ->active()
                 ->selectRaw('report_id, MIN(target_visit_date) as due_on')
                 ->whereNotNull('target_visit_date')
                 ->groupBy('report_id');

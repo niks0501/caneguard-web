@@ -91,6 +91,7 @@
     "priority": { "high": ["urgent", "high"], "default": ["normal", "low"] },
     "push_events": [
       "follow_up_due",
+      "follow_up_reminder",
       "field_validation_assigned",
       "details_requested",
       "advisory_available",

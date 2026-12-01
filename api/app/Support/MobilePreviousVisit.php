@@ -41,6 +41,14 @@ final class MobilePreviousVisit
     public static function resolve(FieldValidationAssignment $assignment): ?FieldValidationAssignment
     {
         $assignment->loadMissing(['report', 'completion']);
+
+        // A later round continues the same case: its previous visit is the
+        // closest earlier completed round on that case, whichever inspector
+        // made it. Only a first round looks for a similar farm elsewhere.
+        if ((int) $assignment->round_number > 1) {
+            return self::sameCasePreviousRound($assignment);
+        }
+
         $report = $assignment->report;
         $farmReference = self::normalize($report->farmer_or_farm_owner_name);
         $barangay = self::normalize($report->barangay);
@@ -92,6 +100,17 @@ final class MobilePreviousVisit
             ->values();
 
         return $candidates->first();
+    }
+
+    private static function sameCasePreviousRound(FieldValidationAssignment $assignment): ?FieldValidationAssignment
+    {
+        return FieldValidationAssignment::query()
+            ->where('report_id', $assignment->report_id)
+            ->where('round_number', '<', $assignment->round_number)
+            ->whereHas('completion')
+            ->with(['report', 'completion'])
+            ->orderByDesc('round_number')
+            ->first();
     }
 
     /**

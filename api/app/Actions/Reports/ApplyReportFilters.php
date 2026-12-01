@@ -100,7 +100,7 @@ class ApplyReportFilters
             ->when(
                 $filters['follow_up_outcome'] ?? null,
                 fn (Builder $query, string $outcome) => $query->whereHas(
-                    'fieldValidationAssignment.completion',
+                    'latestCompletedFieldValidationAssignment.completion',
                     fn (Builder $completion) => $completion->where('follow_up_outcome', $outcome),
                 ),
             )

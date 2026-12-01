@@ -68,6 +68,11 @@ const ITEM_FIELDS = [
   'updated_at',
   'case',
   'previous_visit',
+  // Additive follow-up round fields; optional on the wire.
+  'round_number',
+  'purpose',
+  'advisory_context',
+  'prior_rounds',
 ];
 
 export class AssignmentContractArtifactError extends Error {

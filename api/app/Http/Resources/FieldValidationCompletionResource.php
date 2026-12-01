@@ -32,6 +32,13 @@ class FieldValidationCompletionResource extends JsonResource
                         'report' => $this->assignment->report->uuid,
                     ], false)
                     : null,
+                // This round's own photo; `url` always serves the case's latest completed visit.
+                'round_url' => $this->fresh_photo_path !== null
+                    ? route('api.v1.reports.validation-rounds.photo', [
+                        'report' => $this->assignment->report->uuid,
+                        'assignment' => $this->assignment->uuid,
+                    ], false)
+                    : null,
                 'mime_type' => $this->fresh_photo_mime_type,
                 'size_bytes' => $this->fresh_photo_size_bytes,
             ],

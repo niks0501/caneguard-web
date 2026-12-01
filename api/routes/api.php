@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\FieldReporterController;
 use App\Http\Controllers\Api\V1\FieldSurveyMapController;
 use App\Http\Controllers\Api\V1\FieldValidationPhotoController;
 use App\Http\Controllers\Api\V1\FieldValidationQueueController;
+use App\Http\Controllers\Api\V1\FollowUpReminderSettingsController;
 use App\Http\Controllers\Api\V1\LinkDuplicateReportController;
 use App\Http\Controllers\Api\V1\LocationReferenceController;
 use App\Http\Controllers\Api\V1\MapReportController;
@@ -58,6 +59,7 @@ use App\Http\Controllers\Api\V1\ReportPossibleMatchesController;
 use App\Http\Controllers\Api\V1\ReportReviewClaimController;
 use App\Http\Controllers\Api\V1\ReviewReportController;
 use App\Http\Controllers\Api\V1\UpdateReportAffectedFieldsController;
+use App\Http\Controllers\Api\V1\ValidationRoundController;
 use App\Http\Controllers\Api\V1\WebAccountsController;
 use App\Http\Controllers\Api\V1\WeeklyRssiExportController;
 use App\Http\Controllers\Api\V1\YieldReferenceSettingsController;
@@ -138,6 +140,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::get('/district-rssi-reports/{version}/csv', [DistrictRssiReportController::class, 'csv']);
         Route::get('/district-reporting-settings', [DistrictReportingSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::put('/district-reporting-settings', [DistrictReportingSettingsController::class, 'update'])->middleware(EnsureAccountsAccess::class);
+        Route::get('/settings/follow-up-reminders', [FollowUpReminderSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
+        Route::put('/settings/follow-up-reminders', [FollowUpReminderSettingsController::class, 'update'])->middleware([EnsureAccountsAccess::class, 'throttle:10,1']);
         Route::get('/settings/yield-reference', [YieldReferenceSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
         Route::post('/settings/yield-reference', [YieldReferenceSettingsController::class, 'store'])->middleware([EnsureAccountsAccess::class, 'throttle:10,1']);
         Route::get('/admin/aerial-analysis', [AerialAnalysisSettingsController::class, 'show'])->middleware(EnsureAccountsAccess::class);
@@ -222,6 +226,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->name('api.v1.reports.image');
         Route::get('/reports/{report}/validation-photo', FieldValidationPhotoController::class)
             ->name('api.v1.reports.validation-photo');
+        Route::get('/reports/{report}/validation-rounds/{assignment}/photo', [ValidationRoundController::class, 'photo'])
+            ->name('api.v1.reports.validation-rounds.photo');
         Route::get('/reports/{report}/referral/summary', ReferralSummaryController::class)
             ->name('api.v1.reports.referral.summary');
         Route::get('/reports/{report}/referral-summary', ReferralSummaryController::class)
@@ -252,6 +258,10 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             ->middleware('throttle:30,1')
             ->name('api.v1.reports.harvest-outcome.update');
         Route::patch('/reports/{report}/review', ReviewReportController::class);
+        Route::patch('/reports/{report}/validation-rounds/{assignment}', [ValidationRoundController::class, 'update'])
+            ->name('api.v1.reports.validation-rounds.update');
+        Route::post('/reports/{report}/validation-rounds/{assignment}/withdraw', [ValidationRoundController::class, 'withdraw'])
+            ->name('api.v1.reports.validation-rounds.withdraw');
         Route::post('/reports/{report}/detail-requests', [ReportDetailRequestController::class, 'store'])
             ->name('api.v1.reports.detail-requests.store');
         Route::post('/reports/{report}/detail-requests/{uuid}/withdraw', [ReportDetailRequestController::class, 'withdraw'])

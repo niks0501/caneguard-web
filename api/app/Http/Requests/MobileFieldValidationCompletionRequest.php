@@ -73,6 +73,16 @@ class MobileFieldValidationCompletionRequest extends ApiFormRequest
                 }
             }
 
+            // A later round exists to check whether the office guidance worked, so it
+            // cannot be submitted without that conclusion.
+            $assignment = $this->route('assignment');
+            if ($assignment instanceof FieldValidationAssignment
+                && (int) $assignment->round_number > 1
+                && blank($this->input('follow_up_outcome'))
+            ) {
+                $validator->errors()->add('follow_up_outcome', 'The follow-up outcome is required for a follow-up round.');
+            }
+
             $latitude = $this->input('gps_latitude');
             $longitude = $this->input('gps_longitude');
             $accuracy = $this->input('gps_accuracy');

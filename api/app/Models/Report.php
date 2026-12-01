@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Reports\CloseOpenDetailRequests;
+use App\Actions\Reports\CloseOpenFollowUpAssignments;
 use App\Contracts\MobileReportUploadContract;
 use App\Contracts\MobileReportUploadV2Contract;
 use App\Contracts\ReportLifecycleContract;
@@ -352,6 +353,10 @@ class Report extends Model
         static::updated(function (self $report): void {
             if ($report->wasChanged('case_state') && $report->case_state === self::CASE_STATE_CLOSED) {
                 app(CloseOpenDetailRequests::class)->handle($report, now()->utc());
+                app(CloseOpenFollowUpAssignments::class)->handle($report, now()->utc());
+            }
+            if ($report->wasChanged('case_state') && $report->case_state === self::CASE_STATE_OPEN) {
+                app(CloseOpenFollowUpAssignments::class)->reconcileAfterReopen($report);
             }
         });
 
@@ -839,11 +844,75 @@ class Report extends Model
     }
 
     /**
+     * The current round: the highest round number the office has not
+     * withdrawn. Kept under its original name so older readers see one visit.
+     *
      * @return HasOne<FieldValidationAssignment, $this>
      */
     public function fieldValidationAssignment(): HasOne
     {
-        return $this->hasOne(FieldValidationAssignment::class);
+        return $this->hasOne(FieldValidationAssignment::class)->ofMany(
+            ['round_number' => 'max'],
+            fn (Builder $query) => $query->notWithdrawn(),
+        );
+    }
+
+    /**
+     * The newest visit that was actually done, which stays the case's "latest
+     * validation" while a later round is still waiting for its inspector.
+     *
+     * @return HasOne<FieldValidationAssignment, $this>
+     */
+    public function latestCompletedFieldValidationAssignment(): HasOne
+    {
+        return $this->hasOne(FieldValidationAssignment::class)->ofMany(
+            ['round_number' => 'max'],
+            fn (Builder $query) => $query->whereHas('completion'),
+        );
+    }
+
+    /**
+     * Every round, oldest first, including withdrawn ones for the history.
+     *
+     * @return HasMany<FieldValidationAssignment, $this>
+     */
+    public function fieldValidationAssignments(): HasMany
+    {
+        return $this->hasMany(FieldValidationAssignment::class)->orderBy('round_number');
+    }
+
+    /** The round the office can still change, if one is in flight. */
+    public function activeFieldValidationAssignment(): ?FieldValidationAssignment
+    {
+        return $this->fieldValidationAssignments()->active()->first();
+    }
+
+    /**
+     * The latest completed visit the office has not reviewed yet: the
+     * "Follow-up received" signal. Cleared by the next saved review.
+     */
+    public function followUpReturn(): ?FieldValidationCompletion
+    {
+        if ($this->case_state === self::CASE_STATE_CLOSED
+            || $this->lifecycleSnapshot()['field_validation_state'] !== self::FIELD_VALIDATION_STATE_COMPLETED
+        ) {
+            return null;
+        }
+
+        $assignment = $this->relationLoaded('fieldValidationAssignment')
+            ? $this->fieldValidationAssignment
+            : $this->fieldValidationAssignment()->first();
+        $completion = $assignment === null
+            ? null
+            : ($assignment->relationLoaded('completion') ? $assignment->completion : $assignment->completion()->first());
+
+        if ($completion === null) {
+            return null;
+        }
+
+        return $this->reviewed_at === null || $completion->created_at->gt($this->reviewed_at)
+            ? $completion
+            : null;
     }
 
     /**

@@ -553,15 +553,24 @@ final class BuildReportAnalytics
     {
         $durations = [];
         $reports = (clone $base)
+            // Time to first validation is the first round; later follow-up rounds
+            // answer a different question and must not move this figure.
             ->whereHas(
-                'fieldValidationAssignment.completion',
-                static fn (Builder $completion) => $completion->whereNotNull('visited_at'),
+                'fieldValidationAssignments',
+                static fn (Builder $round) => $round
+                    ->where('round_number', 1)
+                    ->whereHas('completion', static fn (Builder $completion) => $completion->whereNotNull('visited_at')),
             )
-            ->with(['fieldValidationAssignment:id,report_id,activated_at', 'fieldValidationAssignment.completion:assignment_id,visited_at'])
+            ->with([
+                'fieldValidationAssignments' => static fn ($round) => $round
+                    ->where('round_number', 1)
+                    ->select('id', 'report_id', 'round_number', 'activated_at'),
+                'fieldValidationAssignments.completion:assignment_id,visited_at',
+            ])
             ->get(['reports.id']);
 
         foreach ($reports as $report) {
-            $assignment = $report->fieldValidationAssignment;
+            $assignment = $report->fieldValidationAssignments->first();
             $visitedAt = $assignment?->completion?->visited_at;
             $activatedAt = $assignment?->activated_at;
             if ($activatedAt === null || $visitedAt === null || $visitedAt->lt($activatedAt)) {
