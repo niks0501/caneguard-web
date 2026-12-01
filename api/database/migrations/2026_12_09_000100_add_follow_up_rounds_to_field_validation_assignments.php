@@ -23,7 +23,8 @@ return new class extends Migration
             $table->foreignId('triggered_by_review_event_id')
                 ->nullable()
                 ->after('assigned_by_id')
-                ->constrained('report_review_events')
+                // Explicit name: the generated one exceeds MySQL's 64 character limit.
+                ->constrained('report_review_events', indexName: 'fva_triggered_by_review_event_foreign')
                 ->nullOnDelete();
             $table->dateTime('closed_at', precision: 3)->nullable()->after('activated_at');
             $table->string('closed_reason', 24)->nullable()->after('closed_at');
@@ -59,7 +60,13 @@ return new class extends Migration
             $table->dropUnique('field_validation_assignments_report_round_unique');
         });
         Schema::table('field_validation_assignments', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('triggered_by_review_event_id');
+            // MySQL needs the explicitly named constraint dropped; SQLite rebuilds the table.
+            if (DB::getDriverName() === 'sqlite') {
+                $table->dropConstrainedForeignId('triggered_by_review_event_id');
+            } else {
+                $table->dropForeign('fva_triggered_by_review_event_foreign');
+                $table->dropColumn('triggered_by_review_event_id');
+            }
             $table->dropColumn(['round_number', 'purpose', 'closed_at', 'closed_reason']);
         });
     }
