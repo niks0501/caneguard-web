@@ -152,9 +152,10 @@ describe("report mappers", () => {
   });
 
   it("labels mobile checklist symptom keys and falls back to humanized text", () => {
+    expect(symptomKeyLabel("rssi")).toBe("Small red-striped scale insects clustered on the underside of lower leaves");
     expect(symptomKeyLabel("yellow-midrib")).toMatch(/^Bright yellow midrib/);
     expect(symptomKeyLabel("unable-to-tell")).toBe("Unable to tell");
-    expect(symptomKeyLabel("none")).toBe("No visible symptom from Mosaic, Rust, or Smut");
+    expect(symptomKeyLabel("none")).toBe("None of the pictured signs are visible");
     expect(symptomKeyLabel("mosaic")).not.toBe("Mosaic");
     expect(symptomKeyLabel("constructor")).toBe("Constructor");
     expect(symptomKeyLabel("orange_spots")).toBe("Orange Spots");

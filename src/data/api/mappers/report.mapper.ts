@@ -98,7 +98,8 @@ const SYMPTOM_KEY_LABELS: Record<string, string> = {
   "yellow-midrib":
     "Bright yellow midrib on lower or older leaves, or yellowing spreading outward from the midrib",
   smut: "Dark, whip-like growth emerging from the central shoot or stalk",
-  none: "No visible symptom from Mosaic, Rust, or Smut",
+  rssi: "Small red-striped scale insects clustered on the underside of lower leaves",
+  none: "None of the pictured signs are visible",
   "something-else": "Something else",
   "unable-to-tell": "Unable to tell",
 };
