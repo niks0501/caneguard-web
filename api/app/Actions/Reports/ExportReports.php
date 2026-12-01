@@ -95,6 +95,7 @@ final class ExportReports
             $query
                 ->leftJoinSub(
                     FieldValidationAssignment::query()
+                        ->active()
                         ->selectRaw('report_id, MIN(target_visit_date) as due_on')
                         ->whereNotNull('target_visit_date')
                         ->groupBy('report_id'),

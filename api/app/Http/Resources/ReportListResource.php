@@ -54,6 +54,7 @@ class ReportListResource extends JsonResource
                 'overdue' => $this->fieldValidationAssignment?->target_visit_date !== null
                     && $this->fieldValidationAssignment->target_visit_date->format('Y-m-d')
                         < now('Asia/Manila')->toDateString(),
+                ...$this->followUpRound(),
             ],
             'mismatch_reported' => $this->mismatch_reported,
             'machine_facts' => $this->machineFacts(),
@@ -107,6 +108,30 @@ class ReportListResource extends JsonResource
     }
 
     /**
+     * The round the case is on and whether its visit has come back unreviewed.
+     * Read only when the completion was eager loaded, so a list never queries per row.
+     *
+     * @return array<string, mixed>
+     */
+    private function followUpRound(): array
+    {
+        $assignment = $this->resource->relationLoaded('fieldValidationAssignment')
+            ? $this->fieldValidationAssignment
+            : null;
+        $returned = $assignment !== null && $assignment->relationLoaded('completion')
+            ? $this->resource->followUpReturn()
+            : null;
+
+        return [
+            'round_number' => $assignment === null ? null : (int) $assignment->round_number,
+            'purpose' => $assignment?->purpose,
+            'received' => $returned !== null,
+            'outcome' => $returned?->follow_up_outcome,
+            'received_at' => $returned?->created_at?->utc()->toISOString(),
+        ];
+    }
+
+    /**
      * Keep target dates and assignment state together so register views do not
      * need to infer a visit from the legacy review status.
      *
@@ -143,9 +168,12 @@ class ReportListResource extends JsonResource
      */
     private function latestValidationSummary(): ?array
     {
-        $assignment = $this->resource->relationLoaded('fieldValidationAssignment')
-            ? $this->fieldValidationAssignment
-            : null;
+        // A round still waiting for its inspector must not hide the last visit that was done.
+        $assignment = $this->resource->relationLoaded('latestCompletedFieldValidationAssignment')
+            ? $this->latestCompletedFieldValidationAssignment
+            : ($this->resource->relationLoaded('fieldValidationAssignment')
+                ? $this->fieldValidationAssignment
+                : null);
         $completion = $assignment?->relationLoaded('completion')
             ? $assignment->completion
             : null;

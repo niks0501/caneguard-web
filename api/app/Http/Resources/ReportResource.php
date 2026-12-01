@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Security\DistrictAccess;
 use App\Support\AerialSwitch;
 use App\Support\Cane\BuildCaseCaneValue;
+use App\Support\FollowUpReminderSettings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -177,6 +178,15 @@ class ReportResource extends JsonResource
                 fn () => $this->fieldValidationAssignment
                     ? (new FieldValidationAssignmentResource($this->fieldValidationAssignment))->resolve($request)
                     : null,
+            ),
+            // Every visit round, oldest first, each with its own frozen advisory and evidence.
+            'field_validation_rounds' => $this->when(
+                $this->relationLoaded('fieldValidationAssignments'),
+                fn () => FieldValidationAssignmentResource::collection($this->fieldValidationAssignments)->resolve($request),
+            ),
+            'follow_up_cycle' => $this->when(
+                $this->relationLoaded('fieldValidationAssignment'),
+                fn () => $this->followUpCycle(),
             ),
             'referral' => $this->when(
                 $this->relationLoaded('referral'),
@@ -435,6 +445,30 @@ class ReportResource extends JsonResource
     /**
      * @return array<string, mixed>
      */
+    /**
+     * Where the case stands in the advisory/follow-up loop, for the decision card.
+     *
+     * @return array<string, mixed>
+     */
+    private function followUpCycle(): array
+    {
+        $current = $this->fieldValidationAssignment;
+        $returned = $this->resource->followUpReturn();
+        $hasActive = $current !== null
+            && $current->closed_at === null
+            && ! ($current->relationLoaded('completion') ? $current->completion !== null : $current->completion()->exists());
+
+        return [
+            'current_round' => $current === null ? null : (int) $current->round_number,
+            'active_round_uuid' => $hasActive ? $current->uuid : null,
+            'can_schedule_follow_up' => $this->case_state !== Report::CASE_STATE_CLOSED && ! $hasActive,
+            'follow_up_received' => $returned !== null,
+            'follow_up_outcome' => $returned?->follow_up_outcome,
+            'follow_up_received_at' => $returned?->created_at?->utc()->toISOString(),
+            'reminder_lead_hours' => FollowUpReminderSettings::leadHours($this->district_id),
+        ];
+    }
+
     private function duplicateLinkage(): array
     {
         $linkAudit = $this->relationLoaded('audits')

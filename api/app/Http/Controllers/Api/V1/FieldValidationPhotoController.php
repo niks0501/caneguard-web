@@ -13,7 +13,13 @@ class FieldValidationPhotoController extends Controller
     {
         $this->authorize('view', $report);
 
-        $completion = $report->fieldValidationAssignment?->completion;
+        // The latest visit actually completed: a newer round still waiting for its
+        // inspector has no evidence yet. Older rounds use the per-round route.
+        $completion = $report->fieldValidationAssignments()
+            ->whereHas('completion')
+            ->with('completion')
+            ->reorder('round_number', 'desc')
+            ->first()?->completion;
         abort_unless(
             $completion?->fresh_photo_path !== null
                 && Storage::disk('local')->exists($completion->fresh_photo_path),

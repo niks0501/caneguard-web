@@ -34,6 +34,18 @@ final class ApplyOperationalQueueFilter
     {
         return $query
             ->where('case_state', Report::CASE_STATE_OPEN)
+            ->where(function (Builder $query): void {
+                $query
+                    ->where(fn (Builder $query) => $this->awaitingFirstDecision($query))
+                    // A returned follow-up round re-enters the queue even when the case
+                    // was already verified or advised: the office has not seen the visit yet.
+                    ->orWhere(fn (Builder $query) => $this->followUpReceived($query));
+            });
+    }
+
+    private function awaitingFirstDecision(Builder $query): Builder
+    {
+        return $query
             ->where(
                 'verification_outcome',
                 Report::VERIFICATION_OUTCOME_NOT_DETERMINED,
@@ -64,6 +76,25 @@ final class ApplyOperationalQueueFilter
                                 Report::STATUS_FOR_FIELD_VALIDATION,
                             );
                     });
+            });
+    }
+
+    /**
+     * The latest visit finished after the office last saved a review. Mirrors
+     * ReportDetailRequest::queueFlag(): the next saved review clears it.
+     */
+    private function followUpReceived(Builder $query): Builder
+    {
+        return $query
+            ->where('field_validation_state', Report::FIELD_VALIDATION_STATE_COMPLETED)
+            ->whereHas('fieldValidationAssignments', function (Builder $assignments): void {
+                $assignments->whereHas('completion', function (Builder $completion): void {
+                    $completion->where(function (Builder $completion): void {
+                        $completion
+                            ->whereNull('reports.reviewed_at')
+                            ->orWhereColumn('field_validation_completions.created_at', '>', 'reports.reviewed_at');
+                    });
+                });
             });
     }
 
@@ -102,8 +133,9 @@ final class ApplyOperationalQueueFilter
         $today = CarbonImmutable::now('Asia/Manila')->toDateString();
 
         return $this->scheduledOpenIncomplete($query)
-            ->whereHas('fieldValidationAssignment', function (Builder $query) use ($today): void {
+            ->whereHas('fieldValidationAssignments', function (Builder $query) use ($today): void {
                 $query
+                    ->active()
                     ->whereNotNull('target_visit_date')
                     ->whereDate('target_visit_date', '<', $today);
             });
@@ -114,8 +146,9 @@ final class ApplyOperationalQueueFilter
         $today = CarbonImmutable::now('Asia/Manila')->toDateString();
 
         return $this->scheduledOpenIncomplete($query)
-            ->whereHas('fieldValidationAssignment', function (Builder $query) use ($today): void {
+            ->whereHas('fieldValidationAssignments', function (Builder $query) use ($today): void {
                 $query
+                    ->active()
                     ->whereNotNull('target_visit_date')
                     ->whereDate('target_visit_date', '>=', $today);
             });

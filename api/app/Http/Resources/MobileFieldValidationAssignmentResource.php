@@ -40,7 +40,10 @@ class MobileFieldValidationAssignmentResource extends JsonResource
             ],
             'submitter_is_assignee' => (string) $report->reporter_id === (string) $assignment->assignee_id,
             'target_visit_date' => $assignment->target_visit_date?->format('Y-m-d'),
-            'field_validation_state' => $lifecycle['field_validation_state'],
+            // Per round: a finished visit stays completed while a later round is in flight.
+            'field_validation_state' => $assignment->completion !== null
+                ? Report::FIELD_VALIDATION_STATE_COMPLETED
+                : $lifecycle['field_validation_state'],
             'assigned_at' => $assignment->activated_at->utc()->toISOString(),
             'updated_at' => $assignment->updated_at->utc()->toISOString(),
             'case' => [
@@ -61,6 +64,7 @@ class MobileFieldValidationAssignmentResource extends JsonResource
                 'confidence' => $report->confidence === null ? null : (float) $report->confidence,
             ] + (self::caseProjection($assignment) ?? []),
             'previous_visit' => self::previousVisitPayload($assignment),
+            ...self::roundProjection($assignment),
             'aerial_check' => $this->when($aerial !== null, $aerial),
         ];
     }
@@ -77,10 +81,12 @@ class MobileFieldValidationAssignmentResource extends JsonResource
             return null;
         }
 
-        // Field rows keep the exact legacy payload; only office-born cases
-        // carry a fetchable reference to the last visit's photo.
+        // Field rows keep the exact legacy payload; office-born cases and any
+        // follow-up round carry a fetchable reference to the last visit's photo.
         $completion = MobilePreviousVisit::resolve($assignment)?->completion;
-        if ($completion !== null && $assignment->report->origin === Report::ORIGIN_OFFICE) {
+        if ($completion !== null
+            && ($assignment->report->origin === Report::ORIGIN_OFFICE || (int) $assignment->round_number > 1)
+        ) {
             $payload['photo'] = $completion->fresh_photo_path === null ? null : [
                 'url' => route('api.v1.mobile.assignments.previous-evidence-photo', [
                     'assignment' => $assignment->uuid,
@@ -93,6 +99,80 @@ class MobileFieldValidationAssignmentResource extends JsonResource
         }
 
         return $payload;
+    }
+
+    /**
+     * Additive round fields. A first round carries round_number 1, its purpose
+     * and empty context, so a phone that ignores them sees the legacy shape.
+     * The feed version digests the whole array.
+     *
+     * @return array<string, mixed>
+     */
+    public static function roundProjection(FieldValidationAssignment $assignment): array
+    {
+        return [
+            'round_number' => (int) $assignment->round_number,
+            'purpose' => $assignment->purpose,
+            'advisory_context' => self::advisoryContext($assignment),
+            'prior_rounds' => self::priorRounds($assignment),
+        ];
+    }
+
+    /**
+     * What the office sent when it scheduled this round, frozen on the review
+     * event, so the inspector relays and checks exactly that guidance.
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function advisoryContext(FieldValidationAssignment $assignment): ?array
+    {
+        $event = $assignment->triggeredByReviewEvent;
+        if ($event === null) {
+            return null;
+        }
+
+        return [
+            'action_taken' => $event->action_taken,
+            'title' => $event->advisory_title_snapshot,
+            'content' => $event->advisory_content_snapshot,
+            'reviewer_notes' => $event->notes,
+            'sent_at' => $event->created_at?->utc()->toISOString(),
+        ];
+    }
+
+    /**
+     * Completed earlier rounds on the same case, oldest first, whoever made them.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function priorRounds(FieldValidationAssignment $assignment): array
+    {
+        if ((int) $assignment->round_number <= 1) {
+            return [];
+        }
+
+        $report = $assignment->report;
+        $rounds = $report->relationLoaded('fieldValidationAssignments')
+            ? $report->fieldValidationAssignments
+            : $report->fieldValidationAssignments()->with(['assignee', 'completion'])->get();
+
+        return $rounds
+            ->filter(fn (FieldValidationAssignment $round): bool => $round->round_number < $assignment->round_number
+                && $round->completion !== null)
+            ->sortBy('round_number')
+            ->map(fn (FieldValidationAssignment $round): array => [
+                'uuid' => $round->uuid,
+                'round_number' => (int) $round->round_number,
+                'purpose' => $round->purpose,
+                'inspector_name' => $round->assignee?->name,
+                'visited_at' => $round->completion->visited_at->utc()->toISOString(),
+                'follow_up_outcome' => $round->completion->follow_up_outcome,
+                'field_observation' => $round->completion->field_observation,
+                'field_finding' => $round->completion->field_finding,
+                'fresh_photo_available' => $round->completion->fresh_photo_path !== null,
+            ])
+            ->values()
+            ->all();
     }
 
     /**

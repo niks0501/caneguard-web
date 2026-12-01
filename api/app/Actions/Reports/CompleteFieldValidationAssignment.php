@@ -68,6 +68,12 @@ class CompleteFieldValidationAssignment
                     throw new MobileCapabilityRevoked;
                 }
                 $locked->setRelation('report', $report);
+                if ($locked->isWithdrawn()) {
+                    throw new FieldValidationCompletionConflict(
+                        'This visit was removed by the office.',
+                        FieldValidationCompletionConflict::VISIT_REMOVED,
+                    );
+                }
                 if ($locked->assignee_id !== $user->getKey()) {
                     throw new FieldValidationCompletionConflict(
                         'This assignment does not belong to the authenticated field reporter.',
@@ -144,6 +150,9 @@ class CompleteFieldValidationAssignment
                         'field_validation_state' => Report::FIELD_VALIDATION_STATE_COMPLETED,
                     ]),
                     'field_validation_state' => Report::FIELD_VALIDATION_STATE_COMPLETED,
+                    // The visit is done: the case is no longer waiting on a revisit, so it
+                    // leaves "Follow-up planned" and returns to the reviewer's queue.
+                    'scheduled_revisit' => false,
                     'lock_version' => $report->lock_version + 1,
                 ]);
                 $locked->touch();

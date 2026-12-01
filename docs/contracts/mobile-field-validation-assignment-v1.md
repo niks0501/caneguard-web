@@ -34,3 +34,18 @@ Office-born cases (`reports.origin = office`) additionally carry optional `case.
 The optional `previous_visit` object carries the latest earlier validation for the same farm when one exists, including its nullable `follow_up_outcome` (`improved`, `unchanged`, `worsened`, or `unable_to_determine`). It is nullable and may be omitted by older producers. Its evidence photo is served only to the authenticated assignment owner through `GET /api/v1/mobile/assignments/{assignment}/previous-evidence-photo`; the route uses private storage, private caching, and `nosniff` headers.
 
 Field-validation completion and synchronization back to the API use the separate `mobile-field-validation-completion-v1` contract.
+
+## Follow-up rounds (additive)
+
+A case can now carry several sequential visit rounds, one at a time. Every row carries four additive fields; a first round reads `round_number: 1`, `purpose: initial_validation`, `advisory_context: null`, `prior_rounds: []`, so a build that ignores them keeps working. The full web contract is [`follow-up-case-rounds-v1.md`](follow-up-case-rounds-v1.md).
+
+- `round_number` (number, 1 or more): the round's position on the case. Rounds are never renumbered; a withdrawn round leaves a gap.
+- `purpose` (string): `initial_validation`, `advisory_follow_up` (the office sent an advisory or assistance to relay to the farm owner and verify) or `field_check` (a later visit sent without one). Treat an unknown value as a plain visit.
+- `advisory_context` (object or null): what the office sent with this round, frozen when it was sent. `action_taken` (`advisory_provided` or `technical_assistance_provided`), `title` and `content` (the advisory wording; null for technical assistance), `reviewer_notes`, `sent_at`.
+- `prior_rounds` (array): completed earlier rounds on the same case, oldest first, whichever inspector made them: `uuid`, `round_number`, `purpose`, `inspector_name`, `visited_at`, `follow_up_outcome`, `field_observation`, `field_finding`, `fresh_photo_available`.
+
+A future follow-up round is delivered as soon as the reviewer saves it; there is no date gate, so the phone files it under upcoming work from `target_visit_date`. `field_validation_state` is now per round: a round with a completion reads `completed` even while a later round on the case is in flight.
+
+For `round_number` above 1, `previous_visit` is the closest earlier completed round on the same case, whichever inspector made it, and its `photo` is delivered for every case (not only office-born ones) from the `previous-evidence-photo` route. A first round keeps the cross-report same-farm lookup scoped to the owner. `follow_up_outcome` is required when completing a round above 1 (`422`).
+
+Which rows the feed returns: a withdrawn round is no longer returned (it leaves the phone on the next full snapshot); a completed round is no longer returned once a later round exists on the case, because it travels inside that round's `prior_rounds`. The phone must therefore not assume one cached row per `report_uuid` is permanent: key local rows by the assignment `uuid`. `sync.version` also digests `round_number`, `purpose`, `advisory_context` and `prior_rounds` for follow-up rounds.

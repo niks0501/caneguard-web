@@ -66,7 +66,7 @@ The server also removes a phone's registration when its session is signed out or
 
 ## What is pushed
 
-Only these events can push: `follow_up_due`, `field_validation_assigned`, `details_requested`, `advisory_available`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
+Only these events can push: `follow_up_due`, `follow_up_reminder`, `field_validation_assigned`, `details_requested`, `advisory_available`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
 
 ### Message
 

@@ -1328,6 +1328,10 @@ class FieldValidationAssignmentTest extends TestCase
                 'updated_at',
                 'case',
                 'previous_visit',
+                'round_number',
+                'purpose',
+                'advisory_context',
+                'prior_rounds',
             ],
             array_keys($contract['fields']),
         );

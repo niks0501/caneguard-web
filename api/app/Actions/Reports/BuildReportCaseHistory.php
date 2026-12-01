@@ -29,6 +29,11 @@ final class BuildReportCaseHistory
             'fieldValidationAssignment.assignee',
             'fieldValidationAssignment.assignedBy',
             'fieldValidationAssignment.completion',
+            'fieldValidationAssignment.triggeredByReviewEvent',
+            'fieldValidationAssignments.assignee',
+            'fieldValidationAssignments.assignedBy',
+            'fieldValidationAssignments.completion',
+            'fieldValidationAssignments.triggeredByReviewEvent',
             'referrals.expert',
             'referrals.referredBy',
             'referrals.responseRecordedBy',
@@ -71,6 +76,9 @@ final class BuildReportCaseHistory
                 }
                 if ($event->action_taken !== null) {
                     $fields[] = ['label' => 'Action taken', 'value' => $this->label($event->action_taken)];
+                }
+                if ($event->advisory_title_snapshot !== null) {
+                    $fields[] = ['label' => 'Advisory sent', 'value' => $event->advisory_title_snapshot];
                 }
                 if ($event->authority_classified_condition !== null) {
                     $fields[] = [
@@ -121,10 +129,13 @@ final class BuildReportCaseHistory
             }
         }
 
-        if ($report->relationLoaded('fieldValidationAssignment')
-            && $report->fieldValidationAssignment !== null
-        ) {
-            $assignment = $report->fieldValidationAssignment;
+        $rounds = match (true) {
+            $report->relationLoaded('fieldValidationAssignments') => $report->fieldValidationAssignments,
+            $report->relationLoaded('fieldValidationAssignment') && $report->fieldValidationAssignment !== null => collect([$report->fieldValidationAssignment]),
+            default => collect(),
+        };
+        foreach ($rounds as $assignment) {
+            $roundLabel = $assignment->round_number > 1 ? 'Round '.$assignment->round_number.' · ' : '';
             $entries[] = $this->entry(
                 'field-validation-assign-'.$assignment->uuid,
                 'field_validation',
@@ -132,12 +143,26 @@ final class BuildReportCaseHistory
                 $assignment->activated_at,
                 $assignment->assignedBy?->name ?? 'Office reviewer',
                 [
-                    ['label' => 'Assignment', 'value' => 'Assigned to '.($assignment->assignee?->name ?? 'Unavailable')],
+                    ['label' => 'Assignment', 'value' => $roundLabel.'Assigned to '.($assignment->assignee?->name ?? 'Unavailable')],
                     ...($assignment->target_visit_date ? [
                         ['label' => 'Target visit', 'value' => $assignment->target_visit_date->format('Y-m-d')],
                     ] : []),
                 ],
             );
+
+            if ($assignment->closed_at !== null && ! ($assignment->relationLoaded('completion') && $assignment->completion !== null)) {
+                $entries[] = $this->entry(
+                    'field-validation-closed-'.$assignment->uuid,
+                    'field_validation',
+                    'Field validation',
+                    $assignment->closed_at,
+                    $assignment->assignedBy?->name ?? 'Office reviewer',
+                    [[
+                        'label' => 'Visit',
+                        'value' => $roundLabel.($assignment->isWithdrawn() ? 'Withdrawn by the office' : 'Retired when the case closed'),
+                    ]],
+                );
+            }
 
             if ($assignment->relationLoaded('completion') && $assignment->completion !== null) {
                 $completion = $assignment->completion;
@@ -281,7 +306,8 @@ final class BuildReportCaseHistory
             'corrections' => Schema::hasTable('report_audits')
                 && $report->relationLoaded('audits'),
             'assignments' => Schema::hasTable('field_validation_assignments')
-                && $report->relationLoaded('fieldValidationAssignment'),
+                && ($report->relationLoaded('fieldValidationAssignments')
+                    || $report->relationLoaded('fieldValidationAssignment')),
             'consults' => Schema::hasTable('report_referrals')
                 && $report->relationLoaded('referrals'),
         ];

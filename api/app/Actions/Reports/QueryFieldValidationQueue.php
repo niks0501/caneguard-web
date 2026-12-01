@@ -92,8 +92,11 @@ class QueryFieldValidationQueue
                     Report::QUEUE_UPCOMING,
                 ], true),
                 fn ($query) => $query->orderBy(
-                    FieldValidationAssignment::select('target_visit_date')
-                        ->whereColumn('report_id', 'reports.id'),
+                    FieldValidationAssignment::query()
+                        ->active()
+                        ->select('target_visit_date')
+                        ->whereColumn('report_id', 'reports.id')
+                        ->limit(1),
                 ),
             )
             ->orderByRaw('CASE WHEN observed_at IS NULL THEN 1 ELSE 0 END ASC')
