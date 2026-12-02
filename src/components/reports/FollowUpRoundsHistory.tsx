@@ -87,7 +87,7 @@ function RoundBody({ report, round, locked }: { report: DiseaseReport; round: Fi
   const completion = round.completion;
   const outcome = completion?.followUpOutcome ? followUpOutcomeLabels[completion.followUpOutcome] : null;
   return <div className="follow-up-round__body">
-    {round.advisory ? <section className="follow-up-round__step" aria-label="Advice sent">
+    {round.advisory && (round.advisory.title || round.advisory.content || round.advisory.reviewerNotes) ? <section className="follow-up-round__step" aria-label="Advice sent">
       <h4>Advice sent{round.advisory.sentAt ? ` · ${formatDateTime(round.advisory.sentAt)}` : ""}</h4>
       {round.advisory.title ? <p><strong>{round.advisory.title}</strong></p> : null}
       {round.advisory.content ? <ClampedText text={round.advisory.content} /> : null}

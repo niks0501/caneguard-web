@@ -17,6 +17,9 @@ import {
   type ConflictChoices,
   type ConflictField,
   type ConflictSnapshot,
+  FOLLOW_UP_SENT,
+  followUpConflictFields,
+  hasActiveRound,
 } from "./reviewConflict";
 
 const fieldLabels: Record<ConflictField, string> = {
@@ -26,6 +29,9 @@ const fieldLabels: Record<ConflictField, string> = {
   notes: "Review notes",
   inspector: "Field Inspector",
   targetDate: "Visit by",
+  followUp: "Follow-up visit",
+  followUpInspector: "Follow-up inspector",
+  followUpDate: "Follow-up check-back date",
 };
 
 const actionLabels: Record<string, string> = {
@@ -62,6 +68,12 @@ function displayValue(
       return value ? inspectorNames[value] ?? "Selected Field Inspector" : "Not assigned";
     case "targetDate":
       return value ? formatCalendarDate(value) : "No target date";
+    case "followUp":
+      return value === FOLLOW_UP_SENT ? "Already sent to an inspector" : value ? "Scheduled with this review" : "None scheduled";
+    case "followUpInspector":
+      return value ? inspectorNames[value] ?? "Selected Field Inspector" : "Not assigned";
+    case "followUpDate":
+      return value ? formatCalendarDate(value) : "No date";
   }
 }
 
@@ -109,6 +121,12 @@ export function ReviewConflictPanel({
 
   const saved = savedReviewSnapshot(latest);
   const differing = conflictFields.filter((field) => saved[field] !== draft[field]);
+  // A round already out cannot take a second one: the latest value is the only one that can be kept.
+  const followUpLocked = hasActiveRound(latest);
+  const lockedToLatest = (field: ConflictField) => followUpLocked && followUpConflictFields.includes(field);
+  const effectiveChoices = Object.fromEntries(
+    conflictFields.map((field) => [field, lockedToLatest(field) ? "latest" : choices[field]]),
+  ) as ConflictChoices;
 
   return (
     <div className="review-conflict" role="alert">
@@ -152,7 +170,7 @@ export function ReviewConflictPanel({
                         <input
                           type="radio"
                           name={`${idPrefix}-${field}`}
-                          checked={choices[field] === "latest"}
+                          checked={effectiveChoices[field] === "latest"}
                           onChange={() => onChoicesChange({ ...choices, [field]: "latest" })}
                         />
                         <span>Latest</span>
@@ -161,7 +179,8 @@ export function ReviewConflictPanel({
                         <input
                           type="radio"
                           name={`${idPrefix}-${field}`}
-                          checked={choices[field] === "mine"}
+                          checked={effectiveChoices[field] === "mine"}
+                          disabled={lockedToLatest(field)}
                           onChange={() => onChoicesChange({ ...choices, [field]: "mine" })}
                         />
                         <span>Mine</span>
@@ -175,7 +194,7 @@ export function ReviewConflictPanel({
         </div>
       )}
       <div className="review-conflict__actions">
-        <Button type="button" disabled={loading || !!error} onClick={() => onApply(choices)}>
+        <Button type="button" disabled={loading || !!error} onClick={() => onApply(effectiveChoices)}>
           {differing.length === 0 ? "Use the latest version" : "Apply these choices"}
         </Button>
         <Button type="button" variant="secondary" disabled={loading || !!error} onClick={onReloadAll}>
