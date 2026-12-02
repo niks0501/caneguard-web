@@ -23,6 +23,7 @@ import { AdvisoryPicker } from "./AdvisoryPicker";
 import { ReviewConflictPanel } from "./ReviewConflictPanel";
 import {
   allConflictChoices,
+  FOLLOW_UP_DRAFT,
   conflictFields,
   draftReviewSnapshot,
   parseActionToken,
@@ -33,6 +34,9 @@ import {
 import { returnLinkLabel, reviewQueueContext } from "./reviewQueueContext";
 
 type NextAction = "field" | "support" | "close";
+
+/** A finished round's date is history, not a default for the next one. */
+const nextRoundDate = (source: DiseaseReport, date: string) => (source.lifecycle?.fieldValidationState === "completed" ? "" : date);
 type DecisionStep = "action" | "details" | "review";
 const decisionSteps: { value: DecisionStep; label: string }[] = [
   { value: "action", label: "Choose" },
@@ -95,7 +99,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   // Set when the server refuses the pick because someone removed it from the office library.
   const [advisoryUnavailable, setAdvisoryUnavailable] = useState<string | null>(null);
   const [inspectorUuid, setInspectorUuid] = useState(report.fieldValidationAssignment?.assignee.uuid ?? "");
-  const [targetDate, setTargetDate] = useState(report.fieldValidationAssignment?.targetVisitDate ?? "");
+  const [targetDate, setTargetDate] = useState(nextRoundDate(report, report.fieldValidationAssignment?.targetVisitDate ?? ""));
   // Always start a new review with blank notes so prior notes are never silently resubmitted.
   const [notes, setNotes] = useState("");
   // Follow-up visit: hidden until the reviewer asks for it, saved atomically with the advisory.
@@ -140,6 +144,10 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const currentClosed = lifecycle.caseState === "closed";
   const activeValidation = lifecycle.fieldValidationState === "assigned" || lifecycle.fieldValidationState === "in_progress";
   const completedValidation = lifecycle.fieldValidationState === "completed";
+  // A finished visit leaves "Send someone" open for the next round while the case is open and none is out.
+  // Without the server's own say-so (older payloads) a completed visit stays final.
+  const canSendAgain = completedValidation && !activeValidation && effectiveReport.followUpCycle?.canScheduleFollowUp === true;
+  const visitFinal = completedValidation && !canSendAgain;
   // After a completed visit, advice and close come first; another visit is no longer offered.
   const orderedActions = completedValidation ? [...actions.filter((item) => item.value !== "field"), ...actions.filter((item) => item.value === "field")] : actions;
   // The case may take another visit only while it is open and no round is out with an inspector.
@@ -152,7 +160,9 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const defaultFollowUpInspector = eligibleInspectors.find((item) => item.uuid === report.submitterUuid)?.uuid ?? "";
   const followUpAssigneeUuid = followUpInspectorUuid || defaultFollowUpInspector;
   const followUpAssignee = eligibleInspectors.find((item) => item.uuid === followUpAssigneeUuid);
-  const assignmentNeeded = action === "field" && !activeValidation && !completedValidation;
+  // The conflict comparison reads the draft itself, not whether the latest record still allows it.
+  const draftFollowUp = { on: action === "support" && followUpOn, inspectorUuid: followUpAssigneeUuid, targetDate: followUpDate };
+  const assignmentNeeded = action === "field" && !activeValidation && !visitFinal;
   const formRef = useRef<HTMLFormElement>(null);
   const preselected = useRef(action === "field");
   useEffect(() => {
@@ -167,7 +177,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const selectedAdvisory = validated.find((item) => item.uuid === advisoryUuid);
   const selectedInspector = (inspectors.data ?? []).find((item) => item.uuid === inspectorUuid)
     ?? effectiveReport.fieldValidationAssignment?.assignee;
-  const assignmentReadOnly = activeValidation || completedValidation;
+  const assignmentReadOnly = activeValidation || visitFinal;
   const effectiveInspectorUuid = assignmentReadOnly ? effectiveReport.fieldValidationAssignment?.assignee.uuid ?? "" : inspectorUuid;
   const effectiveTargetDate = assignmentReadOnly ? effectiveReport.fieldValidationAssignment?.targetVisitDate ?? "" : targetDate;
   const displayedInspector = activeValidation ? effectiveReport.fieldValidationAssignment?.assignee.name : selectedInspector?.name;
@@ -246,7 +256,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     setAdvisoryUuid(selection.advisoryUuid);
     setNotes("");
     setInspectorUuid(saved.inspector);
-    setTargetDate(saved.targetDate);
+    setTargetDate(nextRoundDate(report, saved.targetDate));
     setClosedConfirmed(false);
     setReopenConfirmed(false);
     setFailedMessages([]);
@@ -273,13 +283,13 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const caseStateOutcome = caseStateLabels[resultingState].toLowerCase();
   const chosenAction = actions.find((item) => item.value === action);
   const actionCopy = !chosenAction ? { consequence: null, summary: "No action has been chosen" }
-    : chosenAction.value === "field" && completedValidation ? {
+    : chosenAction.value === "field" && visitFinal ? {
       consequence: `You chose ${chosenAction.label}; field validation is already complete, so no new visit will be assigned and the case stays open.`,
       summary: `You chose ${chosenAction.label}; field validation is already complete, so no new visit will be assigned and the case stays open`,
     }
     : chosenAction.value === "field" ? {
-      consequence: `You chose ${chosenAction.label}, so ${displayedInspector ?? "a field inspector"} checks the field${displayedTargetDate ? ` on ${displayedTargetDate}` : ""}. The case stays open.`,
-      summary: `You chose ${chosenAction.label}, so ${displayedInspector ?? "a field inspector"} checks the field${displayedTargetDate ? ` on ${displayedTargetDate}` : ""} and the case stays open`,
+      consequence: `You chose ${chosenAction.label}, so ${displayedInspector ?? "a field inspector"} checks the field${canSendAgain ? ` in Round ${nextRoundNumber}` : ""}${displayedTargetDate ? ` on ${displayedTargetDate}` : ""}. The case stays open.`,
+      summary: `You chose ${chosenAction.label}, so ${displayedInspector ?? "a field inspector"} checks the field${canSendAgain ? ` in Round ${nextRoundNumber}` : ""}${displayedTargetDate ? ` on ${displayedTargetDate}` : ""} and the case stays open`,
     }
     : chosenAction.value === "close" ? {
       consequence: `You chose ${chosenAction.label}, so the case is closed.`,
@@ -306,7 +316,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
 
   const checkRows: { label: string; value: string; step: DecisionStep }[] = [
     { label: "Action", value: chosenAction?.label ?? "None chosen", step: "action" },
-    ...(fieldSelected && !completedValidation ? [{
+    ...(fieldSelected && !visitFinal ? [{
       label: "Inspector",
       value: `${displayedInspector ?? "Not selected"}${displayedTargetDate ? ` · visit by ${displayedTargetDate}` : ""}`,
       step: "details" as const,
@@ -439,7 +449,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     }
     const saved = savedReviewSnapshot(conflictLatest);
     setReconciledReport(conflictLatest);
-    const mine = draftReviewSnapshot({ classification, verification: effectiveVerification, action, support, advisoryUuid, notes, inspectorUuid: effectiveInspectorUuid, targetDate: effectiveTargetDate });
+    const mine = draftReviewSnapshot({ classification, verification: effectiveVerification, action, support, advisoryUuid, notes, inspectorUuid: effectiveInspectorUuid, targetDate: effectiveTargetDate, followUp: draftFollowUp });
     const resolved = Object.fromEntries(
       conflictFields.map((field) => [field, choices[field] === "latest" ? saved[field] : mine[field]]),
     ) as ConflictSnapshot;
@@ -450,9 +460,12 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     setSupport(selection.support);
     setAdvisoryUuid(selection.advisoryUuid);
     setNotes(options?.discardDraft ? "" : resolved.notes);
-    if (options?.discardDraft) { setFollowUpOn(false); setFollowUpInspectorUuid(""); setFollowUpDate(""); }
+    // Each follow-up field keeps the reviewer's draft or takes the saved value; a round already out cannot take a draft.
+    if (options?.discardDraft || resolved.followUp !== FOLLOW_UP_DRAFT) setFollowUpOn(false);
+    setFollowUpInspectorUuid(options?.discardDraft ? "" : resolved.followUpInspector);
+    setFollowUpDate(options?.discardDraft ? "" : resolved.followUpDate);
     setInspectorUuid(resolved.inspector);
-    setTargetDate(resolved.targetDate);
+    setTargetDate(nextRoundDate(conflictLatest, resolved.targetDate));
     setExpectedVersion(conflictLatest.reviewVersion);
     lastSelfWriteVersion.current = undefined;
     setStale(false);
@@ -509,7 +522,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
         <div className="review-actions__pills">{orderedActions.map((item) => <label key={item.value} className={`review-action-pill ${action === item.value ? "is-selected" : ""}`}>
           <input type="radio" name="next-action" value={item.value} checked={action === item.value}
             aria-labelledby={`next-action-${item.value}-label`} aria-describedby={`next-action-${item.value}-consequence`}
-            disabled={item.value === "field" && completedValidation}
+            disabled={item.value === "field" && (activeValidation || visitFinal)}
             onChange={() => { setAction(item.value); if (item.value === "field") setVerification("not_determined"); setClosedConfirmed(false); setReopenConfirmed(false); changed(); }} />
           <span className="review-action-pill__text"><strong id={`next-action-${item.value}-label`}><item.icon aria-hidden="true" size={16} />{item.label}</strong><small id={`next-action-${item.value}-consequence`}>{item.consequence}</small></span>
         </label>)}
@@ -532,8 +545,8 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       <fieldset className="review-conditional-fields" disabled={mutation.isPending}>
         <legend className="sr-only">Action details and notes</legend>
         {fieldSelected ? <div className="review-subform">
-          {completedValidation ? <p role="status">Field validation is already complete; no new visit will be assigned.</p> : <p role="status">The case stays open until the visit is done.</p>}
-          {activeValidation ? <p>Field validation active — assigned to {effectiveReport.fieldValidationAssignment?.assignee.name}. Active assignments and submitted field-validation evidence are not reassigned here.</p> : completedValidation ? null : <>
+          {visitFinal ? <p role="status">Field validation is already complete; no new visit will be assigned.</p> : <p role="status">{canSendAgain ? `Round ${nextRoundNumber} is a new visit. ` : ""}The case stays open until the visit is done.</p>}
+          {activeValidation ? <p>Field validation active — assigned to {effectiveReport.fieldValidationAssignment?.assignee.name}. Active assignments and submitted field-validation evidence are not reassigned here.</p> : visitFinal ? null : <>
             <SelectFilter label="Field Inspector assignee" value={inspectorUuid} aria-invalid={showsError("inspector")}
               aria-describedby={showsError("inspector") ? "review-error-inspector" : undefined}
               onChange={(event) => { setInspectorUuid(event.target.value); changed(); }}>
@@ -674,7 +687,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       ) : null}
       {conflict ? <ReviewConflictPanel
         latest={conflictLatest}
-        draft={draftReviewSnapshot({ classification, verification: effectiveVerification, action, support, advisoryUuid, notes, inspectorUuid: effectiveInspectorUuid, targetDate: effectiveTargetDate })}
+        draft={draftReviewSnapshot({ classification, verification: effectiveVerification, action, support, advisoryUuid, notes, inspectorUuid: effectiveInspectorUuid, targetDate: effectiveTargetDate, followUp: draftFollowUp })}
         inspectorNames={Object.fromEntries((inspectors.data ?? []).map((item) => [item.uuid, item.name]))}
         advisoryNames={Object.fromEntries(validated.map((item) => [item.uuid, `${item.code} - ${item.title}`]))}
         loading={conflictLoading}
@@ -686,6 +699,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
         onReloadAll={() => applyConflictChoices({
           classification: "latest", verification: "latest", action: "latest",
           notes: "latest", inspector: "latest", targetDate: "latest",
+          followUp: "latest", followUpInspector: "latest", followUpDate: "latest",
         }, { discardDraft: true })}
       /> : null}
       {apiError && !conflict ? <div role="alert" className="form-error">{apiError.status === 429 ? "Too many review attempts were received. Wait a moment before trying again." : apiError.status === 403 ? "Your account no longer has permission to review this report." : apiError.status === 423 ? "Another reviewer is reviewing this case. Nothing was saved, including the follow-up visit. Wait for them to finish or ask them to step away, then save again." : apiError.status === 422 ? Object.values(apiError.errors ?? {}).flat().join(" ") || "The server rejected this review. Check the selected action and notes before trying again." : "The review service is unavailable. No review change was confirmed."}</div> : null}

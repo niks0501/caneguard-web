@@ -102,6 +102,17 @@ describe("roundErrorMessage", () => {
   ])("explains %s", (code, status, pattern) => {
     expect(roundErrorMessage(new ApiError("x", { status, code }))).toMatch(pattern);
   });
+  it("shows no empty advice section for a visit sent without advice", () => {
+    // The API sends an all-null advisory object for a round dispatched through "Send someone".
+    const plain = round(2, { purpose: "field_check", advisory: { actionTaken: null, title: null, content: null, reviewerNotes: null, sentAt: "2026-11-12T01:00:00Z" } });
+    render(<FollowUpRoundsHistory report={report([round(1), plain])} />);
+    const latest = screen.getByRole("heading", { name: /Round 2 · Visit returned/ }).closest("details, div, section") as HTMLElement;
+    expect(latest).toBeInTheDocument();
+    expect(screen.getAllByText("Visit assigned").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/^Advice sent · /, { selector: "h4" })).toBeInTheDocument(); // round 1 keeps its advice
+    expect(screen.queryAllByText(/^Advice sent/, { selector: "h4" })).toHaveLength(1);
+  });
+
   it("falls back on status", () => {
     expect(roundErrorMessage(new ApiError("x", { status: 423 }))).toMatch(/Another reviewer/);
     expect(roundErrorMessage(new ApiError("x", { status: 500 }))).toMatch(/could not be saved/);
