@@ -15,6 +15,7 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FieldValidationAssignment,
   FarmerCandidate,
   FarmerLinkResult,
   FarmerSearchInput,
@@ -27,7 +28,10 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../../domain/review.types";
+import { env } from "../../config/env";
 import { mapPossibleRecentMatches } from "./mappers/duplicate.mapper";
 import {
   mapAdvisory,
@@ -39,6 +43,7 @@ import {
   mapReportAffectedField,
   mapDetailRequest,
   mapReportDetail,
+  mapValidationRound,
   mapReportListItem,
 } from "./mappers/report.mapper";
 import { mapMonthlyReportSummary } from "./mappers/reporting.mapper";
@@ -58,6 +63,7 @@ import {
   reportDetailResponseSchema,
   reportListResponseSchema,
   reviewResponseSchema,
+  validationRoundResponseSchema,
   updateAffectedFieldsResponseSchema,
 } from "./schemas/report.schema";
 import { monthlyReportSummaryResponseSchema } from "./schemas/reporting.schema";
@@ -295,6 +301,12 @@ export class ApiReportsRepository implements ReportsRepository {
       payload.field_validation_target_date = input.fieldValidationTargetDate;
     }
     if (input.caseState !== undefined) payload.case_state = input.caseState;
+    if (input.followUp !== undefined) {
+      payload.follow_up = {
+        assignee_uuid: input.followUp.assigneeUuid,
+        ...(input.followUp.targetVisitDate ? { target_visit_date: input.followUp.targetVisitDate } : {}),
+      };
+    }
     if (input.metadataCorrections !== undefined) {
       payload.metadata_corrections = {
         barangay: input.metadataCorrections.barangay,
@@ -323,6 +335,36 @@ export class ApiReportsRepository implements ReportsRepository {
     );
 
     return mapReportDetail(reviewResponseSchema.parse(response.data).data);
+  }
+
+  async updateValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundUpdateInput,
+  ): Promise<FieldValidationAssignment> {
+    const response = await this.client.patch(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/validation-rounds/${encodeURIComponent(roundUuid)}`,
+      {
+        expected_version: input.expectedVersion,
+        ...(input.assigneeUuid !== undefined ? { assignee_uuid: input.assigneeUuid } : {}),
+        ...(input.targetVisitDate !== undefined ? { target_visit_date: input.targetVisitDate } : {}),
+      },
+    );
+
+    return mapValidationRound(validationRoundResponseSchema.parse(response.data).data, env.apiBaseUrl);
+  }
+
+  async withdrawValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundWithdrawInput,
+  ): Promise<FieldValidationAssignment> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/validation-rounds/${encodeURIComponent(roundUuid)}/withdraw`,
+      { expected_version: input.expectedVersion },
+    );
+
+    return mapValidationRound(validationRoundResponseSchema.parse(response.data).data, env.apiBaseUrl);
   }
 
   async linkDuplicate(

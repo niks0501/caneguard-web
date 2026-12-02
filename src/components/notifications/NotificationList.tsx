@@ -27,6 +27,7 @@ const visitDateEventTypes = [
   "field_validation_assigned",
   "field_validation_assignment_changed",
   "follow_up_due",
+  "follow_up_reminder",
 ];
 
 function presentNotificationMessage(notification: AppNotification) {

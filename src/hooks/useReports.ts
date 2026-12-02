@@ -13,6 +13,8 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../domain/review.types";
 import { reportsRepository } from "../services/reports.service";
 import {
@@ -178,6 +180,26 @@ export function useUpdateReportReview(reportId: string) {
     reportId,
     (input) => reportsRepository.updateReview(reportId, input),
   );
+}
+
+export function useUpdateValidationRound(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ roundUuid, ...input }: ValidationRoundUpdateInput & { roundUuid: string }) =>
+      reportsRepository.updateValidationRound(reportId, roundUuid, input),
+    onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+  });
+}
+
+export function useWithdrawValidationRound(reportId: string) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ roundUuid, ...input }: ValidationRoundWithdrawInput & { roundUuid: string }) =>
+      reportsRepository.withdrawValidationRound(reportId, roundUuid, input),
+    onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+  });
 }
 
 export function useLinkDuplicateReport(reportId: string) {

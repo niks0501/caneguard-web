@@ -35,6 +35,7 @@ import { DevicesSettings } from "../pages/settings/DevicesSettings";
 import { EmailSettings } from "../pages/settings/EmailSettings";
 import { PasswordSettings } from "../pages/settings/PasswordSettings";
 import { ProfileSettings } from "../pages/settings/ProfileSettings";
+import { FollowUpReminderSettings } from "../pages/settings/FollowUpReminderSettings";
 import { YieldReferenceSettings } from "../pages/settings/YieldReferenceSettings";
 import { AerialAnalysisSettings } from "../components/reports/AerialAnalysisSettings";
 import { WeeklyReportingSettings } from "../components/reports/WeeklyReportingSettings";
@@ -103,6 +104,7 @@ export const appRoutes: RouteObject[] = [
                         element: <RequireAdmin />,
                         children: [
                           { path: "weekly-reporting", element: <WeeklyReportingSettings /> },
+                          { path: "follow-up-reminders", element: <FollowUpReminderSettings /> },
                           { path: "aerial-analysis", element: <AerialAnalysisSettings /> },
                           { path: "yield-reference", element: <YieldReferenceSettings /> },
                           { path: "official-recipients", element: <Navigate replace to={routes.settingsSection("weekly-reporting")} /> },

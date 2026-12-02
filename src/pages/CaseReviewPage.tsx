@@ -23,6 +23,7 @@ import { EvidenceThumbnail } from "../components/reports/EvidenceThumbnail";
 import { AerialCheckCard } from "../components/reports/AerialCheckCard";
 import { AffectedFieldLinkage } from "../components/reports/AffectedFieldLinkage";
 import { CollapsedTool, EvidenceTabs, type EvidenceTab } from "../components/reports/EvidenceTabs";
+import { FollowUpRoundsHistory } from "../components/reports/FollowUpRoundsHistory";
 import { ReviewDecisionForm } from "../components/reports/ReviewDecisionForm";
 import { ReviewHandoffPanel } from "../components/reports/ReviewHandoffPanel";
 import { BackLink } from "../components/layout/BackLink";
@@ -49,7 +50,7 @@ import { TextArea } from "../components/ui/FormControls";
 import { ErrorState, ImagePendingState, LoadingState } from "../components/ui/States";
 import { NeedsDecisionBanner } from "../components/ui/NeedsDecisionBanner";
 import { duplicateLinkBlockedReason } from "../domain/duplicateLink";
-import { deriveWorkflowStatus } from "../domain/workflowStatus";
+import { deriveAwaitingDecision, deriveWorkflowStatus } from "../domain/workflowStatus";
 import { ClampedText } from "../components/ui/ClampedText";
 import { Modal } from "../components/ui/Modal";
 import { Toast } from "../components/ui/Toast";
@@ -594,7 +595,7 @@ function CaseReviewContent() {
     : null;
   const lifecycle = report ? report.lifecycle ?? legacyLifecycleForReviewStatus(report.reviewStatus) : undefined;
   const workflowStatus = report ? deriveWorkflowStatus(report) : undefined;
-  const awaitingDecision = workflowStatus === "needs_review" || workflowStatus === "under_review";
+  const awaitingDecision = report ? deriveAwaitingDecision(report) : false;
   const mergedHistory = report ? deriveMergedCaseHistory(report) : [];
   const caseHistoryAvailable = report?.caseHistory?.available ?? true;
   const visibleHistoryEntries = caseHistoryAvailable ? mergedHistory : [];
@@ -1388,7 +1389,7 @@ function CaseReviewContent() {
       <div className="review-single-column">
         <EvidenceTabs label="Case evidence" tabs={evidenceTabs} />
 
-                {report.fieldValidationAssignment?.completion ? (
+                {report.fieldValidationAssignment?.completion && !report.fieldValidationRounds ? (
                   <section
                     className="review-card field-validation-evidence-card"
                     aria-labelledby="field-validation-evidence-heading"
@@ -1412,6 +1413,8 @@ function CaseReviewContent() {
                     <BeforeAfterPanels report={report} completion={report.fieldValidationAssignment.completion} />
                   </section>
                 ) : null}
+
+        <FollowUpRoundsHistory report={report} locked={reviewLocked} />
 
         <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} />
 

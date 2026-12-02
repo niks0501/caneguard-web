@@ -42,6 +42,7 @@ const presentations: Record<string, NotificationPresentation> = {
   field_validation_assignment_changed: { category: "update", priority: "normal", icon: CalendarClock },
   field_validation_assignment_reassigned: { category: "update", priority: "low", icon: UserMinus },
   details_request_withdrawn: { category: "update", priority: "low", icon: Undo2 },
+  follow_up_reminder: { category: "reminder", priority: "normal", icon: CalendarClock },
   weekly_report_reminder: { category: "reminder", priority: "normal", icon: CalendarDays },
 };
 
