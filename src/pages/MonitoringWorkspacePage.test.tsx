@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import { AxiosError } from "axios";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createQueryClient } from "../app/queryClient";
 import { ApiError } from "../api/ApiError";
@@ -15,6 +15,12 @@ import { MonitoringWorkspacePage } from "./MonitoringWorkspacePage";
 vi.mock("../hooks/useFieldValidation", () => ({ useFieldValidationQueue: vi.fn() }));
 vi.mock("../hooks/useReports", () => ({ useReports: vi.fn(), useExportReports: vi.fn() }));
 vi.mock("./FieldValidationMapPage", () => ({ FieldValidationMapPage: () => <p>Map view</p> }));
+vi.mock("./FieldOperationsPage", () => ({ FieldOperationsPage: () => <p>Assignments view</p> }));
+
+function Probe() {
+  const location = useLocation();
+  return <p data-testid="reports-probe">{location.pathname}{location.search}</p>;
+}
 
 function result<T>(data: T, overrides: Record<string, unknown> = {}) {
   return { data, error: null, isError: false, isFetching: false, isPending: false, isRefetchError: false, refetch: vi.fn(), ...overrides } as never;
@@ -37,10 +43,11 @@ describe("MonitoringWorkspacePage", () => {
     expect(await screen.findByText("Map view")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("href", "/monitoring?view=map");
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute("aria-current", "page");
-    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute("href", "/monitoring?view=register");
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "/monitoring?view=field-operations");
     expect(screen.getByRole("link", { name: "Calendar" })).toHaveAttribute("href", "/monitoring?view=calendar");
     expect(screen.getByRole("heading", { name: "Field visits" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Assignments" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "List" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "To do" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Field maps" })).toHaveAttribute("href", "/monitoring?view=boundaries");
   });
@@ -114,16 +121,36 @@ describe("MonitoringWorkspacePage scope transitions", () => {
     vi.mocked(useFieldValidationQueue).mockReturnValue(result({ queue: "needs_visit", count: 0, total: 0, items: [], oldest: null }));
   });
 
-  it("keeps a legacy filtered deep link on the List instead of widening it to the map", async () => {
+  it("opens Assignments from its tab and keeps Refresh on the embedded view", async () => {
     render(
       <QueryClientProvider client={createQueryClient()}>
-        <MemoryRouter initialEntries={["/monitoring?concern=rssi"]}><MonitoringWorkspacePage /></MemoryRouter>
+        <MemoryRouter initialEntries={["/monitoring?view=field-operations"]}><MonitoringWorkspacePage /></MemoryRouter>
       </QueryClientProvider>,
     );
 
-    expect(await screen.findByText("Quick views")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
-    expect(screen.queryByText("Map view")).not.toBeInTheDocument();
+    expect(await screen.findByText("Assignments view")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Refresh" })).toBeEnabled();
+  });
+
+  it.each([
+    ["/monitoring?view=register", "/reports"],
+    ["/monitoring?view=register&queue=follow_up_due&barangay=Bucana", "/reports?queue=follow_up_due&barangay=Bucana"],
+    ["/monitoring?concern=rssi", "/reports?concern=rssi"],
+  ])("sends the legacy list link %s to Cases", async (entry, expected) => {
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <MemoryRouter initialEntries={[entry]}>
+          <Routes>
+            <Route path="/monitoring" element={<MonitoringWorkspacePage />} />
+            <Route path="/reports" element={<Probe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByTestId("reports-probe")).toHaveTextContent(expected);
+    expect(screen.queryByRole("link", { name: "Map" })).not.toBeInTheDocument();
   });
 
   it("keeps the work scope when switching views", () => {
@@ -138,10 +165,6 @@ describe("MonitoringWorkspacePage scope transitions", () => {
     expect(screen.getByRole("link", { name: "Map" })).toHaveAttribute(
       "href",
       "/monitoring?queue=follow_up_due&barangay=Bucana&view=map",
-    );
-    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute(
-      "href",
-      "/monitoring?queue=follow_up_due&barangay=Bucana&view=register",
     );
   });
 

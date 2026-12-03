@@ -129,7 +129,7 @@ export function GrowthStepper() {
 
       <div
         className="pub-card pub-glass--strong pub-growth__panel"
-        aria-live="polite"
+        aria-live={isPaused || reducedMotion ? "polite" : "off"}
       >
         <div className="pub-phenology">
           <svg

@@ -108,29 +108,31 @@ describe("TodoPage queue reads", () => {
 
     renderTodo();
 
-    const decide = await screen.findByRole("region", { name: "Decide" });
+    const decide = await screen.findByRole("region", { name: "Visit Returned — Decide" });
     expect(within(decide).getByText("3")).toBeInTheDocument();
     expect(within(decide).getByText("CG-worsened")).toBeInTheDocument();
     expect(within(decide).getByText("CG-improved")).toBeInTheDocument();
     expect(within(decide).queryByText("CG-fresh")).not.toBeInTheDocument();
     expect(within(decide).queryByText("CG-unassigned")).not.toBeInTheDocument();
 
-    const review = screen.getByRole("region", { name: "Review" });
-    expect(within(review).getByText("4")).toBeInTheDocument();
+    // One case, one lane: a returned visit is not also counted under review.
+    const review = screen.getByRole("region", { name: "New to Review" });
+    expect(within(review).getByText("1")).toBeInTheDocument();
     expect(within(review).getByText("CG-fresh")).toBeInTheDocument();
-    expect(within(review).getByText("CG-worsened")).toBeInTheDocument();
+    expect(within(review).queryByText("CG-worsened")).not.toBeInTheDocument();
     expect(within(review).getByText("Not visited")).toBeInTheDocument();
 
-    const send = screen.getByRole("region", { name: "Send someone" });
+    const send = screen.getByRole("region", { name: "Needs Inspector" });
     expect(within(send).getByText("CG-unassigned")).toBeInTheDocument();
+    expect(within(send).getByRole("link", { name: "Assign inspector" })).toBeInTheDocument();
 
     // The empty lane keeps its place in work order and folds into one line.
-    const overdue = screen.getByRole("region", { name: "Visit overdue" });
+    const overdue = screen.getByRole("region", { name: "Overdue Visits" });
     expect(within(overdue).getByText("0")).toBeInTheDocument();
     expect(within(overdue).getByText("No open visits are overdue.")).toBeInTheDocument();
   });
 
-  it("includes all validation work in Send someone while retaining the overdue lane", async () => {
+  it("counts an overdue visit once, in Overdue Visits, and leaves scheduled visits to Assignments", async () => {
     const overdue = queueItem(6, "CG-overdue", { field_validation_state: "assigned" }, {
       visited_at: "2026-09-02T08:00:00.000Z",
       field_observation: "No symptoms were observed during the visit.",
@@ -151,11 +153,13 @@ describe("TodoPage queue reads", () => {
 
     renderTodo();
 
-    const send = await screen.findByRole("region", { name: "Send someone" });
-    expect(within(send).getByText("CG-assigned")).toBeInTheDocument();
+    const send = await screen.findByRole("region", { name: "Needs Inspector" });
     expect(within(send).getByText("CG-advised")).toBeInTheDocument();
-    expect(within(send).getByText("CG-overdue")).toBeInTheDocument();
-    expect(within(screen.getByRole("region", { name: "Visit overdue" })).getByText("CG-overdue")).toBeInTheDocument();
+    expect(within(send).queryByText("CG-overdue")).not.toBeInTheDocument();
+    expect(within(send).queryByText("CG-assigned")).not.toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Overdue Visits" })).getByText("CG-overdue")).toBeInTheDocument();
+    expect(screen.getByText(/1 visit is with an inspector and not yet due/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See Assignments" })).toHaveAttribute("href", "/monitoring?view=field-operations");
   });
 
   it("routes no-active-work cards to the field-validation decision action", async () => {
@@ -177,7 +181,7 @@ describe("TodoPage queue reads", () => {
       </QueryClientProvider>,
     );
 
-    const action = await screen.findByRole("link", { name: "Send someone" });
+    const action = await screen.findByRole("link", { name: "Open case" });
     expect(action).toHaveAttribute("href", "/reports/00000000-0000-4000-8000-000000000009#review-decision");
     fireEvent.click(action);
     expect(await screen.findByTestId("decision-state")).toHaveTextContent('"preselectAction":"field"');
@@ -200,11 +204,11 @@ describe("TodoPage queue reads", () => {
 
     renderTodo();
 
-    const decide = await screen.findByRole("region", { name: "Decide" });
+    const decide = await screen.findByRole("region", { name: "Visit Returned — Decide" });
     expect(within(decide).getByText("2")).toBeInTheDocument();
     // A lane count is never paired with a denominator it does not match.
     expect(within(decide).queryByText(/of 137/)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/The Review and Decide queue loaded the first 4 of 137 matching cases/)).toHaveLength(1);
+    expect(screen.getAllByText(/The New to Review and Visit Returned queue loaded the first 4 of 137 matching cases/)).toHaveLength(1);
   });
 
   it("shows the load error alone when one queue fails first, never a boundary notice about a list it did not render", async () => {
@@ -224,6 +228,6 @@ describe("TodoPage queue reads", () => {
 
     expect(await screen.findByText("This list could not be loaded. Please try again.", {}, { timeout: 5_000 })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText(/queue loaded the first/)).not.toBeInTheDocument());
-    expect(screen.queryByRole("heading", { name: "Decide" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Visit Returned — Decide" })).not.toBeInTheDocument();
   });
 });

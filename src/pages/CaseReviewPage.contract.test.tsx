@@ -225,10 +225,8 @@ describe("Report Evidence Review protected contract", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.selectOptions(screen.getByLabelText(/Verification Outcome/i), "verified");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.queryByText(/Staff-Classified Condition.*required/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
-
     expect(await screen.findByText(/Staff-Classified Condition.*required/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(reviewPayloads).toHaveLength(0);
   });
 
@@ -271,7 +269,6 @@ describe("Report Evidence Review protected contract", () => {
     expect(screen.queryByRole("radio", { name: /ADV-RETIRED-001/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(reviewPayloads).toHaveLength(0);
     expect(screen.getByText(/Pick an advisory to send/i)).toBeInTheDocument();
 
@@ -296,7 +293,6 @@ describe("Report Evidence Review protected contract", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await clickChoice(user, "Technical Assistance");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(reviewPayloads).toHaveLength(0);
     expect(screen.getByText(/Meaningful Technical Assistance details are required/i)).toBeInTheDocument();
 
@@ -349,7 +345,6 @@ describe("Report Evidence Review protected contract", () => {
 
     expect(screen.getByLabelText(/Field Inspector/i)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(reviewPayloads).toHaveLength(0);
     expect(screen.getByText(/Select a Field Inspector before saving/i)).toBeInTheDocument();
 

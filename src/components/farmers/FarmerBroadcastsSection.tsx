@@ -8,6 +8,9 @@ import { useListParams } from "../../hooks/useListParams";
 import { knownBarangays } from "../../domain/locationScope";
 import { formatDateTime } from "../../lib/formatters";
 import {
+  BROADCAST_HISTORY_CAP,
+  BROADCASTS_PAUSED,
+  isBroadcastsPaused,
   listFarmerBroadcasts,
   listValidatedAdvisories,
   publishFarmerBroadcast,
@@ -61,6 +64,13 @@ function broadcastStatusLabel(status: BroadcastStatus): string {
   return "Ended";
 }
 
+/** A broadcast that is not live, not withdrawn and still inside its dates was stopped by its advisory being retired. */
+function broadcastStatusText(row: FarmerBroadcast): string {
+  const status = broadcastStatus(row);
+  if (status === "ended" && new Date(row.expires_at).getTime() > Date.now()) return "Paused — advisory retired";
+  return broadcastStatusLabel(status);
+}
+
 function formatBarangayTarget(barangays: string[] | null): string {
   if (barangays === null) return "All barangays";
   if (barangays.length <= 4) return barangays.join(", ");
@@ -69,6 +79,12 @@ function formatBarangayTarget(barangays: string[] | null): string {
 
 function farmerCountLabel(count: number): string {
   return count === 1 ? "1 verified farmer" : `${count} verified farmers`;
+}
+
+function unhomedLabel(count: number): string {
+  return count === 1
+    ? "1 verified farmer has no home barangay and will not get a broadcast for selected barangays."
+    : `${count} verified farmers have no home barangay and will not get a broadcast for selected barangays.`;
 }
 
 export function FarmerBroadcastsSection() {
@@ -92,6 +108,7 @@ export function FarmerBroadcastsSection() {
 
   const rows = useMemo(() => query.data?.items ?? [], [query.data]);
   const reachMeta = query.data?.meta ?? null;
+  const paused = query.isError && isBroadcastsPaused(query.error);
 
   const statusCounts = useMemo(() => {
     const counts = { all: rows.length, live: 0, withdrawn: 0, ended: 0 };
@@ -130,9 +147,9 @@ export function FarmerBroadcastsSection() {
       await retireFarmerBroadcast(withdrawing.uuid);
       setWithdrawing(null);
       toast.show({ message: "Broadcast withdrawn." });
-    } catch {
+    } catch (failure) {
       setWithdrawing(null);
-      toast.show({ message: "Not confirmed. Reload the list and check the broadcast before trying again." });
+      toast.show({ message: isBroadcastsPaused(failure) ? BROADCASTS_PAUSED : "Not confirmed. Reload the list and check the broadcast before trying again." });
     } finally {
       setWithdrawingPending(false);
     }
@@ -160,11 +177,13 @@ export function FarmerBroadcastsSection() {
             ))}
           </div>
         }
-        actions={<Button onClick={() => setOpen(true)}>Publish broadcast</Button>}
+        actions={<Button disabled={paused} onClick={() => setOpen(true)}>Publish broadcast</Button>}
       />
 
       {query.isPending ? (
         <LoadingState message="Loading broadcasts…" />
+      ) : paused ? (
+        <p role="status" className="queue-refresh-warning">{BROADCASTS_PAUSED}</p>
       ) : query.isError ? (
         <ErrorState message="Broadcasts could not be loaded." onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
@@ -187,7 +206,7 @@ export function FarmerBroadcastsSection() {
             <tr>
               <th scope="col">Headline</th>
               <th scope="col">Barangays</th>
-              <th scope="col">Farmers reached</th>
+              <th scope="col">Farmers in scope</th>
               <th scope="col">Expires</th>
               <th scope="col">Status</th>
               <th scope="col">Action</th>
@@ -209,11 +228,11 @@ export function FarmerBroadcastsSection() {
                   >
                     {formatBarangayTarget(row.barangays)}
                   </td>
-                  <td data-label="Farmers reached">{row.reach}</td>
+                  <td data-label="Farmers in scope" title="Verified farmers with a matching home barangay today">{row.reach}</td>
                   <td data-label="Expires">{formatDateTime(row.expires_at)}</td>
                   <td data-label="Status">
                     <span className={`broadcast-status-badge broadcast-status-badge--${status}`}>
-                      {broadcastStatusLabel(status)}
+                      {broadcastStatusText(row)}
                     </span>
                   </td>
                   <td data-label="Action">
@@ -244,6 +263,9 @@ export function FarmerBroadcastsSection() {
           </tbody>
         </table>
       )}
+      {rows.length >= BROADCAST_HISTORY_CAP ? (
+        <p className="broadcast-history-cap" role="status">Showing the latest {BROADCAST_HISTORY_CAP} broadcasts. Older ones are kept but not listed.</p>
+      ) : null}
 
       {open ? (
         <PublishDialog
@@ -319,13 +341,13 @@ function BroadcastDetailModal({
             <dt>Status</dt>
             <dd>
               <span className={`broadcast-status-badge broadcast-status-badge--${status}`}>
-                {broadcastStatusLabel(status)}
+                {broadcastStatusText(broadcast)}
               </span>
             </dd>
           </div>
           <div>
-            <dt>Farmers reached</dt>
-            <dd>{farmerCountLabel(broadcast.reach)}</dd>
+            <dt>Farmers in scope</dt>
+            <dd>{farmerCountLabel(broadcast.reach)} with a matching home barangay today</dd>
           </div>
           <div>
             <dt>Target barangays</dt>
@@ -420,6 +442,8 @@ function PublishDialog({
   const [error, setError] = useState("");
   const [barangayQuery, setBarangayQuery] = useState("");
   const [previewLang, setPreviewLang] = useState<"tl" | "en">("tl");
+  // Set when the advisory changes after Tagalog was written: that text may describe the old advisory.
+  const [tagalogStale, setTagalogStale] = useState(false);
 
   const advisories = useQuery({
     queryKey: ["farmer-inquiries", "advisories"],
@@ -449,8 +473,12 @@ function PublishDialog({
     if (!form.headline_en.trim()) missing.push("English headline");
     if (!form.body_en.trim()) missing.push("English message");
     if (!form.all && form.barangays.length === 0) missing.push("at least one barangay");
+    if (tagalogStale) missing.push("a check of the Tagalog text for the new advisory");
+    if (form.body_en.length > BODY_MAX) missing.push(`an English message under ${BODY_MAX.toLocaleString()} characters`);
+    if (form.body_tl.length > BODY_MAX) missing.push(`a Tagalog message under ${BODY_MAX.toLocaleString()} characters`);
+    if (form.headline_en.length > HEADLINE_MAX) missing.push(`an English headline under ${HEADLINE_MAX} characters`);
     return missing;
-  }, [form]);
+  }, [form, tagalogStale]);
 
   const valid = missingFields.length === 0;
 
@@ -468,6 +496,9 @@ function PublishDialog({
 
   function pick(uuid: string) {
     const advisory = advisories.data?.find((item) => item.uuid === uuid);
+    if (form.advisory_uuid && uuid !== form.advisory_uuid && (form.headline_tl.trim() || form.body_tl.trim())) {
+      setTagalogStale(true);
+    }
     // Start from the validated wording; the office writes the Tagalog.
     update({
       advisory_uuid: uuid,
@@ -502,9 +533,11 @@ function PublishDialog({
       await onPublished();
     } catch (failure) {
       setError(
-        failure instanceof ApiError && failure.status === 422
-          ? (failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message)
-          : "Not confirmed. Reload the list and check before publishing again.",
+        isBroadcastsPaused(failure)
+          ? BROADCASTS_PAUSED
+          : failure instanceof ApiError && failure.status === 422
+            ? (failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message)
+            : "Not confirmed. Reload the list and check before publishing again.",
       );
     } finally {
       setPending(false);
@@ -583,6 +616,14 @@ function PublishDialog({
         <div className="broadcast-bilingual-grid">
           <div className="broadcast-lang-column">
             <h3 className="broadcast-lang-column__title">Tagalog (default on farmer phones)</h3>
+            {tagalogStale ? (
+              <div role="alert" className="settings-alert settings-alert--error broadcast-stale-tagalog">
+                <span>The advisory changed. This Tagalog may describe the previous one.</span>
+                <Button type="button" variant="secondary" disabled={pending} onClick={() => setTagalogStale(false)}>
+                  Tagalog still fits
+                </Button>
+              </div>
+            ) : null}
             <div className="broadcast-field-group">
               <div className="broadcast-field-header">
                 <label htmlFor="broadcast-headline-tl">Headline (Tagalog)</label>
@@ -597,7 +638,7 @@ function PublishDialog({
                 value={form.headline_tl}
                 disabled={pending}
                 placeholder="Maikling pamagat para sa mga magsasaka"
-                onChange={(event) => update({ headline_tl: event.target.value })}
+                onChange={(event) => { setTagalogStale(false); update({ headline_tl: event.target.value }); }}
               />
             </div>
             <div className="broadcast-field-group">
@@ -614,7 +655,7 @@ function PublishDialog({
                 value={form.body_tl}
                 disabled={pending}
                 placeholder="Malinaw na gabay na mababasa ng magsasaka sa telepono"
-                onChange={(event) => update({ body_tl: event.target.value })}
+                onChange={(event) => { setTagalogStale(false); update({ body_tl: event.target.value }); }}
               />
             </div>
           </div>
@@ -694,6 +735,12 @@ function PublishDialog({
               {(form.all || form.barangays.length > 0) && estimatedReach === 0
                 ? " No active verified farmers currently match this selection."
                 : ""}
+            </p>
+          ) : null}
+
+          {!form.all && (reachMeta?.unhomed_farmers ?? 0) > 0 ? (
+            <p role="status" className="broadcast-reach-banner broadcast-reach-banner--zero">
+              {unhomedLabel(reachMeta?.unhomed_farmers ?? 0)} Choose All barangays to include them.
             </p>
           ) : null}
 

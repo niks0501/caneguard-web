@@ -1,6 +1,6 @@
 import type { FieldValidationQueue } from "../domain/operationalQueue";
 
-export type TodoLane = "review" | "send" | "overdue" | "decide";
+export type TodoLane = "review" | "inspector" | "overdue" | "decide";
 
 export const routes = {
   home: "/",

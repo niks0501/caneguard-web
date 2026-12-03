@@ -212,6 +212,11 @@ export function useListParams<S extends ListParamsSchema>(
 
   /** Back to the list's default view; the tab (or `keepOnClear`) stays. */
   const clearFilters = useCallback(() => {
+    // Search typed but not yet in the URL must not come back after the reset.
+    if (!keepOnClear.includes(searchKey)) {
+      lastWritten.current = String(defaults[searchKey] ?? "");
+      setDraft(lastWritten.current);
+    }
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       for (const [key] of fields(schema)) {
@@ -219,7 +224,7 @@ export function useListParams<S extends ListParamsSchema>(
       }
       return next;
     });
-  }, [keepOnClear, schema, setSearchParams]);
+  }, [defaults, keepOnClear, schema, searchKey, setSearchParams]);
 
   /** True when any key other than the page, tab and sort differs from its default. */
   const hasActiveFilters = fields(schema).some(

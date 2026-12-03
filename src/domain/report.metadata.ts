@@ -170,3 +170,39 @@ export const imageStatusLabels: Record<ImageStatus, string> = {
   pending_sync: "Image pending sync",
   unavailable: "Image unavailable",
 };
+
+/** How a case's map position was set, in office wording; never the stored value. */
+export const locationSourceLabels: Record<string, string> = {
+  gps: "Phone GPS",
+  manual_map: "Pinned on the map by hand",
+  unavailable: "Not available",
+};
+
+/** The case details an office correction can change, as the office names them. */
+export const correctionFieldLabels: Record<string, string> = {
+  barangay: "Barangay",
+  farmer_or_farm_owner_name: "Farmer or farm owner",
+  province: "Province",
+  municipality: "Municipality",
+  plot_area_hectares: "Plot area (ha)",
+  affected_area_hectares: "Affected area (ha)",
+  affected_portion_percent: "Affected portion (%)",
+  final_latitude: "Latitude",
+  final_longitude: "Longitude",
+  location_source: "How the location was set",
+  gps_accuracy: "GPS accuracy",
+};
+
+/** A stored column name as plain words: a known label, else the words with the underscores removed and a capital. */
+export function correctionFieldLabel(field: string): string {
+  const known = correctionFieldLabels[field];
+  if (known) return known;
+  const words = field.replaceAll("_", " ").trim();
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : "Case detail";
+}
+
+/** A stored location source as plain words; unknown values are shown without underscores. */
+export function locationSourceLabel(source: string | null | undefined): string | null {
+  if (!source) return null;
+  return locationSourceLabels[source] ?? source.replaceAll("_", " ");
+}

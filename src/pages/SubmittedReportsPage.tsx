@@ -28,6 +28,7 @@ import { QueueTabs, type QueueTabOption } from "../components/reports/QueueTabs"
 import { ReportTable } from "../components/reports/ReportTable";
 import { printableScopeFromReportFilters, printableScopeToSearch } from "../components/reports/reportBuilderScope";
 import { Button } from "../components/ui/Button";
+import { BarangayPicker } from "../components/ui/BarangayPicker";
 import { Modal } from "../components/ui/Modal";
 import { SearchInput, SelectFilter } from "../components/ui/FormControls";
 import { Pagination } from "../components/ui/Pagination";
@@ -294,6 +295,23 @@ export function SubmittedReportsPage({
     }, options);
   };
 
+  // From later than To is a slip, so the two swap instead of emptying the table.
+  const [dateNotice, setDateNotice] = useState<string | null>(null);
+  const updateDate = (key: "date_from" | "date_to", value: string) => {
+    const from = key === "date_from" ? value : urlState.filters.dateFrom ?? "";
+    const to = key === "date_to" ? value : urlState.filters.dateTo ?? "";
+    const swap = Boolean(from && to && to < from);
+    setDateNotice(swap ? "From was later than To, so the two dates were swapped." : null);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      const [first, second] = swap ? [to, from] : [from, to];
+      if (first) next.set("date_from", first); else next.delete("date_from");
+      if (second) next.set("date_to", second); else next.delete("date_to");
+      next.delete("page");
+      return next;
+    });
+  };
+
   const setPage = (page: number) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
@@ -392,7 +410,7 @@ export function SubmittedReportsPage({
             actions={[
               {
                 key: "printable",
-                label: "Printable reports",
+                label: "Weekly Reports",
                 icon: <ClipboardCheck aria-hidden="true" size={18} />,
                 onSelect: () => navigate({ pathname: routes.printableReports, search: printableScopeToSearch(printableScope) }),
               },
@@ -433,10 +451,10 @@ export function SubmittedReportsPage({
       {isMonitoring ? (
         <nav className="monitoring-quick-views" aria-label="Monitoring quick views">
           <span className="monitoring-quick-views__label">Quick views</span>
-          <Link to={`${routes.monitoring}?view=register`} className={!urlState.hasActiveFilters ? "is-active" : undefined}>All cases</Link>
-          <Link to={`${routes.monitoring}?concern=rssi&view=register`} className={urlState.filters.reportedConcern === "rssi" ? "is-active" : undefined}>RSSI</Link>
-          <Link to={`${routes.monitoring}?queue=follow_up_due&view=register`} className={urlState.filters.queue === "follow_up_due" ? "is-active" : undefined}>Follow-up due</Link>
-          <Link to={`${routes.monitoring}?queue=upcoming&view=register`} className={urlState.filters.queue === "upcoming" ? "is-active" : undefined}>Upcoming visits</Link>
+          <Link to={`${routes.reports}`} className={!urlState.hasActiveFilters ? "is-active" : undefined}>All cases</Link>
+          <Link to={`${routes.reports}?concern=rssi`} className={urlState.filters.reportedConcern === "rssi" ? "is-active" : undefined}>RSSI</Link>
+          <Link to={`${routes.reports}?queue=follow_up_due`} className={urlState.filters.queue === "follow_up_due" ? "is-active" : undefined}>Follow-up due</Link>
+          <Link to={`${routes.reports}?queue=upcoming`} className={urlState.filters.queue === "upcoming" ? "is-active" : undefined}>Upcoming visits</Link>
           {urlState.hasActiveFilters ? (
             <span className="monitoring-saved-views__active" aria-current="page">Filtered view</span>
           ) : null}
@@ -485,7 +503,7 @@ export function SubmittedReportsPage({
                 ? `${meta.total} matching ${
                     meta.total === 1 ? "report" : "reports"
                   }`
-                : "Server-filtered queue"}
+                : "Matching cases"}
           </span>
         </div>
 
@@ -600,20 +618,10 @@ export function SubmittedReportsPage({
                 <option value={value} key={value}>{label}</option>
               ))}
             </SelectFilter>
-            <label className="select-filter">
-              <span>Barangay</span>
-              <input
-                type="text"
-                value={urlState.filters.barangay ?? ""}
-                maxLength={120}
-                placeholder="All barangays"
-                onChange={(event) =>
-                  updateFilter("barangay", event.target.value, {
-                    replace: true,
-                  })
-                }
-              />
-            </label>
+            <BarangayPicker
+              value={urlState.filters.barangay ?? ""}
+              onChange={(barangay) => updateFilter("barangay", barangay, { replace: true })}
+            />
             <SelectFilter
               label="Map location"
               value={urlState.filters.location ?? ""}
@@ -628,10 +636,7 @@ export function SubmittedReportsPage({
               <input
                 type="date"
                 value={urlState.filters.dateFrom ?? ""}
-                max={urlState.filters.dateTo}
-                onChange={(event) =>
-                  updateFilter("date_from", event.target.value)
-                }
+                onChange={(event) => updateDate("date_from", event.target.value)}
               />
             </label>
             <label className="select-filter">
@@ -639,10 +644,7 @@ export function SubmittedReportsPage({
               <input
                 type="date"
                 value={urlState.filters.dateTo ?? ""}
-                min={urlState.filters.dateFrom}
-                onChange={(event) =>
-                  updateFilter("date_to", event.target.value)
-                }
+                onChange={(event) => updateDate("date_to", event.target.value)}
               />
             </label>
             <SelectFilter
@@ -657,6 +659,12 @@ export function SubmittedReportsPage({
             </SelectFilter>
           </div>
         </QueueFiltersPanel>
+
+        {dateNotice || urlState.datesSwapped ? (
+          <p className="queue-refresh-warning" role="status">
+            {dateNotice ?? "The link had From later than To, so the dates are shown the right way round."}
+          </p>
+        ) : null}
 
         {appliedChips.length > 0 ? (
           <AppliedFilterChips

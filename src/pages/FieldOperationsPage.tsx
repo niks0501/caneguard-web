@@ -201,7 +201,7 @@ export function FieldOperationsPage({ embedded = false }: { embedded?: boolean }
             {summaryState === "ready"
               ? `${summary.total} active ${summary.total === 1 ? "visit" : "visits"}`
               : `${summaryCount(summary.total)} active visits`}
-            {summaryState === "ready" && completeQueueItems === null ? " (partial read)" : ""}
+            {summaryState === "ready" && completeQueueItems === null ? " (some visits may be missing)" : ""}
           </span>
         </div>
 
@@ -264,7 +264,7 @@ export function FieldOperationsPage({ embedded = false }: { embedded?: boolean }
             <p className="queue-refresh-warning" role="alert">
               {isApiConnectionError(reportsQuery.error)
                 ? serviceUnreachableWhileShowingData
-                : "The latest workload refresh failed. Showing the most recently loaded visits; refresh again to converge."}
+                : "The latest workload refresh failed. Showing the most recently loaded visits; refresh again to try once more."}
             </p>
           )
           : null}

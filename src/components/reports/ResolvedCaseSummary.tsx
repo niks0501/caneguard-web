@@ -3,11 +3,19 @@ import { actionTakenLabels } from "../../domain/report.metadata";
 import type { DiseaseReport } from "../../domain/report.types";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
+import { roundsOf } from "./followUpRounds";
 
 const stamp = (value?: string | null) => (value ? formatDateTime(value) : "Time not recorded");
 
 export function ResolvedCaseSummary({ report, onReopen }: { report: DiseaseReport; onReopen: () => void }) {
-  const visit = report.fieldValidationAssignment?.completion;
+  // The current round may be the one that closed with the case, so the field check
+  // comes from the last round whose visit actually came back, not from that round alone.
+  const returnedVisits = roundsOf(report).filter((round) => round.completion);
+  const lastVisit = returnedVisits[returnedVisits.length - 1];
+  const visit = lastVisit?.completion ?? report.fieldValidationAssignment?.completion;
+  const inspector = lastVisit?.assignee.name ?? report.fieldValidationAssignment?.assignee.name ?? report.latestValidation?.assignee?.name ?? "Inspector";
+  const visitedAt = visit?.visitedAt ?? report.latestValidation?.visitedAt;
+  const hasVisit = Boolean(visit) || Boolean(report.latestValidation);
   const action = report.actionTaken ? actionTakenLabels[report.actionTaken] : "Case closed";
   const reviewer = report.reviewedBy ?? "Reviewer not recorded";
   const timeline = [
@@ -15,8 +23,10 @@ export function ResolvedCaseSummary({ report, onReopen }: { report: DiseaseRepor
     { label: "Reviewed", who: "First opened", at: report.firstReviewedAt },
     {
       label: "Field check",
-      who: visit ? report.fieldValidationAssignment?.assignee.name ?? "Inspector" : "No visit needed",
-      at: visit?.visitedAt,
+      who: hasVisit
+        ? `${returnedVisits.length > 1 ? `${returnedVisits.length} visits · last by ` : ""}${inspector}`
+        : "No visit needed",
+      at: visitedAt,
     },
     { label: "Resolved", who: reviewer, at: report.reviewedAt },
   ];

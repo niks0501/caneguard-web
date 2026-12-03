@@ -49,15 +49,15 @@ describe("To do triage", () => {
     expect(waitingLabel("nope", NOW)).toBeNull();
   });
 
-  // Proves: rows show waiting time, one verb button per row, and Reassign only on overdue rows.
-  it("shows waiting time on every row and Reassign only on overdue rows", () => {
+  // Proves: rows show waiting time, one verb button per row, and Reschedule / Reassign only on overdue rows.
+  it("shows waiting time on every row and Reschedule / Reassign only on overdue rows", () => {
     render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
-    const review = screen.getByRole("region", { name: "Review" });
+    const review = screen.getByRole("region", { name: "New to Review" });
     expect(within(review).getByText("Waiting 15 days")).toBeInTheDocument();
-    expect(within(review).queryByRole("link", { name: "Reassign" })).not.toBeInTheDocument();
-    const overdue = screen.getByRole("region", { name: "Visit overdue" });
+    expect(within(review).queryByRole("link", { name: /Reassign/ })).not.toBeInTheDocument();
+    const overdue = screen.getByRole("region", { name: "Overdue Visits" });
     expect(within(overdue).getByText("Waiting 6 days")).toBeInTheDocument();
-    expect(within(overdue).getByRole("link", { name: "Reassign" })).toHaveAttribute("href", "/monitoring?view=field-operations&report=late");
+    expect(within(overdue).getByRole("link", { name: "Reschedule / Reassign" })).toHaveAttribute("href", "/monitoring?view=field-operations&report=late");
     for (const card of document.querySelectorAll("article")) expect(card.querySelectorAll(".button")).toHaveLength(1);
   });
 
@@ -73,5 +73,14 @@ describe("To do triage", () => {
     const dots = screen.getAllByRole("img", { name: "New since your last visit" });
     expect(dots).toHaveLength(1);
     expect(dots[0].closest("a")).toHaveTextContent("CG-new");
+  });
+
+  // Proves: a mount on cached lists that are still refetching has not shown anything new, so the look is not advanced.
+  it("keeps the previous look until the refetch settles, so new dots survive an instant mount", () => {
+    const earlier = Date.parse("2026-11-12T00:00:00Z");
+    window.localStorage.setItem(TODO_LAST_LOOK_STORAGE_KEY, JSON.stringify({ version: 1, viewers: { anonymous: earlier } }));
+    vi.mocked(useReportsQueue).mockImplementation(() => ({ ...(read([report("new", "2026-11-16T01:00:00Z")]) as object), isFetching: true }) as never);
+    render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
+    expect(readTodoLastLook("anonymous")).toBe(earlier);
   });
 });

@@ -42,6 +42,7 @@ function renderSettingsPage(section = "profile") {
             <Route path="appearance" element={<AppearanceSettings />} />
             <Route path="password" element={<PasswordSettings />} />
             <Route path="email" element={<EmailSettings />} />
+            <Route path="aerial-analysis" element={<p>Aerial section</p>} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -296,5 +297,38 @@ describe("SettingsPage", () => {
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Change password" })).not.toBeInTheDocument();
     expect(document.title).toBe("Appearance | Settings | CaneGuard");
+  });
+
+  const adminAs = () => vi.mocked(useAuth).mockReturnValue({
+    user: { uuid: "00000000-0000-4000-8000-000000000100", name: "Maria Santos", email: "maria.santos@sra.gov.ph", role: "admin" },
+    status: "authenticated", reason: null, login: vi.fn(), logout: vi.fn(),
+  } as unknown as ReturnType<typeof useAuth>);
+
+  it("titles the workspace sections District Administration and keeps Account settings for personal ones", async () => {
+    adminAs();
+    renderSettingsPage("aerial-analysis");
+    expect(await screen.findByRole("heading", { name: "District Administration" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Account settings" })).not.toBeInTheDocument();
+    expect(document.title).toBe("Aerial canopy check | District Administration | CaneGuard");
+  });
+
+  it("calls an Admin an Administrator, as the sidebar does, and confirms a copied user ID", async () => {
+    adminAs();
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    renderSettingsPage();
+    expect(screen.getByText("Administrator")).toBeInTheDocument();
+    expect(screen.queryByText("District Mill Officer")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Copy user ID" }));
+    expect(writeText).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000100");
+    expect(await screen.findByText("User ID copied")).toBeInTheDocument();
+  });
+
+  it("says when the user ID could not be copied", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
+    renderSettingsPage();
+    await user.click(screen.getByRole("button", { name: "Copy user ID" }));
+    expect(await screen.findByText("Could not copy the user ID")).toBeInTheDocument();
   });
 });

@@ -267,6 +267,8 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
     setDismissedAutoSelectReport(null);
     const next = new URLSearchParams(searchParams);
     next.delete("report");
+    // The boundary a case focused is part of that focus; leaving it would keep it selected.
+    next.delete("boundary");
     setSearchParams(next);
   };
 

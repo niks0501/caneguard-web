@@ -53,6 +53,8 @@ export interface ReportListUrlState {
   filters: ReportFilters;
   hasActiveFilters: boolean;
   invalid: boolean;
+  /** From and To arrived the wrong way round; the filters use them the right way round. */
+  datesSwapped: boolean;
 }
 
 function optionalValue(searchParams: URLSearchParams, key: string) {
@@ -122,6 +124,10 @@ export function parseReportListUrl(
   const dateFrom = rawDateFrom ? dateSchema.safeParse(rawDateFrom) : null;
   const dateTo = rawDateTo ? dateSchema.safeParse(rawDateTo) : null;
   const location = rawLocation ? locationSchema.safeParse(rawLocation) : null;
+  // An inverted range is a slip, not a broken link: read it the right way round.
+  const datesSwapped = Boolean(dateFrom?.success && dateTo?.success && dateTo.data < dateFrom.data);
+  const effectiveDateFrom = datesSwapped ? dateTo!.data : dateFrom?.success ? dateFrom.data : undefined;
+  const effectiveDateTo = datesSwapped ? dateFrom!.data : dateTo?.success ? dateTo.data : undefined;
   const invalid =
     (rawPage !== undefined &&
       (!/^\d+$/.test(rawPage) ||
@@ -144,8 +150,7 @@ export function parseReportListUrl(
     Boolean(calendarMonth && !calendarMonth.success) ||
     Boolean(dateFrom && !dateFrom.success) ||
     Boolean(dateTo && !dateTo.success) ||
-    Boolean(location && !location.success) ||
-    Boolean(rawDateFrom && rawDateTo && rawDateTo < rawDateFrom);
+    Boolean(location && !location.success);
 
   return {
     ...(calendarMonth?.success ? { calendarMonth: calendarMonth.data } : {}),
@@ -162,8 +167,8 @@ export function parseReportListUrl(
         : undefined,
       barangay: rawBarangay,
       location: location?.success ? location.data : undefined,
-      dateFrom: dateFrom?.success ? dateFrom.data : undefined,
-      dateTo: dateTo?.success ? dateTo.data : undefined,
+      dateFrom: effectiveDateFrom,
+      dateTo: effectiveDateTo,
       caseState: caseState?.success ? caseState.data : undefined,
       verificationOutcome: verificationOutcome?.success
         ? verificationOutcome.data
@@ -204,5 +209,6 @@ export function parseReportListUrl(
         rawReviewer,
     ),
     invalid,
+    datesSwapped,
   };
 }

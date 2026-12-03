@@ -116,10 +116,12 @@ function MapProviderStatus({
   state,
   hasLocatedReports,
   hasMatchingReports,
+  onRetry,
 }: {
   state: MapProviderState;
   hasLocatedReports: boolean;
   hasMatchingReports: boolean;
+  onRetry: () => void;
 }) {
   if (state === "ready" && hasLocatedReports) return null;
 
@@ -128,6 +130,7 @@ function MapProviderStatus({
       <div className="validation-map__provider-status validation-map__provider-status--error" role="alert">
         <strong>Map unavailable.</strong>
         <p>Case information and Reports Without Location remain available.</p>
+        <button type="button" className="button button--secondary button--small" onClick={onRetry}>Retry map</button>
       </div>
     );
   }
@@ -172,6 +175,8 @@ export function ValidationMap({
   const [clickError, setClickError] = useState(false);
   const clickSequence = useRef(0);
   const [providerState, setProviderState] = useState<MapProviderState>("loading");
+  // Remounting the map is the only way to ask the basemap provider again.
+  const [mapAttempt, setMapAttempt] = useState(0);
   const mapRef = useRef<MapRef | null>(null);
   const fittedFrameKey = useRef<string | null>(null);
   const lastFocusedCaseUuid = useRef<string | null>(null);
@@ -336,6 +341,7 @@ export function ValidationMap({
         {basemapStyle ? (
           <>
             <Map
+              key={mapAttempt}
               ref={mapRef}
               initialViewState={OPERATING_AREA_VIEW}
               mapStyle={basemapStyle}
@@ -445,6 +451,7 @@ export function ValidationMap({
               state={providerState}
               hasLocatedReports={data.features.length > 0}
               hasMatchingReports={data.metadata.totalCount > 0}
+              onRetry={() => { setProviderState("loading"); setMapAttempt((attempt) => attempt + 1); }}
             />
           </>
         ) : (

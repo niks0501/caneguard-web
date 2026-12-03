@@ -4,6 +4,7 @@ import type { LinkedFarmer } from "../../domain/report.types";
 import { Button } from "../ui/Button";
 import { TextArea } from "../ui/FormControls";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 import { UNLINK_REASON_MAX, farmerLinkErrorMessage } from "./farmerLink";
 
 interface UnlinkFarmerDialogProps {
@@ -50,7 +51,7 @@ export function UnlinkFarmerDialog({ farmer, onClose, onUnlinked, reportId, refe
       isDirty={trimmed.length > 0}
       footer={(
         <>
-          <Button type="button" variant="secondary" disabled={unlink.isPending} onClick={close}>Keep link</Button>
+          <Button type="button" variant="secondary" disabled={unlink.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(trimmed.length > 0)) close(); }}>Keep link</Button>
           <Button type="button" variant="danger" disabled={unlink.isPending || !trimmed} onClick={() => void submit()}>
             {unlink.isPending ? "Unlinking..." : "Unlink farmer"}
           </Button>

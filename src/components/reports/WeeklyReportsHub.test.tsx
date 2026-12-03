@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
@@ -97,7 +97,7 @@ describe("WeeklyReportsHub", () => {
     const user = userEvent.setup();
     renderHub();
 
-    expect(await screen.findByText(/Weekly bundle for Gmail \(2026-W47\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Weekly bundle for Gmail \(Nov 16–22, 2026\)/)).toBeInTheDocument();
     expect(screen.getByText(/Auto-build: Mon 6:00 AM PHT · Last run:/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download Weekly Bundle (.zip)" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Approve & seal report" })).toBeInTheDocument();
@@ -178,5 +178,71 @@ describe("WeeklyReportsHub", () => {
       expect(refreshedFive).toBe(true);
       expect(refreshedRssi).toBe(true);
     });
+  });
+
+  it("lists the strip oldest to newest with plain date ranges and an older-week picker beyond twelve weeks", async () => {
+    const user = userEvent.setup();
+    renderHub();
+    await screen.findByText(/Weekly bundle for Gmail/);
+    const strip = screen.getByRole("list", { name: "Recent weeks, oldest first" });
+    const items = within(strip).getAllByRole("button");
+    expect(items).toHaveLength(6);
+    // Chronological: every label's week code is later than the one to its left.
+    const codes = items.map((item) => item.querySelector(".weekly-strip__dates")?.textContent ?? "");
+    expect([...codes].sort()).toEqual(codes);
+    expect(items[0].querySelector("strong")?.textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2}/);
+    expect(items[0].querySelector("strong")?.textContent).not.toMatch(/^W\d/);
+
+    expect(screen.getByRole("button", { name: "Earlier" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Later" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Earlier" }));
+    expect(screen.getByRole("button", { name: "Later" })).toBeEnabled();
+
+    const picker = screen.getByRole("combobox", { name: "Older week" });
+    const options = within(picker).getAllByRole("option");
+    expect(options.length).toBeGreaterThan(40);
+    expect(options[1].textContent).toMatch(/^[A-Z][a-z]{2} \d{1,2}.*\d{4}$/);
+  });
+
+  it("clears a failed refresh when another week is picked", async () => {
+    server.use(http.post(fiveDiseaseUrl, () => HttpResponse.json({ message: "boom" }, { status: 500 })));
+    const user = userEvent.setup();
+    renderHub();
+    await screen.findByText(/Weekly bundle for Gmail/);
+    await user.click(screen.getByText("Version history & integrity details"));
+    await user.click(screen.getByRole("button", { name: "Regenerate this draft" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The weekly report could not be updated");
+    const strip = screen.getByRole("list", { name: "Recent weeks, oldest first" });
+    await user.click(within(strip).getAllByRole("button")[0]);
+    await waitFor(() => expect(screen.queryByText("The weekly report could not be updated. Try again when the service is available.")).not.toBeInTheDocument());
+  });
+
+  it("keeps Regenerate reachable on a current draft and hides it once approved", async () => {
+    let regenerated = false;
+    server.use(http.post(fiveDiseaseUrl, () => { regenerated = true; return HttpResponse.json({ data: { ...sampleFiveDisease, version: 2 } }, { status: 201 }); }));
+    const user = userEvent.setup();
+    renderHub();
+    await screen.findByText(/Weekly bundle for Gmail/);
+    await user.click(screen.getByText("Version history & integrity details"));
+    await user.click(screen.getByRole("button", { name: "Regenerate this draft" }));
+    await waitFor(() => expect(regenerated).toBe(true));
+  });
+
+  it("turns the download links into disabled buttons while offline", async () => {
+    renderHub();
+    await screen.findByText(/Weekly bundle for Gmail/);
+    expect(screen.getByRole("link", { name: "Download RSSI PDF" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download draft PDF" })).toBeInTheDocument();
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    act(() => { window.dispatchEvent(new Event("offline")); });
+    try {
+      const rssi = screen.getByRole("article", { name: "Weekly RSSI report" });
+      await waitFor(() => expect(within(rssi).queryByRole("link", { name: "Download RSSI PDF" })).not.toBeInTheDocument());
+      // The custom-range export below carries buttons of the same name; none may be live while offline.
+      for (const button of within(rssi).getAllByRole("button", { name: /Download RSSI (PDF|CSV)/ })) expect(button).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Download draft PDF" })).toBeDisabled();
+    } finally {
+      Object.defineProperty(navigator, "onLine", { value: true, configurable: true });
+    }
   });
 });

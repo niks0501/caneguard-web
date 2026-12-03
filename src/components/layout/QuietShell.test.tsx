@@ -1,6 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
+import { createQueryClient } from "../../app/queryClient";
 import { describe, expect, it, vi } from "vitest";
 import { AppSidebar } from "../navigation/AppSidebar";
 import { NeedsDecisionBanner } from "../ui/NeedsDecisionBanner";
@@ -24,7 +26,7 @@ describe("quiet shell sidebar", () => {
       ["Cases", "/reports"],
       ["Field visits", "/monitoring"],
       ["Farmer requests", "/farmer-requests"],
-      ["Reports", "/reports/print"],
+      ["Weekly Reports", "/reports/print"],
       ["Barangay broadcasts", "/farmer-broadcasts"],
       ["Settings", "/settings"],
     ]);
@@ -32,7 +34,7 @@ describe("quiet shell sidebar", () => {
     expect(screen.queryByRole("link", { name: /Monitoring/ })).not.toBeInTheDocument();
   });
 
-  it("marks only Reports current on the printable reports route", () => {
+  it("marks only Weekly Reports current on the printable reports route", () => {
     auth.role = "reviewer";
     render(
       <MemoryRouter initialEntries={["/reports/print/"]}>
@@ -42,8 +44,8 @@ describe("quiet shell sidebar", () => {
     );
     const nav = screen.getByRole("navigation", { name: "Workspace" });
     expect(within(nav).getByRole("link", { name: "Cases" })).toHaveAttribute("aria-current", "false");
-    expect(within(nav).getByRole("link", { name: "Reports" })).toHaveAttribute("aria-current", "page");
-    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Reports")).toHaveAttribute("aria-current", "page");
+    expect(within(nav).getByRole("link", { name: "Weekly Reports" })).toHaveAttribute("aria-current", "page");
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByText("Weekly Reports")).toHaveAttribute("aria-current", "page");
   });
 
   it("keeps administration links for admins only", () => {
@@ -55,7 +57,7 @@ describe("quiet shell sidebar", () => {
 
 describe("breadcrumbs", () => {
   const trail = (path: string) => {
-    render(<MemoryRouter initialEntries={[path]}><Breadcrumbs /></MemoryRouter>);
+    render(<QueryClientProvider client={createQueryClient()}><MemoryRouter initialEntries={[path]}><Breadcrumbs /></MemoryRouter></QueryClientProvider>);
     return screen.queryByRole("navigation", { name: "Breadcrumb" });
   };
 
@@ -69,10 +71,11 @@ describe("breadcrumbs", () => {
     expect(within(nav!).getByText("Field visits")).toHaveAttribute("aria-current", "page");
   });
 
-  it("stops at the section on a case route", () => {
+  it("links the section and names the case on a case route", () => {
     const nav = trail("/reports/6f1c9c7e-8f2a-4c1b-9f6d-1a2b3c4d5e6f");
-    expect(within(nav!).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Home", "Cases"]);
-    expect(within(nav!).getByText("Cases")).toHaveAttribute("aria-current", "page");
+    expect(within(nav!).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Home", "Cases", "This case"]);
+    expect(within(nav!).getByRole("link", { name: "Cases" })).toHaveAttribute("href", "/reports");
+    expect(within(nav!).getByText("This case")).toHaveAttribute("aria-current", "page");
     expect(within(nav!).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
   });
 });

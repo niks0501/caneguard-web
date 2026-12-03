@@ -6,6 +6,7 @@ import { axiosClient } from "../../api/axiosClient";
 import { ApiError, isApiConnectionError, toApiError } from "../../api/ApiError";
 import { checkApiHealth } from "../../api/apiHealth";
 import { Button } from "../ui/Button";
+import { BarangayPicker } from "../ui/BarangayPicker";
 import { WeeklyReportApproval } from "./WeeklyReportApproval";
 import { WeeklyRssiExport } from "./WeeklyRssiExport";
 import { previousManilaIsoWeekAt } from "../../domain/reportingTime";
@@ -118,6 +119,15 @@ function queryFor(state: BuilderState, format?: "pdf") {
   return params;
 }
 
+/** Why the chosen period cannot be built yet, or null when it can. */
+function periodProblem(state: BuilderState): string | null {
+  if (state.periodType === "weekly") return /^\d{4}-W\d{2}$/.test(state.week) ? null : "Choose a week to see the report.";
+  if (state.periodType === "monthly") return /^\d{4}-\d{2}$/.test(state.month) ? null : "Choose a month to see the report.";
+  if (!state.from || !state.to) return "Choose both dates to see the report.";
+  if (state.from > state.to) return "The start date is after the end date. Fix the dates to see the report.";
+  return null;
+}
+
 function periodLabel(state: BuilderState) {
   if (state.periodType === "weekly") return state.week ? `Week ${state.week}` : "No week selected";
   if (state.periodType === "monthly") return state.month || "No month selected";
@@ -186,10 +196,12 @@ export function ReportDocumentBuilder({
   }, []);
 
   const params = useMemo(() => queryFor(state), [state]);
+  const problem = useMemo(() => periodProblem(state), [state]);
   useEffect(() => {
     if (mode !== "custom") return;
     const timer = window.setTimeout(() => {
-      if (apiAvailability === "available") {
+      // An incomplete period would load a document the server rejects.
+      if (apiAvailability === "available" && problem === null) {
         setPreviewUrl(`${env.apiBaseUrl}${documentPath}?${params.toString()}`);
         setPdfError(null);
       } else {
@@ -197,7 +209,7 @@ export function ReportDocumentBuilder({
       }
     }, apiAvailability === "available" ? 250 : 0);
     return () => window.clearTimeout(timer);
-  }, [apiAvailability, mode, params]);
+  }, [apiAvailability, mode, params, problem]);
 
   const update = <K extends keyof BuilderState>(key: K, value: BuilderState[K]) =>
     setState((current) => ({ ...current, [key]: value }));
@@ -205,6 +217,7 @@ export function ReportDocumentBuilder({
     setState((current) => ({ ...current, filters: { ...current.filters, [key]: value } }));
 
   const downloadPdf = useCallback(async () => {
+    if (periodProblem(state) !== null) return;
     setPdfPending(true);
     setPdfError(null);
     try {
@@ -319,7 +332,7 @@ export function ReportDocumentBuilder({
       <h2>Custom list</h2>
       <div className="report-builder__controls">
         {periodControls}
-        <label><span>Barangay</span><input type="text" value={state.filters.barangay} placeholder="All barangays" onChange={(event) => updateFilter("barangay", event.target.value)} /></label>
+        <BarangayPicker className="" value={state.filters.barangay} onChange={(barangay) => updateFilter("barangay", barangay)} />
         <label><span>Possible Condition</span><select value={state.filters.predicted_label} onChange={(event) => updateFilter("predicted_label", event.target.value)}><option value="">All conditions</option>{Object.entries(diseaseLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         <label><span>Case state</span><select value={state.filters.case_state} onChange={(event) => updateFilter("case_state", event.target.value)}><option value="">All case states</option>{Object.entries(caseStateLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       </div>
@@ -349,12 +362,12 @@ export function ReportDocumentBuilder({
 
       <div className="report-builder__actions">
         <Button type="button" variant="secondary" icon={<Printer aria-hidden="true" />} disabled={!previewUrl} onClick={printPreview}>Print</Button>
-        <Button type="button" icon={<Download aria-hidden="true" />} disabled={pdfPending || apiAvailability !== "available"} onClick={() => void downloadPdf()}>{pdfPending ? "Preparing PDF..." : "Download PDF"}</Button>
+        <Button type="button" icon={<Download aria-hidden="true" />} disabled={pdfPending || apiAvailability !== "available" || problem !== null} onClick={() => void downloadPdf()}>{pdfPending ? "Preparing PDF..." : "Download PDF"}</Button>
       </div>
       {apiAvailability === "unavailable" ? unreachableAlert : null}
       {pdfError ? <div className="report-builder__error" role="alert">{pdfError}</div> : null}
       <div className="report-builder__preview" aria-label="Live report preview">
-        {apiAvailability === "checking" ? <p>Checking the CaneGuard API connection...</p> : previewUrl ? <iframe ref={previewFrame} title="Live report preview" src={previewUrl} tabIndex={-1} /> : apiAvailability === "available" ? <p>Preparing the report preview...</p> : null}
+        {apiAvailability === "checking" ? <p>Checking the CaneGuard API connection...</p> : problem ? <p role="status">{problem}</p> : previewUrl ? <iframe ref={previewFrame} title="Live report preview" src={previewUrl} tabIndex={-1} /> : apiAvailability === "available" ? <p>Preparing the report preview...</p> : null}
       </div>
     </section>
   );

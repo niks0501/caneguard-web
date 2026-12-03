@@ -1,8 +1,10 @@
+/** An instant as its Asia/Manila calendar day ("Jul 22, 2026"), whatever the browser's own zone. */
 export const formatDate = (value: string) =>
   new Intl.DateTimeFormat("en-PH", {
     month: "short",
     day: "numeric",
     year: "numeric",
+    timeZone: "Asia/Manila",
   }).format(new Date(value));
 
 /** Calendar-day strings (YYYY-MM-DD) as "Jul 22, 2026"; no timezone shift. */
@@ -100,11 +102,11 @@ export function formatDueState(
 ) {
   if (!followUp?.dueOn) return null;
 
-  const dueDate = new Date(`${followUp.dueOn}T00:00:00`);
-  if (Number.isNaN(dueDate.getTime())) return null;
+  // A due day is a calendar date, so it never shifts with the browser's zone.
+  if (Number.isNaN(new Date(followUp.dueOn).getTime())) return null;
 
   return {
-    label: formatDate(dueDate.toISOString()),
+    label: formatCalendarDate(followUp.dueOn),
     overdue: followUp.overdue,
   };
 }

@@ -5,6 +5,7 @@ import { useLinkDuplicateReport } from "../../hooks/useReports";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 import { TextArea } from "../ui/FormControls";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 import { DiseaseBadge } from "./ReportBadges";
@@ -173,7 +174,7 @@ function CompareDialog({
       isDirty={dirty}
       footer={
         <>
-          <Button type="button" variant="secondary" disabled={link.isPending} onClick={onClose}>
+          <Button type="button" variant="secondary" disabled={link.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(dirty)) onClose(); }}>
             Cancel
           </Button>
           <Button type="button" disabled={!canLink || link.isPending} onClick={submit}>

@@ -28,7 +28,10 @@ import type { MetricSegment } from "./metricSegments";
  * field-validation schedule bar and a status indicator. Only the
  * submissions card captions its period; KPI 2 reads the unscoped
  * needs-review queue like the other current-state queue cards, so it carries
- * no period and links to the corresponding To do lane. The card itself links to its destination, so no separate action row
+ * no period and links to the corresponding To do lane. KPI 1 opens Cases on
+ * its own period, KPI 3 opens the Assignments tab of Field visits (the whole
+ * needs-visit workload, which To do splits into lanes), and KPI 4 opens the
+ * Needs Inspector lane. The card itself links to its destination, so no separate action row
  * sits on the card. Every supporting figure is
  * read from the population and window the card already shows (`kpiSupport`):
  * KPI 1's delta from the same analytics request, KPI 2's oldest wait from the
@@ -79,6 +82,11 @@ export function OperationalSnapshot({
           { label: "Unscheduled", count: unscheduled },
         ];
 
+  // The count covers the scoped period, so its Cases list opens on exactly that period.
+  const submittedCasesHref = analytics
+    ? `${routes.reports}?${new URLSearchParams({ date_from: analytics.period.from, date_to: analytics.period.to })}`
+    : routes.reports;
+
   const periodCaption = analytics
     ? `Period ${formatWindow(analytics.period.from, analytics.period.to)}`
     : undefined;
@@ -105,8 +113,8 @@ export function OperationalSnapshot({
               : undefined
           }
           icon={<Rows3 aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.todoLane("review")}
-          linkLabel="Open submitted cases on the To do page"
+          href={submittedCasesHref}
+          linkLabel={analytics ? "Open this period's cases" : "Open Cases"}
         >
           {analytics ? (
             <>
@@ -139,12 +147,12 @@ export function OperationalSnapshot({
       </div>
       <div className="col-3">
         <KpiCard
-          label="Send someone"
+          label="Field visits"
           value={String(summary.queues.needs_visit)}
           support={pastTargetDateSupportLine(summary.queues.follow_up_due)}
           icon={<ClipboardCheck aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.todoLane("send")}
-          linkLabel="Open Send someone on the To do page"
+          href={routes.fieldOperations}
+          linkLabel="Open Assignments in Field visits"
         >
           <SegmentedBar
             label="Field-validation schedule"
@@ -158,8 +166,8 @@ export function OperationalSnapshot({
           value={String(summary.queues.unverified_no_active_work)}
           support={UNVERIFIED_SUPPORT_LINE}
           icon={<CircleHelp aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.todoLane("send")}
-          linkLabel="Open Send someone for reports nobody is assigned to"
+          href={routes.todoLane("inspector")}
+          linkLabel="Open Needs Inspector on the To do page"
         >
           <StatusIndicator
             icon={<CircleSlash aria-hidden="true" strokeWidth={1.75} />}

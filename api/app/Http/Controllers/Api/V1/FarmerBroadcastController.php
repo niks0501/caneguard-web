@@ -24,7 +24,7 @@ class FarmerBroadcastController extends Controller
     }
 
     /**
-     * @return array{total_verified_farmers: int, barangay_counts: array<string, int>}
+     * @return array{total_verified_farmers: int, unhomed_farmers: int, barangay_counts: array<string, int>}
      */
     private function farmerReachSummary(): array
     {
@@ -37,24 +37,29 @@ class FarmerBroadcastController extends Controller
             ->get();
 
         $total = 0;
+        $unhomed = 0;
         $barangayCounts = [];
         foreach ($grouped as $row) {
             $count = (int) $row->farmer_count;
             $total += $count;
             if (is_string($row->barangay) && $row->barangay !== '') {
                 $barangayCounts[$row->barangay] = $count;
+            } else {
+                // No home barangay: only an all-barangays broadcast can reach them.
+                $unhomed += $count;
             }
         }
         ksort($barangayCounts);
 
         return [
             'total_verified_farmers' => $total,
+            'unhomed_farmers' => $unhomed,
             'barangay_counts' => $barangayCounts,
         ];
     }
 
     /**
-     * @param  array{total_verified_farmers: int, barangay_counts: array<string, int>}|null  $reachSummary
+     * @param  array{total_verified_farmers: int, unhomed_farmers: int, barangay_counts: array<string, int>}|null  $reachSummary
      * @return array<string, mixed>
      */
     private function present(FarmerAdvisoryBroadcast $broadcast, ?array $reachSummary = null): array
@@ -100,6 +105,7 @@ class FarmerBroadcastController extends Controller
             'data' => $rows->map(fn (FarmerAdvisoryBroadcast $row) => $this->present($row, $reachSummary))->all(),
             'meta' => [
                 'total_verified_farmers' => $reachSummary['total_verified_farmers'],
+                'unhomed_farmers' => $reachSummary['unhomed_farmers'],
                 'barangay_counts' => $reachSummary['barangay_counts'] === []
                     ? new \stdClass
                     : $reachSummary['barangay_counts'],

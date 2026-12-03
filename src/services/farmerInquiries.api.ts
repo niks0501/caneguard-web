@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "../api/ApiError";
 import { axiosClient } from "../api/axiosClient";
 import { initializeCsrf } from "../auth/auth.api";
 
@@ -54,12 +55,29 @@ export async function listFarmerInquiries(filters: InquiryFilters, signal?: Abor
   return listSchema.parse((await axiosClient.get("/api/v1/farmer-inquiries", { params, signal })).data);
 }
 /** Every request matching the filters, not one page. `page` is never sent. */
-export async function exportFarmerInquiries(filters: Omit<InquiryFilters, "page">): Promise<Blob> {
+export type FarmerInquiryExport = { blob: Blob; filename: string };
+const FALLBACK_EXPORT_NAME = "caneguard-farmer-requests.csv";
+/** The server names the file with its date; fall back only if the header is missing or odd. */
+export function exportFilename(disposition: unknown): string {
+  if (typeof disposition !== "string") return FALLBACK_EXPORT_NAME;
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+  const name = match?.[1]?.trim();
+  return name && /^[\w.-]+\.csv$/i.test(name) ? name : FALLBACK_EXPORT_NAME;
+}
+export async function exportFarmerInquiries(filters: Omit<InquiryFilters, "page">): Promise<FarmerInquiryExport> {
   const params = { status: filters.status || undefined, barangay: filters.barangay || undefined, sort: filters.sort && filters.sort !== "waiting" ? filters.sort : undefined, search: filters.search || undefined };
   const response = await axiosClient.get<ArrayBuffer>("/api/v1/farmer-inquiries/export", { params, responseType: "arraybuffer" });
   const type = response.headers["content-type"];
-  return new Blob([response.data], { type: typeof type === "string" ? type : "text/csv;charset=utf-8" });
+  return {
+    blob: new Blob([response.data], { type: typeof type === "string" ? type : "text/csv;charset=utf-8" }),
+    filename: exportFilename(response.headers["content-disposition"]),
+  };
 }
+/** The office list, export and replies answer 503 FEATURE_PAUSED while farmer requests are switched off. */
+export function isFarmerRequestsPaused(failure: unknown): boolean {
+  return failure instanceof ApiError && failure.status === 503;
+}
+export const FARMER_REQUESTS_PAUSED = "Farmer requests are paused right now. Nothing is lost; try again later.";
 export async function getFarmerInquiry(uuid: string) {
   return oneSchema.parse((await axiosClient.get(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}`)).data).data;
 }

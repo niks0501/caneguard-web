@@ -17,6 +17,7 @@ import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import { Button } from "../components/ui/Button";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { diseaseLabels, reviewStatusLabels } from "../domain/report.metadata";
+import { workflowStatusLabels } from "../domain/workflowStatus";
 import type { FieldValidationMapFeature, FieldValidationFilters } from "../domain/fieldValidation.types";
 import { useFieldValidationMap } from "../hooks/useFieldValidation";
 import { routes } from "../app/routes";
@@ -79,6 +80,7 @@ function FilterChips({
   const chips: Array<{ key: keyof FieldValidationFilters; label: string }> = [];
   if (filters.queue) chips.push({ key: "queue", label: queueChipLabels[filters.queue] ?? filters.queue });
   if (filters.status) chips.push({ key: "status", label: `Case Status: ${reviewStatusLabels[filters.status]}` });
+  if (filters.workflowStatus) chips.push({ key: "workflowStatus", label: `Case Status: ${workflowStatusLabels[filters.workflowStatus]}` });
   if (filters.disease) chips.push({ key: "disease", label: diseaseLabels[filters.disease] });
   if (filters.barangay) chips.push({ key: "barangay", label: `Barangay: ${filters.barangay}` });
   if (filters.dateFrom) chips.push({ key: "dateFrom", label: `Observed from ${filters.dateFrom}` });
@@ -209,6 +211,7 @@ export function FieldValidationMapPage({ embedded = false }: { embedded?: boolea
     if (appliedFilters.dateFrom) params.set("date_from", appliedFilters.dateFrom);
     if (appliedFilters.dateTo) params.set("date_to", appliedFilters.dateTo);
     if (appliedFilters.status) params.set("status", appliedFilters.status);
+    if (appliedFilters.workflowStatus) params.set("workflow_status", appliedFilters.workflowStatus);
     if (location) params.set("location", location);
     const query = params.toString();
     return query ? `${routes.reports}?${query}` : routes.reports;
@@ -362,11 +365,14 @@ export function FieldValidationMapPage({ embedded = false }: { embedded?: boolea
           </div>
         </div>
         <FieldValidationFilterBar
-          key={searchParams.toString()}
+          // Re-seed the drafts only when the applied filters change; a pin click or
+          // another URL-only change (selected case) must not wipe unsent edits.
+          key={mapFrameKey}
           applied={appliedFilters}
           onApply={applyFilters}
           onClear={clearFilters}
         />
+        {urlState.datesSwapped ? <p className="field-validation-filter-bar__hint" role="status">The link had From later than To, so the dates are shown the right way round.</p> : null}
         <FilterChips filters={appliedFilters} onRemove={removeFilter} />
       </section>
       <WorkspaceFreshness
@@ -396,7 +402,7 @@ export function FieldValidationMapPage({ embedded = false }: { embedded?: boolea
           <ul className="map-summary" aria-label="Map summary">
             <li>
               <button type="button" className={`map-summary__action${appliedFilters.queue === undefined ? " is-active" : ""}`} onClick={() => applyQueueScope(undefined)}>
-                <span className="map-summary__label">{embedded ? <ClipboardList aria-hidden="true" /> : null}{appliedFilters.status ? "Matching reports" : "Matching active reports"}</span>
+                <span className="map-summary__label">{embedded ? <ClipboardList aria-hidden="true" /> : null}{appliedFilters.status || appliedFilters.workflowStatus ? "Matching reports" : "Matching active reports"}</span>
                 <strong>{summaryCount(summary.activeCases)}</strong>
               </button>
             </li>

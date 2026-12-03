@@ -122,8 +122,8 @@ describe("Advisory library inside the case decision", () => {
     expect(screen.queryByRole("radio", { name: /Document and monitor rows/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(screen.getByText("Pick an advisory to send.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(reportsRepository.updateReview).not.toHaveBeenCalled();
   });
 

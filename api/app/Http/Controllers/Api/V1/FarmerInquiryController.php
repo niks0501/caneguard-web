@@ -28,7 +28,15 @@ class FarmerInquiryController extends Controller
 {
     private const STATUSES = [FarmerInquiry::STATUS_NEW, FarmerInquiry::STATUS_REVIEWING, FarmerInquiry::STATUS_REPLIED];
 
-    private const EXPORT_HEADERS = ['submitted_at', 'farmer_name', 'barangay', 'landmark', 'concern', 'status', 'notes', 'replied_at'];
+    private const EXPORT_HEADERS = ['submitted_at', 'farmer_name', 'barangay', 'landmark', 'concern', 'status', 'notes', 'replied_at', 'reply_summary'];
+
+    /** Same wording the page shows, so the spreadsheet reads like the queue. */
+    private const CONCERN_LABELS = [
+        'spreading' => 'Spreading to other leaves',
+        'changed_since_last' => 'Changed since last check',
+        'new_leaves' => 'New leaves affected',
+        'want_to_be_sure' => 'Wants to be sure',
+    ];
 
     private const WITH = ['farmer', 'photos', 'replies.author', 'reviewer'];
 
@@ -62,7 +70,7 @@ class FarmerInquiryController extends Controller
     {
         Gate::authorize('viewAny', FarmerInquiry::class);
         $input = $request->validate($this->filterRules());
-        $query = $this->scoped($input)->with('farmer');
+        $query = $this->scoped($input)->with(['farmer', 'replies']);
         if (! empty($input['status'])) {
             $query->where('status', $input['status']);
         }
@@ -88,10 +96,11 @@ class FarmerInquiryController extends Controller
                     $inquiry->farmer?->name ?? '',
                     $inquiry->barangay,
                     $inquiry->landmark ?? '',
-                    $inquiry->concern ?? '',
+                    self::CONCERN_LABELS[$inquiry->concern] ?? $inquiry->concern ?? '',
                     $inquiry->status,
                     $inquiry->note ?? '',
                     $this->manilaTime($inquiry->replied_at),
+                    $this->replySummary($inquiry),
                 ]));
             }
             fclose($output);
@@ -99,6 +108,21 @@ class FarmerInquiryController extends Controller
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Cache-Control' => 'no-store, private',
         ]);
+    }
+
+    /** What the farmer was told: the advisory title, then the officer's own note, never the long advisory text. */
+    private function replySummary(FarmerInquiry $inquiry): string
+    {
+        $reply = $inquiry->replies->last();
+        if ($reply === null) {
+            return '';
+        }
+        $summary = collect([$reply->advisory_title, $reply->officer_note])
+            ->map(fn ($part) => trim((string) $part))
+            ->filter()
+            ->implode(' - ');
+
+        return $summary !== '' ? $summary : trim((string) $reply->body);
     }
 
     public function show(string $inquiry): JsonResponse

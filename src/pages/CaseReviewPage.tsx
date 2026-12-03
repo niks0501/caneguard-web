@@ -47,6 +47,7 @@ import { QueueStatusCell } from "../components/reports/QueueRowCells";
 import { ResolvedCaseSummary } from "../components/reports/ResolvedCaseSummary";
 import { SymptomResponseItem } from "../components/reports/SymptomResponseItem";
 import { Button } from "../components/ui/Button";
+import { BarangayPicker } from "../components/ui/BarangayPicker";
 import { TextArea } from "../components/ui/FormControls";
 import { ErrorState, ImagePendingState, LoadingState } from "../components/ui/States";
 import { NeedsDecisionBanner } from "../components/ui/NeedsDecisionBanner";
@@ -61,9 +62,11 @@ import {
   actionTakenLabels,
   authorityClassifiedConditionLabels,
   caseStateLabels,
+  correctionFieldLabel,
   diseaseLabels,
   fieldValidationStateLabels,
   followUpOutcomeLabels,
+  locationSourceLabel,
   submitterRoleLabels,
   verificationOutcomeLabels,
 } from "../domain/report.metadata";
@@ -223,7 +226,7 @@ function rawCaseHistory(report: DiseaseReport): CaseHistoryEntry[] {
         timestamp: audit.createdAt,
         actor: audit.actorName,
         fields: [
-          { label: "Field", value: audit.field.replaceAll("_", " ") },
+          { label: "Field", value: correctionFieldLabel(audit.field) },
           { label: "Correction", value: `${String(audit.originalValue ?? "Not provided")} to ${String(audit.correctedValue ?? "Not provided")}` },
           { label: "Reason", value: audit.reason },
         ],
@@ -867,7 +870,7 @@ function CaseReviewContent() {
         </span>
       ),
     },
-    { label: "Location source", short: "location source", value: report.locationSource ?? null },
+    { label: "Location source", short: "location source", value: locationSourceLabel(report.locationSource) },
   ];
   const queueLeft = queueContext ? queueContext.remainingIds.filter((id) => id !== report.uuid && !queueContext.reviewedIds.includes(id)) : [];
   const nextCaseId = queueLeft[0];
@@ -1368,11 +1371,13 @@ function CaseReviewContent() {
           <span>{humanLocationFor(report)}</span>
           <span>Reported by {report.submittedByName}</span>
           {report.observedAt ? <span>Seen {formatDateTime(report.observedAt)}</span> : null}
-          <span>
-            {queueContext && Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
-              ? `Loaded position ${queueContext.loadedPosition} · ` : null}
-            {queueLeft.length} more in queue
-          </span>
+          {queueContext ? (
+            <span>
+              {Number.isSafeInteger(queueContext.loadedPosition) && queueContext.loadedPosition! > 0
+                ? `Case ${queueContext.loadedPosition} in this list · ` : null}
+              {queueLeft.length > 0 ? `${queueLeft.length} more after this one` : "Last one in this list"}
+            </span>
+          ) : null}
         </p>
         {!reviewLocked ? (
           <ReviewHandoffPanel
@@ -1522,14 +1527,11 @@ function CaseReviewContent() {
             Corrections preserve the submitted value, corrected value, actor, timestamp, and reason. Submitted AI and observation evidence cannot be edited here.
           </p>
           <div className="metadata-correction-grid">
-            <label className="select-filter" htmlFor="correction-barangay">
-              <span>Barangay</span>
-              <input
-                id="correction-barangay"
-                value={metadataDraft?.barangay ?? ""}
-                onChange={(event) => updateMetadataDraft("barangay", event.target.value)}
-              />
-            </label>
+            <BarangayPicker
+              value={metadataDraft?.barangay ?? ""}
+              allLabel="Choose a barangay"
+              onChange={(barangay) => updateMetadataDraft("barangay", barangay)}
+            />
             <label className="select-filter" htmlFor="correction-farmer">
               <span>Farmer or farm owner</span>
               <input
@@ -1656,7 +1658,7 @@ function CaseReviewContent() {
                 {report.metadataCorrectionAudits.map((audit) => (
                   <li key={audit.id}>
                     <span>
-                      {audit.field.replaceAll("_", " ")}: {String(audit.originalValue ?? "Not provided")} to {String(audit.correctedValue ?? "Not provided")}
+                      {correctionFieldLabel(audit.field)}: {String(audit.originalValue ?? "Not provided")} to {String(audit.correctedValue ?? "Not provided")}
                     </span>
                     <small>
                       {audit.actorName} on {formatDateTime(audit.createdAt)} - {audit.reason}

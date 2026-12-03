@@ -1,7 +1,8 @@
 import { AlarmClock, ClipboardCheck, ClipboardList, RefreshCw, UserPlus, type LucideIcon } from "lucide-react";
 import { use, useEffect, useState } from "react";
 import { AuthContext } from "../auth/auth.context";
-import { isNewSinceLastLook, latestActivityAt, readTodoLastLook, visitsFirstNewest, saveTodoLastLook, waitingLabel } from "./todoLastLook";
+import { isNewSinceLastLook, latestActivityAt, readTodoLastLook, saveTodoLastLook, waitingLabel } from "./todoLastLook";
+import { partitionTodoLanes } from "./todoLanes";
 import { ApiError, isApiConnectionError } from "../api/ApiError";
 import { Link, useLocation } from "react-router";
 import type { MouseEvent } from "react";
@@ -20,7 +21,7 @@ import { followUpOutcomeLabels } from "../domain/report.metadata";
 import type { DiseaseReport, FollowUpOutcome } from "../domain/report.types";
 import { useReportsQueue } from "../hooks/useReports";
 import { routes, type TodoLane } from "../app/routes";
-import { formatDateTime } from "../lib/formatters";
+import { formatCalendarDate, formatDateTime } from "../lib/formatters";
 import { env } from "../config/env";
 import { apiEndpointDetail, serviceUnreachableMessage, serviceUnreachableWhileShowingData } from "../lib/serviceMessages";
 
@@ -28,8 +29,21 @@ function outcomeLabel(outcome: FollowUpOutcome | null | undefined) {
   return outcome ? followUpOutcomeLabels[outcome] : "Outcome not recorded";
 }
 
-function fieldValidationStateOf(report: DiseaseReport) {
-  return report.lifecycle?.fieldValidationState ?? "unassigned";
+/** Whole office days a target date has been missed; both are Asia/Manila calendar days. */
+function daysOverdue(targetDate: string | null | undefined, officeDate: string) {
+  if (!targetDate) return 0;
+  const days = Math.round((Date.parse(officeDate) - Date.parse(targetDate)) / 86_400_000);
+  return Number.isFinite(days) ? Math.max(0, days) : 0;
+}
+
+/** Who has the visit and by when, so an assigned card never reads like an unassigned one. */
+function assignmentLine(report: DiseaseReport, officeDate: string) {
+  const assignment = report.fieldValidationAssignment;
+  if (!assignment?.assignee) return null;
+  const late = daysOverdue(assignment.targetVisitDate, officeDate);
+  const when = assignment.targetVisitDate ? `visit by ${formatCalendarDate(assignment.targetVisitDate)}` : "visit not scheduled";
+  const lateText = late > 0 ? ` · ${late} ${late === 1 ? "day" : "days"} overdue` : "";
+  return `With ${assignment.assignee.name} · ${when}${lateText}`;
 }
 
 function isRateLimitedError(error: unknown) {
@@ -46,7 +60,7 @@ function countValue(read: QueueRead, value: number): number | string {
 }
 
 /** `drawer` rows open the assign drawer on a plain click; the link stays for new tabs. */
-interface TodoAction { label: string; to: string; state?: Record<string, unknown>; drawer?: boolean }
+interface TodoAction { label: string; to: string; state?: Record<string, unknown>; drawer?: boolean; secondary?: { label: string; to: string } }
 
 /** A plain left click opens the drawer; modified clicks keep the link's normal behaviour. */
 function openDrawerOnPlainClick(open: () => void) {
@@ -57,8 +71,8 @@ function openDrawerOnPlainClick(open: () => void) {
   };
 }
 
-function TodoCard({ report, queueContext, action, isNew, reassignTo, onAssign }: {
-  report: DiseaseReport; queueContext: ReviewQueueContext; action: TodoAction; isNew: boolean; reassignTo?: string;
+function TodoCard({ report, queueContext, action, isNew, officeDate, onAssign }: {
+  report: DiseaseReport; queueContext: ReviewQueueContext; action: TodoAction; isNew: boolean; officeDate: string;
   onAssign: (report: DiseaseReport) => void;
 }) {
   const openDrawer = openDrawerOnPlainClick(() => onAssign(report));
@@ -67,6 +81,7 @@ function TodoCard({ report, queueContext, action, isNew, reassignTo, onAssign }:
   const visited = Boolean(report.latestValidation) || report.lifecycle?.fieldValidationState === "completed";
   // The chip already says "Not visited"; an unvisited row carries no second line.
   const summary = report.latestValidation?.finding ?? (visited ? "Field evidence is ready for office assessment." : null);
+  const assignment = assignmentLine(report, officeDate);
   return (
     <article className="needs-assessment-row">
       <div className="needs-assessment-row__identity">
@@ -82,10 +97,11 @@ function TodoCard({ report, queueContext, action, isNew, reassignTo, onAssign }:
         {report.detailRequestFlag ? <DetailRequestTag flag={report.detailRequestFlag} /> : null}
         {report.latestValidation?.visitedAt ? <span className="table-secondary">Visited {formatDateTime(report.latestValidation.visitedAt)}</span> : null}
         {waiting ? <span className="table-secondary todo-waiting">{waiting}</span> : null}
+        {assignment ? <span className="table-secondary todo-assignment">{assignment}</span> : null}
       </div>
       {summary ? <p>{summary}</p> : null}
       <div className="needs-assessment-row__actions">
-        {reassignTo ? <Link className="report-link" to={reassignTo} state={{ reviewQueue: queueContext }} onClick={openDrawer}>Reassign</Link> : null}
+        {action.secondary ? <Link className="report-link" to={action.secondary.to} state={{ reviewQueue: queueContext }}>{action.secondary.label}</Link> : null}
         <Link className="button button--primary button--small" to={action.to} state={{ reviewQueue: queueContext, ...action.state }} onClick={action.drawer ? openDrawer : undefined}>{action.label}</Link>
       </div>
     </article>
@@ -113,7 +129,7 @@ function QueueBoundary({ title, loaded, total }: { title: string; loaded: number
   );
 }
 
-function TodoLaneSection({ lane, lastLook, onAssign }: { lane: TodoLaneData; lastLook: number | null; onAssign: (report: DiseaseReport) => void }) {
+function TodoLaneSection({ lane, lastLook, officeDate, onAssign }: { lane: TodoLaneData; lastLook: number | null; officeDate: string; onAssign: (report: DiseaseReport) => void }) {
   const location = useLocation();
   const Icon = lane.icon;
   const headingId = `todo-${lane.key}-heading`;
@@ -131,7 +147,7 @@ function TodoLaneSection({ lane, lastLook, onAssign }: { lane: TodoLaneData; las
               report={report}
               action={lane.action(report)}
               isNew={isNewSinceLastLook(latestActivityAt(report), lastLook)}
-              reassignTo={lane.key === "overdue" ? routes.fieldOperationsForReport(report.uuid) : undefined}
+              officeDate={officeDate}
               onAssign={onAssign}
               queueContext={{
                 returnTo: `${location.pathname}${location.search}`, filters: {},
@@ -155,69 +171,77 @@ export function TodoPage() {
   const overdueQuery = useReportsQueue({ queue: "follow_up_due", sort: "due_soonest" });
   const noActiveWorkQuery = useReportsQueue({ queue: "unverified_no_active_work", sort: "oldest" });
 
-  // Canonical lifecycle predicates, never a new status: needs_review holds both
-  // completed visits awaiting a decision and untouched unassigned observations.
-  const needsReview = visitsFirstNewest(awaitingQuery.data?.reports ?? []);
-  const completedVisits = needsReview.filter((report) => fieldValidationStateOf(report) === "completed");
-  const overdue = overdueQuery.data?.reports ?? [];
-  const noActiveWork = noActiveWorkQuery.data?.reports ?? [];
-  const noActiveWorkIds = new Set(noActiveWork.map((report) => report.uuid));
-  const sendReports = [...new Map(
-    [...(visitQuery.data?.reports ?? []), ...noActiveWork].map((report) => [report.uuid, report] as const),
-  ).values()];
+  // The four server reads overlap, so the lanes are partitioned here: a case
+  // sits in exactly one lane and the four counts add up to the backlog.
+  const officeDate = manilaDateAt();
+  const lanesLoaded = Boolean(awaitingQuery.data && visitQuery.data && overdueQuery.data && noActiveWorkQuery.data);
+  const partition = partitionTodoLanes({
+    awaiting: awaitingQuery.data?.reports ?? [],
+    visit: visitQuery.data?.reports ?? [],
+    overdue: overdueQuery.data?.reports ?? [],
+    noActiveWork: noActiveWorkQuery.data?.reports ?? [],
+  });
+  const noActiveWorkIds = new Set((noActiveWorkQuery.data?.reports ?? []).map((report) => report.uuid));
+  const awaitingLoaded = awaitingQuery.data?.reports.length ?? 0;
 
   // A truncated read is reported once per queue, attributed to that queue: a
   // group's row count is never paired with a denominator it does not match.
   const awaitingTruncation = awaitingQuery.data?.truncated
-    ? { loaded: needsReview.length, total: awaitingQuery.data.total }
+    ? { loaded: awaitingLoaded, total: awaitingQuery.data.total }
     : undefined;
   const visitTruncation = visitQuery.data?.truncated
     ? { loaded: visitQuery.data.reports.length, total: visitQuery.data.total }
     : undefined;
   const overdueTruncation = overdueQuery.data?.truncated
-    ? { loaded: overdue.length, total: overdueQuery.data.total }
+    ? { loaded: partition.overdue.length, total: overdueQuery.data.total }
     : undefined;
+  const noActiveWorkTruncated = Boolean(noActiveWorkQuery.data?.truncated);
 
   const lanes: TodoLaneData[] = [
     {
-      key: "review", title: "Review", icon: ClipboardCheck, reports: needsReview,
+      key: "review", title: "New to Review", icon: ClipboardCheck, reports: partition.review,
       empty: "No new reports are waiting for review.", truncated: Boolean(awaitingTruncation),
       action: (report) => ({ label: "Review", to: routes.reportDetail(report.uuid) }),
     },
     {
-      key: "send", title: "Send someone", icon: UserPlus, reports: sendReports,
-      empty: "No reports are waiting for someone to be sent.", truncated: Boolean(visitTruncation || noActiveWorkQuery.data?.truncated),
+      key: "inspector", title: "Needs Inspector", icon: UserPlus, reports: partition.inspector,
+      empty: "Every case that needs a visit has an inspector.", truncated: Boolean(visitTruncation || noActiveWorkTruncated),
+      // Cases the office already decided on have no visit to assign: open the case to choose the next step.
       action: (report) => noActiveWorkIds.has(report.uuid)
-        ? { label: "Send someone", to: routes.reportDecision(report.uuid), state: { preselectAction: "field" } }
-        : { label: "Send someone", to: routes.fieldOperationsForReport(report.uuid), drawer: true },
+        ? { label: "Open case", to: routes.reportDecision(report.uuid), state: { preselectAction: "field" } }
+        : { label: "Assign inspector", to: routes.fieldOperationsForReport(report.uuid), drawer: true },
     },
     {
-      key: "overdue", title: "Visit overdue", icon: AlarmClock, reports: overdue,
+      key: "overdue", title: "Overdue Visits", icon: AlarmClock, reports: partition.overdue,
       empty: "No open visits are overdue.", truncated: Boolean(overdueTruncation),
-      action: (report) => ({ label: "Open visit", to: routes.fieldOperationsForReport(report.uuid) }),
+      action: (report) => ({
+        label: "Reschedule / Reassign", to: routes.fieldOperationsForReport(report.uuid), drawer: true,
+        secondary: { label: "Open visit", to: routes.fieldOperationsForReport(report.uuid) },
+      }),
     },
     {
-      key: "decide", title: "Decide", icon: ClipboardList, reports: completedVisits,
+      key: "decide", title: "Visit Returned — Decide", icon: ClipboardList, reports: partition.decide,
       empty: "No completed visits are waiting for a decision.", truncated: Boolean(awaitingTruncation),
       action: (report) => ({ label: "Decide", to: routes.reportDecision(report.uuid) }),
     },
   ];
   const ready = !awaitingQuery.isPending && !visitQuery.isPending && !overdueQuery.isPending && !noActiveWorkQuery.isPending;
   // The previous look is fixed for this visit, so dots stay put while the
-  // lists refresh; the new look is saved once the lists have been shown.
+  // lists refresh. It advances only once fresh lists have been shown: a mount
+  // on cached data that is still refetching has not shown anything new yet.
   const viewerId = use(AuthContext)?.user?.uuid ?? "anonymous";
   const [lastLook] = useState(() => readTodoLastLook(viewerId));
-  const shown = ready && Boolean(awaitingQuery.data && visitQuery.data && noActiveWorkQuery.data);
+  const isRefreshing = awaitingQuery.isFetching || visitQuery.isFetching || overdueQuery.isFetching || noActiveWorkQuery.isFetching;
+  const shown = ready && lanesLoaded && !isRefreshing;
   useEffect(() => {
     if (shown) saveTodoLastLook(viewerId);
   }, [shown, viewerId]);
   // The drawer's counts reuse the visit and overdue reads already loaded here.
   const [assigning, setAssigning] = useState<DiseaseReport | null>(null);
   const [assignedNotice, setAssignedNotice] = useState<string | null>(null);
-  const officeDate = manilaDateAt();
   const workload = mergeFieldWorkload(
     (visitQuery.data?.reports ?? []).map(fieldWorkloadItemFromReport),
-    overdue.map(fieldWorkloadItemFromReport),
+    (overdueQuery.data?.reports ?? []).map(fieldWorkloadItemFromReport),
   );
   const { hash } = useLocation();
   useEffect(() => {
@@ -230,7 +254,6 @@ export function TodoPage() {
     || (visitQuery.isError && !visitQuery.data)
     || (overdueQuery.isError && !overdueQuery.data)
     || (noActiveWorkQuery.isError && !noActiveWorkQuery.data);
-  const isRefreshing = awaitingQuery.isFetching || visitQuery.isFetching || overdueQuery.isFetching || noActiveWorkQuery.isFetching;
   const unavailable = awaitingQuery.isError || visitQuery.isError || overdueQuery.isError || noActiveWorkQuery.isError;
   const initialConnectionError = (awaitingQuery.isError && !awaitingQuery.data && isApiConnectionError(awaitingQuery.error))
     || (visitQuery.isError && !visitQuery.data && isApiConnectionError(visitQuery.error))
@@ -248,6 +271,13 @@ export function TodoPage() {
     || (visitQuery.isRefetchError && isRateLimitedError(visitQuery.error))
     || (overdueQuery.isRefetchError && isRateLimitedError(overdueQuery.error))
     || (noActiveWorkQuery.isRefetchError && isRateLimitedError(noActiveWorkQuery.error));
+
+  const laneReads: Record<TodoLane, QueueRead[]> = {
+    review: [awaitingQuery],
+    decide: [awaitingQuery],
+    overdue: [overdueQuery],
+    inspector: [visitQuery, noActiveWorkQuery, overdueQuery],
+  };
 
   return (
     <PageContent className="todo-page">
@@ -267,9 +297,8 @@ export function TodoPage() {
       <div className="needs-assessment-summary" aria-label="To do summary">
         {lanes.map((lane) => {
           const Icon = lane.icon;
-          const read = lane.key === "send"
-            ? { ...visitQuery, data: visitQuery.data && noActiveWorkQuery.data ? visitQuery.data : undefined, isError: visitQuery.isError || noActiveWorkQuery.isError }
-            : lane.key === "overdue" ? overdueQuery : awaitingQuery;
+          const reads = laneReads[lane.key];
+          const read = { data: reads.every((query) => query.data) ? reads[0].data : undefined, isError: reads.some((query) => query.isError) };
           return (
             <Link key={lane.key} to={routes.todoLane(lane.key)} className={lane.key === "overdue" ? "needs-assessment-summary__overdue" : undefined}>
               <Icon aria-hidden="true" /><strong>{countValue(read, lane.reports.length)}</strong><span>{lane.title}</span>
@@ -326,14 +355,20 @@ export function TodoPage() {
           onRetry={() => void Promise.all([awaitingQuery.refetch(), visitQuery.refetch(), overdueQuery.refetch(), noActiveWorkQuery.refetch()])}
         />
       ) : null}
-      {!hasInitialError && awaitingQuery.data && visitQuery.data && noActiveWorkQuery.data ? (
+      {!hasInitialError && lanesLoaded ? (
         <>
-          {awaitingTruncation ? <QueueBoundary title="Review and Decide" {...awaitingTruncation} /> : null}
-          {visitTruncation ? <QueueBoundary title="Send someone" {...visitTruncation} /> : null}
-          {noActiveWorkQuery.data.truncated ? <QueueBoundary title="Send someone" loaded={noActiveWorkQuery.data.reports.length} total={noActiveWorkQuery.data.total} /> : null}
-          {overdueTruncation ? <QueueBoundary title="Visit overdue" {...overdueTruncation} /> : null}
+          {awaitingTruncation ? <QueueBoundary title="New to Review and Visit Returned" {...awaitingTruncation} /> : null}
+          {visitTruncation ? <QueueBoundary title="Needs Inspector" {...visitTruncation} /> : null}
+          {noActiveWorkQuery.data?.truncated ? <QueueBoundary title="Needs Inspector" loaded={noActiveWorkQuery.data.reports.length} total={noActiveWorkQuery.data.total} /> : null}
+          {overdueTruncation ? <QueueBoundary title="Overdue Visits" {...overdueTruncation} /> : null}
+          {partition.scheduled.length > 0 ? (
+            <p className="todo-scheduled-note">
+              {visitTruncation ? "At least " : ""}{partition.scheduled.length} {partition.scheduled.length === 1 ? "visit is" : "visits are"} with an inspector and not yet due, so not on this list.{" "}
+              <Link className="report-link" to={routes.fieldOperations}>See Assignments</Link>
+            </p>
+          ) : null}
           <div className="needs-assessment-queue">
-            {lanes.map((lane) => <TodoLaneSection key={lane.key} lane={lane} lastLook={lastLook} onAssign={(report) => { setAssignedNotice(null); setAssigning(report); }} />)}
+            {lanes.map((lane) => <TodoLaneSection key={lane.key} lane={lane} lastLook={lastLook} officeDate={officeDate} onAssign={(report) => { setAssignedNotice(null); setAssigning(report); }} />)}
           </div>
         </>
       ) : null}

@@ -55,10 +55,10 @@ describe("Send someone drawer on To do", () => {
   // Proves: Send someone opens as a drawer over To do (lanes stay mounted) listing each inspector with open and late visit counts.
   it("opens over the lists and shows each inspector's open and late visits", () => {
     setup();
-    const send = screen.getByRole("region", { name: "Send someone" });
-    fireEvent.click(within(send).getAllByRole("link", { name: "Send someone" })[0]);
-    const drawer = screen.getByRole("dialog", { name: "Send someone" });
-    expect(screen.getByRole("region", { name: "Visit overdue" })).toBeInTheDocument();
+    const send = screen.getByRole("region", { name: "Needs Inspector" });
+    fireEvent.click(within(send).getAllByRole("link", { name: "Assign inspector" })[0]);
+    const drawer = screen.getByRole("dialog", { name: "Assign inspector" });
+    expect(screen.getByRole("region", { name: "Overdue Visits" })).toBeInTheDocument();
     expect(within(drawer).getByLabelText(/Ana Reyes/)).toHaveAccessibleName(/2 open, 1 late/);
     expect(within(drawer).getByLabelText(/Ben Cruz/)).toHaveAccessibleName(/0 open, 0 late/);
   });
@@ -66,29 +66,29 @@ describe("Send someone drawer on To do", () => {
   // Proves: where the bounded list is truncated, counts say "At least".
   it("words counts as at least when the visit read is truncated", () => {
     setup({ truncated: true });
-    fireEvent.click(within(screen.getByRole("region", { name: "Send someone" })).getAllByRole("link", { name: "Send someone" })[0]);
+    fireEvent.click(within(screen.getByRole("region", { name: "Needs Inspector" })).getAllByRole("link", { name: "Assign inspector" })[0]);
     expect(within(screen.getByRole("dialog")).getByLabelText(/Ana Reyes/)).toHaveAccessibleName(/At least 2 open, 1 late/);
   });
 
   // Proves: the P3 helper convention and an explicit empty state in the drawer.
   it("explains who appears and states an empty inspector list", () => {
     setup({ inspectors: [] });
-    fireEvent.click(within(screen.getByRole("region", { name: "Send someone" })).getAllByRole("link", { name: "Send someone" })[0]);
+    fireEvent.click(within(screen.getByRole("region", { name: "Needs Inspector" })).getAllByRole("link", { name: "Assign inspector" })[0]);
     const drawer = screen.getByRole("dialog");
     expect(within(drawer).getByText(/No eligible inspectors yet/)).toBeInTheDocument();
     expect(within(drawer).getByRole("group", { name: "Inspector" })).toHaveAccessibleDescription(/Only inspectors who have set their password and are admitted appear here/);
     expect(within(drawer).getByRole("button", { name: "Send visit" })).toBeDisabled();
   });
 
-  // Proves: Reassign on a Visit overdue row opens the same drawer, pre-set to the current inspector, and saves through the unchanged assignment payload.
+  // Proves: Reschedule / Reassign on an Overdue Visits row opens the same drawer, pre-set to the current inspector, and saves through the unchanged assignment payload.
   it("reassigns from an overdue row with the same assignment payload", async () => {
     setup();
-    fireEvent.click(within(screen.getByRole("region", { name: "Visit overdue" })).getByRole("link", { name: "Reassign" }));
-    const drawer = screen.getByRole("dialog", { name: "Reassign" });
+    fireEvent.click(within(screen.getByRole("region", { name: "Overdue Visits" })).getByRole("link", { name: "Reschedule / Reassign" }));
+    const drawer = screen.getByRole("dialog", { name: "Reschedule / Reassign" });
     expect(within(drawer).getByText(/Now with Ana Reyes/)).toBeInTheDocument();
-    expect(within(drawer).getByRole("button", { name: "Reassign visit" })).toBeDisabled();
+    expect(within(drawer).getByRole("button", { name: "Save changes" })).toBeDisabled();
     fireEvent.click(within(drawer).getByLabelText(/Ben Cruz/));
-    fireEvent.click(within(drawer).getByRole("button", { name: "Reassign visit" }));
+    fireEvent.click(within(drawer).getByRole("button", { name: "Save changes" }));
     await screen.findByText("CG-late is now with Ben Cruz.");
     expect(mutateAsync).toHaveBeenCalledWith({
       fieldValidationState: "assigned", fieldValidationAssigneeUuid: "ben",

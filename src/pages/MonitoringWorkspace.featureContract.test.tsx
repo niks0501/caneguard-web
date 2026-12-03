@@ -8,6 +8,7 @@ import { createQueryClient } from "../app/queryClient";
 import { env } from "../config/env";
 import { reportListItemDto } from "../test/fixtures";
 import { server } from "../test/server";
+import { MonitoringScheduleSummary } from "../components/reports/MonitoringScheduleSummary";
 import { MonitoringWorkspacePage } from "./MonitoringWorkspacePage";
 
 vi.mock("./FieldValidationMapPage", () => ({ FieldValidationMapPage: () => <p>Map view</p> }));
@@ -15,7 +16,10 @@ vi.mock("./FieldValidationMapPage", () => ({ FieldValidationMapPage: () => <p>Ma
 /**
  * PROTECTED FEATURE-CONTRACT TESTS - Monitoring Register / Visit Calendar redesign.
  *
- * Oracle: approved Feature Contract dated 2026-10-07.
+ * Oracle: approved Feature Contract dated 2026-10-07, as amended by Wave 3 TD-2
+ * Option A: the case list (Register/List) moved to Cases (/reports), so a legacy
+ * `view=register` link redirects there and Assignments joined the Field visits tabs.
+ * The Calendar and schedule-summary contracts are unchanged.
  * These tests intentionally assert externally observable behavior and avoid
  * asserting component names, CSS classes, data-fetching implementation, or a
  * particular schedule-summary endpoint.
@@ -163,7 +167,17 @@ function LocationProbe() {
   return <output data-testid="location">{location.pathname}{location.search}</output>;
 }
 
-function renderWorkspace(initialEntry = "/monitoring?view=register") {
+function renderSummary() {
+  return render(
+    <QueryClientProvider client={createQueryClient()}>
+      <MemoryRouter>
+        <MonitoringScheduleSummary />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+function renderWorkspace(initialEntry = "/monitoring?view=calendar") {
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <MemoryRouter initialEntries={[initialEntry]}>
@@ -193,50 +207,34 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("Monitoring Register contract", () => {
-  it("REGISTER: keeps the case table, exposes Quick views, and does not embed the full month calendar", async () => {
+describe("Field visits workspace contract (TD-2: the case list lives in Cases)", () => {
+  it("REGISTER: a legacy view=register link lands on Cases with the filters it carried", async () => {
     renderWorkspace("/monitoring?concern=rssi&view=register");
 
-    expect(await screen.findByText(reportListItemDto.reference_code)).toBeInTheDocument();
-    expect(screen.getByText("Quick views")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "All cases" })).toHaveAttribute("href", "/monitoring?view=register");
-    expect(screen.getByRole("link", { name: "RSSI" })).toHaveAttribute("href", "/monitoring?concern=rssi&view=register");
-    expect(screen.getByRole("link", { name: "Follow-up due" })).toHaveAttribute("href", "/monitoring?queue=follow_up_due&view=register");
-    expect(screen.getByRole("link", { name: "Upcoming visits" })).toHaveAttribute("href", "/monitoring?queue=upcoming&view=register");
-
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/reports?concern=rssi"));
+    expect(screen.queryByText("Quick views")).not.toBeInTheDocument();
     expect(screen.queryByRole("grid", { name: /scheduled visits|visit calendar/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Visit calendar" })).not.toBeInTheDocument();
   });
 
-  it("QUICK VIEWS: selecting a preset clears prior case filters and restarts from page 1", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderWorkspace("/monitoring?concern=rssi&barangay=Mabini&page=3&view=register");
-    await screen.findByText(reportListItemDto.reference_code);
-
-    await user.click(screen.getByRole("link", { name: "Upcoming visits" }));
+  it("REGISTER: the redirect drops Field-visits-only state and keeps the case filters and page", async () => {
+    renderWorkspace("/monitoring?queue=follow_up_due&barangay=Mabini&page=2&calendar_month=2026-10&view=register");
 
     await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent("/monitoring?queue=upcoming&view=register"),
+      expect(screen.getByTestId("location")).toHaveTextContent("/reports?queue=follow_up_due&barangay=Mabini&page=2"),
     );
+    expect(screen.getByTestId("location")).not.toHaveTextContent("calendar_month");
+    expect(screen.getByTestId("location")).not.toHaveTextContent("view=");
   });
 
-  it("QUICK VIEWS: All cases clears the active preset and manual Register filters", async () => {
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    renderWorkspace("/monitoring?queue=follow_up_due&barangay=Mabini&page=2&view=register");
-    await screen.findByText(reportListItemDto.reference_code);
-
-    await user.click(screen.getByRole("link", { name: "All cases" }));
-
-    await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent("/monitoring?view=register"),
-    );
-  });
-
-  it("REGISTER: exposes one canonical Calendar workspace and removes the duplicate Inspector schedule destination", async () => {
+  it("TABS: Assignments sits beside Calendar, Map and Field maps, and there is no duplicate Inspector schedule destination", async () => {
     renderWorkspace();
-    await screen.findByText(reportListItemDto.reference_code);
+    await screen.findByRole("grid");
 
+    expect(screen.getByRole("link", { name: "Assignments" })).toHaveAttribute("href", "/monitoring?view=field-operations");
     expect(screen.getByRole("link", { name: "Calendar" })).toHaveAttribute("href", "/monitoring?view=calendar");
+    expect(screen.getByRole("link", { name: "Map" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Field maps" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "List" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Inspector schedule" })).not.toBeInTheDocument();
   });
 
@@ -250,11 +248,10 @@ describe("Monitoring Register contract", () => {
       scheduleItem(6, null),
     ];
 
-    renderWorkspace();
-    await screen.findByText(reportListItemDto.reference_code);
+    renderSummary();
+    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Overdue\s*1/i));
 
     const summary = summaryRegion();
-    expect(summary).toHaveTextContent(/Overdue\s*1/i);
     expect(summary).toHaveTextContent(/Today\s*1/i);
     expect(summary).toHaveTextContent(/Next 7 days\s*2/i);
     expect(summary).toHaveTextContent(/Unscheduled\s*1/i);
@@ -264,7 +261,7 @@ describe("Monitoring Register contract", () => {
     );
   });
 
-  it("SUMMARY: remains global when the Register is filtered", async () => {
+  it("SUMMARY: counts every active visit, whatever barangay it is in", async () => {
     queueItems = [
       scheduleItem(1, "2026-10-06", { barangay: "Balaytigui" }),
       scheduleItem(2, "2026-10-07", { barangay: "Wawa" }),
@@ -272,11 +269,10 @@ describe("Monitoring Register contract", () => {
       scheduleItem(4, null, { barangay: "Wawa" }),
     ];
 
-    renderWorkspace("/monitoring?barangay=Balaytigui&concern=rssi&view=register");
-    await screen.findByText(reportListItemDto.reference_code);
+    renderSummary();
+    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Overdue\s*1/i));
 
     const summary = summaryRegion();
-    expect(summary).toHaveTextContent(/Overdue\s*1/i);
     expect(summary).toHaveTextContent(/Today\s*1/i);
     expect(summary).toHaveTextContent(/Next 7 days\s*1/i);
     expect(summary).toHaveTextContent(/Unscheduled\s*1/i);
@@ -284,8 +280,8 @@ describe("Monitoring Register contract", () => {
 
   it("SUMMARY: metric labels are informational and Open Calendar is the only schedule navigation action", async () => {
     queueItems = [scheduleItem(1, "2026-10-07")];
-    renderWorkspace();
-    await screen.findByText(reportListItemDto.reference_code);
+    renderSummary();
+    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Today\s*1/i));
 
     const summary = summaryRegion();
     for (const label of [/overdue/i, /today/i, /next 7 days/i, /unscheduled/i]) {
@@ -295,13 +291,11 @@ describe("Monitoring Register contract", () => {
     expect(within(summary).getAllByRole("link", { name: /open calendar/i })).toHaveLength(1);
   });
 
-  it("FAILURE: a schedule-data failure leaves the Register usable and marks only the schedule summary unavailable", async () => {
+  it("FAILURE: a schedule-data failure marks the schedule summary unavailable", async () => {
     queueFailureStatus = 503;
 
-    renderWorkspace();
+    renderSummary();
 
-    expect(await screen.findByText(reportListItemDto.reference_code)).toBeInTheDocument();
-    expect(screen.getByRole("table")).toBeInTheDocument();
     expect(await screen.findByText(/schedule.*(unavailable|could not|failed)/i)).toBeInTheDocument();
   });
 });
@@ -316,20 +310,17 @@ describe("Workspace default view contract", () => {
     expect(screen.queryByRole("columnheader", { name: "Case" })).not.toBeInTheDocument();
   });
 
-  it("DEFAULT: a legacy filtered deep link opens the List that can honor its scope", async () => {
+  it("DEFAULT: a legacy filtered deep link goes to Cases, which can honor its scope", async () => {
     renderWorkspace("/monitoring?concern=rssi");
 
-    expect(await screen.findByText(reportListItemDto.reference_code)).toBeInTheDocument();
-    expect(screen.getByText("Quick views")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/reports?concern=rssi"));
     expect(screen.queryByText("Map view")).not.toBeInTheDocument();
   });
 
-  it("DEFAULT: a paginated List bookmark keeps its page instead of widening to the Map", async () => {
+  it("DEFAULT: a paginated list bookmark keeps its page in Cases instead of widening to the Map", async () => {
     renderWorkspace("/monitoring?page=2");
 
-    expect(await screen.findByText("Quick views")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "List" })).toHaveAttribute("aria-current", "page");
+    await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/reports?page=2"));
     expect(screen.queryByText("Map view")).not.toBeInTheDocument();
   });
 

@@ -112,7 +112,8 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const [closedConfirmed, setClosedConfirmed] = useState(false);
   const [reopenConfirmed, setReopenConfirmed] = useState(false);
   const [failedMessages, setFailedMessages] = useState<string[]>([]);
-  const [step, setStep] = useState<DecisionStep>("action");
+  // Arriving from To do with "Send someone" already chosen skips straight to its details.
+  const [step, setStep] = useState<DecisionStep>(() => (action === "field" ? "details" : "action"));
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [receipt, setReceipt] = useState("");
@@ -205,6 +206,16 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   };
   const failingMessages = Object.values(fieldErrors).flat();
   const invalid = failingMessages.length > 0;
+  // Next only moves on once the step in front of the reviewer is complete, so a
+  // missing answer is named where it is, not after the last screen.
+  const stepErrors: Record<DecisionStep, string[]> = {
+    action: fieldErrors.action,
+    details: [
+      ...fieldErrors.classification, ...fieldErrors.advisory, ...fieldErrors.inspector,
+      ...fieldErrors.followUp, ...fieldErrors.reopen, ...fieldErrors.notes,
+    ],
+    review: [],
+  };
   const unresolvedMessages = failedMessages.filter((message) => failingMessages.includes(message));
   if (unresolvedMessages.length !== failedMessages.length) setFailedMessages(unresolvedMessages);
   const failed = unresolvedMessages.length > 0;
@@ -571,6 +582,10 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
         {reopenError ? <p role="alert" className="form-error">{reopenError}</p> : null}
       </div> : null}
       {consequence ? <p className="review-consequence" role="status">{consequence}</p> : null}
+      <p className="review-case-state" data-testid="case-state-line">
+        This case is <strong>{caseStateLabels[lifecycle.caseState]}</strong>.{" "}
+        {action ? <>After you save it will be <strong>{caseStateLabels[resultingState]}</strong>.</> : "Choose what happens next."}
+      </p>
     </section>
     </> : null}
     {step === "details" ? <>
@@ -753,7 +768,12 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       <div className="review-step-actions">
         {step !== "action" ? <Button type="button" variant="secondary" disabled={mutation.isPending || saved} onClick={() => setStep(step === "details" ? "action" : "details")}>Back</Button> : null}
         {step === "review" ? <Button type="submit" disabled={!online || mutation.isPending || conflict || saved || expectedVersion === undefined || (action === "close" && !closedConfirmed)}>{mutation.isPending ? "Saving decision..." : "Confirm decision"}</Button>
-          : <Button type="button" onClick={() => setStep(step === "action" ? "details" : "review")}>Next</Button>}
+          : <Button type="button" onClick={() => {
+            const missing = stepErrors[step];
+            if (missing.length > 0) { setFailedMessages(missing); return; }
+            setFailedMessages([]);
+            setStep(step === "action" ? "details" : "review");
+          }}>Next</Button>}
       </div>
     </div>
   </form>;

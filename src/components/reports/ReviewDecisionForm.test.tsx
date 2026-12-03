@@ -142,9 +142,13 @@ describe("Progressive review resilience", () => {
     else expect(receipt).not.toHaveTextContent(/more loaded/);
   });
 
-  // Proposal (UX-02): proves a "Send someone" entry opens the decision with Send-someone preselected, and a plain entry does not.
-  it("preselects Send someone only when the entry asks for it", () => {
+  // Proves a "Send someone" entry from To do lands straight on Action details with the visit chosen, and a plain entry opens on Choose Action.
+  it("preselects Send someone and opens its details only when the entry asks for it", async () => {
+    const user = userEvent.setup();
     const { unmount } = render(<MemoryRouter initialEntries={[{ pathname: "/reports/x", state: { preselectAction: "field" } }]}><ReviewDecisionForm report={base} onRefresh={vi.fn()} /></MemoryRouter>);
+    expect(screen.getByRole("heading", { name: "Action details" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Field Inspector assignee")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByRole("radio", { name: "Send someone" })).toBeChecked();
     unmount();
     renderForm();
@@ -439,8 +443,7 @@ describe("Progressive review resilience", () => {
     // Switching to Technical Assistance must NOT pass validation using the old note.
     await user.click(screen.getByRole("radio", { name: "Technical Assistance" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Review notes: none (previous note is kept)")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByText("Meaningful Technical Assistance details are required.")).toBeInTheDocument();
 
@@ -584,16 +587,15 @@ describe("Progressive review resilience", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("radio", { name: "Technical Assistance" }));
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "   \n\t" } });
-    await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.queryByText("Meaningful Technical Assistance details are required.")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByText("Meaningful Technical Assistance details are required.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Verification Outcome"), "unable_to_verify");
     expect(screen.getByText("Meaningful Technical Assistance details are required.")).toBeInTheDocument();
     expect(screen.queryByText(/Add a note explaining why/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByText(/Add a note explaining why/)).toBeInTheDocument();
   });
@@ -606,7 +608,6 @@ describe("Progressive review resilience", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.selectOptions(screen.getByLabelText("Verification Outcome"), "verified");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(screen.getByText("Pick an advisory to send.")).toBeInTheDocument();
     expect(screen.getByText("Staff-Classified Condition is required for Verified.")).toBeInTheDocument();
 
@@ -623,7 +624,6 @@ describe("Progressive review resilience", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.selectOptions(screen.getByLabelText("Verification Outcome"), "verified");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(screen.getByText("Staff-Classified Condition is required for Verified.")).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText("Staff-Classified Condition"), "smut");
@@ -801,14 +801,13 @@ describe("Progressive review resilience", () => {
     expect(within(summary).getByRole("blockquote").textContent).toBe("First line.\n  Indented second line.");
   });
 
-  // A failed save flags only the step it failed on; advancing must not reveal new errors.
-  it("holds validation feedback to the step and draft that failed to save", async () => {
+  // Next flags only the step in front of the reviewer; moving on must not reveal other steps' errors.
+  it("holds validation feedback to the step that blocked Next", async () => {
     const user = userEvent.setup();
     renderForm();
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(screen.getByText("Choose what should happen next.")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Choose Action" })).toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
@@ -1114,5 +1113,16 @@ describe("Confirmation before saving", () => {
     expect(receipt.parentElement).toHaveTextContent(/Saved: Provide Advisory or Assistance\. The case is now/);
     expect(screen.getByRole("button", { name: "Review Next Case" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Cases" })).toBeInTheDocument();
+  });
+});
+
+describe("Open and Close state", () => {
+  it("states whether the case is open or closed now and what saving will make it", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    const line = screen.getByTestId("case-state-line");
+    expect(line).toHaveTextContent("This case is Open. Choose what happens next.");
+    await user.click(screen.getByRole("radio", { name: "No Further Action" }));
+    expect(line).toHaveTextContent("This case is Open. After you save it will be Closed.");
   });
 });

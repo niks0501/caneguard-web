@@ -260,15 +260,15 @@ describe("queue regressions (SAVED, STATE)", () => {
 
     expect(screen.getByRole("link", { name: "RSSI" })).toHaveAttribute(
       "href",
-      "/monitoring?concern=rssi&view=register",
+      "/reports?concern=rssi",
     );
     expect(screen.getByRole("link", { name: "Follow-up due" })).toHaveAttribute(
       "href",
-      "/monitoring?queue=follow_up_due&view=register",
+      "/reports?queue=follow_up_due",
     );
     expect(screen.getByRole("link", { name: "Upcoming visits" })).toHaveAttribute(
       "href",
-      "/monitoring?queue=upcoming&view=register",
+      "/reports?queue=upcoming",
     );
   });
 

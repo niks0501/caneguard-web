@@ -33,6 +33,7 @@ function round(n: number, extra: Partial<FieldValidationAssignment> = {}): Field
 function report(rounds: FieldValidationAssignment[], extra: Partial<DiseaseReport> = {}): DiseaseReport {
   return {
     uuid: "case-1", referenceCode: "CG-0418", reviewVersion: 7, fieldValidationRounds: rounds,
+    submittedByName: "A. Farmer", capturedAt: "2026-11-10T01:00:00Z", imageStatus: "unavailable", predictedDisease: "rust",
     lifecycle: { caseState: "open", verificationOutcome: "not_determined", fieldValidationState: "completed", referralState: "not_referred" },
     followUpCycle: { currentRound: rounds.length, activeRoundUuid: null, canScheduleFollowUp: true, followUpReceived: false, followUpOutcome: null, followUpReceivedAt: null, reminderLeadHours: 24 },
     ...extra,
@@ -62,6 +63,19 @@ describe("FollowUpRoundsHistory", () => {
     expect(older).not.toHaveAttribute("open");
     expect(within(older).getByText(/Round 1 · Visit returned · Unchanged/)).toBeInTheDocument();
     expect(screen.getByAltText("Round 2 visit photo for CG-0418")).toHaveAttribute("src", "/round-2.jpg");
+  });
+
+  it("keeps Reported vs Visited and the inspector's action taken visible on every round", () => {
+    const r = report([round(1), round(2, { completion: { ...round(2).completion!, actionTaken: "Pruned and re-sprayed" } })]);
+    const { container } = render(<FollowUpRoundsHistory report={r} />);
+
+    // Both rounds carry their own side-by-side comparison, collapsed or not.
+    expect(container.querySelectorAll(".before-after")).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { name: "Reported", level: 3 })).toHaveLength(2);
+    expect(screen.getAllByRole("heading", { name: "Visited", level: 3 })).toHaveLength(2);
+    expect(screen.getByAltText("Round 1 visit photo for CG-0418")).toHaveAttribute("src", "/round-1.jpg");
+    expect(screen.getByText("Pruned and re-sprayed")).toBeInTheDocument();
+    expect(screen.getByText("Revisited")).toBeInTheDocument();
   });
 
   it("says whose turn it is while a round is active and offers reschedule and withdraw", async () => {

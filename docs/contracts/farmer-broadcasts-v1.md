@@ -4,7 +4,7 @@ Office guidance published to farmers by coarse home barangay. Switch: `CANEGUARD
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/v1/farmer-broadcasts` | Web staff. Latest 50 with `live` and `reach` (active, verified farmers whose home barangay is addressed), plus `meta` (`total_verified_farmers` and `barangay_counts` map) for pre-publish reach previews. |
+| GET | `/api/v1/farmer-broadcasts` | Web staff. Latest 50 with `live` and `reach` (active, verified farmers whose home barangay is addressed), plus `meta` (`total_verified_farmers`, `unhomed_farmers` (verified farmers with no home barangay, who only an all-barangays broadcast reaches) and `barangay_counts` map) for pre-publish reach previews. |
 | POST | `/api/v1/farmer-broadcasts` | Web staff. `advisory_uuid` (must be **validated** and not archived, else `422`), `headline_tl`, `headline_en` (160), `body_tl`, `body_en` (2000), then either `all_barangays: true` or a non-empty `barangays[]` of Nasugbu names (neither or both is `422`), optional `expires_in_days` 1 to 60 (default 14). |
 | POST | `/api/v1/farmer-broadcasts/{uuid}/retire` | Withdraws it from phones. Idempotent. |
 | GET | `/api/v1/mobile/farmer/advisories` | Farmer, `farmer:advisory`. Up to 50 live broadcasts filtered in SQL for the farmer's home barangay (via `farmer_advisory_broadcast_barangays`) plus all-barangay ones; with no home barangay set, only all-barangay ones. |

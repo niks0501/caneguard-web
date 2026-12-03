@@ -3,10 +3,11 @@ import type { FormEvent } from "react";
 import { Check, RotateCcw, SlidersHorizontal } from "lucide-react";
 import { Button } from "../ui/Button";
 import { SelectFilter } from "../ui/FormControls";
-import { diseaseLabels, reviewStatusLabels } from "../../domain/report.metadata";
+import { diseaseLabels } from "../../domain/report.metadata";
+import { workflowStatusLabels, workflowStatusValues, type WorkflowStatus } from "../../domain/workflowStatus";
 import { knownBarangays } from "../../domain/locationScope";
 import type { FieldValidationFilters } from "../../domain/fieldValidation.types";
-import type { DiseaseKey, ReviewStatus } from "../../domain/report.types";
+import type { DiseaseKey } from "../../domain/report.types";
 
 interface FieldValidationFilterBarProps {
   applied: FieldValidationFilters;
@@ -27,11 +28,16 @@ export function FieldValidationFilterBar({
   const update = (changes: Partial<FieldValidationFilters>) =>
     setDraft((current) => ({ ...current, ...changes }));
   const isDirty = JSON.stringify(draft) !== JSON.stringify(applied);
+  // Dates that are the wrong way round swap when applied, and the bar says so.
+  const [swapNotice, setSwapNotice] = useState(false);
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    const inverted = Boolean(draft.dateFrom && draft.dateTo && draft.dateTo < draft.dateFrom);
+    setSwapNotice(inverted);
     onApply({
       ...draft,
+      ...(inverted ? { dateFrom: draft.dateTo, dateTo: draft.dateFrom } : {}),
       queue: applied.queue,
     });
   };
@@ -53,14 +59,14 @@ export function FieldValidationFilterBar({
       </SelectFilter>
       <SelectFilter
         label="Case Status"
-        value={draft.status ?? ""}
+        value={draft.workflowStatus ?? ""}
         onChange={(event) =>
-          update({ status: (event.target.value || undefined) as ReviewStatus | undefined })
+          update({ workflowStatus: (event.target.value || undefined) as WorkflowStatus | undefined, status: undefined })
         }
       >
         <option value="">Active cases (resolved hidden)</option>
-        {Object.entries(reviewStatusLabels).map(([value, label]) => (
-          <option value={value} key={value}>{label}</option>
+        {workflowStatusValues.map((value) => (
+          <option value={value} key={value}>{workflowStatusLabels[value]}</option>
         ))}
       </SelectFilter>
       <label className="select-filter">
@@ -68,7 +74,6 @@ export function FieldValidationFilterBar({
         <input
           type="date"
           value={draft.dateFrom ?? ""}
-          max={draft.dateTo}
           onChange={(event) => update({ dateFrom: event.target.value || undefined })}
         />
       </label>
@@ -77,10 +82,11 @@ export function FieldValidationFilterBar({
         <input
           type="date"
           value={draft.dateTo ?? ""}
-          min={draft.dateFrom}
           onChange={(event) => update({ dateTo: event.target.value || undefined })}
         />
       </label>
+
+      {swapNotice ? <p className="field-validation-filter-bar__hint" role="status">From was later than To, so the two dates were swapped.</p> : null}
 
       <details className="field-validation-filter-bar__more">
         <summary>

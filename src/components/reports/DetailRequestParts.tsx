@@ -15,6 +15,7 @@ import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { TextArea } from "../ui/FormControls";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 
 const MESSAGE_LIMIT = 500;
@@ -102,7 +103,7 @@ export function AskReporterModal({
       isDirty={dirty}
       footer={
         <>
-          <Button type="button" variant="secondary" disabled={create.isPending} onClick={close}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={create.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(dirty)) close(); }}>Cancel</Button>
           <Button type="button" disabled={create.isPending || missing.length === 0} onClick={send}>
             {create.isPending ? "Sending..." : "Send request"}
           </Button>

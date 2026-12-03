@@ -12,6 +12,7 @@ import { useRecordHarvestOutcome } from "../../hooks/useHarvestOutcome";
 import { cropYearOf, formatTonnes } from "../../lib/caneFormat";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 
 const sourceOptions: Record<HarvestSource, string> = {
   weight_ticket: "Weight tickets",
@@ -40,6 +41,9 @@ export function HarvestOutcomeDialog({
   fields,
   existing,
   truckloadTonnes,
+  fieldNumber,
+  harvestedFieldIds = [],
+  defaultFieldSurveyId,
   onClose,
 }: {
   reportId: string;
@@ -48,11 +52,17 @@ export function HarvestOutcomeDialog({
   existing?: HarvestOutcome;
   /** The truckload value in force now, only for the live tonnes preview. */
   truckloadTonnes: number | null;
+  /** The field's number as the case shows it, so a list that is a subset never renumbers from 1. */
+  fieldNumber?: (field: CaneField) => number;
+  /** Fields that already have a harvest on this case; another crop year can still be recorded for them. */
+  harvestedFieldIds?: number[];
+  /** The field to start on when exactly one still has no harvest. */
+  defaultFieldSurveyId?: number;
   onClose: () => void;
 }) {
   const correcting = existing !== undefined;
   const save = useRecordHarvestOutcome(reportId);
-  const [fieldId, setFieldId] = useState<number | undefined>(existing?.fieldSurveyId ?? (fields.length === 1 ? fields[0].fieldSurveyId : undefined));
+  const [fieldId, setFieldId] = useState<number | undefined>(existing?.fieldSurveyId ?? (fields.length === 1 ? fields[0].fieldSurveyId : defaultFieldSurveyId));
   const [unit, setUnit] = useState<HarvestUnit>(existing?.enteredUnit ?? "tonnes");
   const [amount, setAmount] = useState(existing ? String(existing.enteredAmount) : "");
   const [date, setDate] = useState(existing?.harvestDate ?? "");
@@ -132,7 +142,7 @@ export function HarvestOutcomeDialog({
       disabled={save.isPending}
       footer={(
         <>
-          <Button type="button" variant="secondary" disabled={save.isPending} onClick={onClose}>{conflict ? "Close" : "Cancel"}</Button>
+          <Button type="button" variant="secondary" disabled={save.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(dirty && conflict === null)) onClose(); }}>{conflict ? "Close" : "Cancel"}</Button>
           <Button type="submit" form="harvest-outcome-form" disabled={save.isPending || conflict !== null}>
             {save.isPending ? "Saving..." : correcting ? "Save correction" : "Save harvest"}
           </Button>
@@ -147,7 +157,7 @@ export function HarvestOutcomeDialog({
               <option value="">Choose a field</option>
               {fields.map((field, index) => (
                 <option key={field.lineageRootId} value={field.fieldSurveyId}>
-                  Field {index + 1}{field.plotHectares !== null ? ` · ${field.plotHectares.toFixed(4)} ha` : ""}
+                  Field {fieldNumber ? fieldNumber(field) : index + 1}{field.plotHectares !== null ? ` · ${field.plotHectares.toFixed(4)} ha` : ""}{harvestedFieldIds.includes(field.fieldSurveyId) ? " · harvest recorded (another crop year)" : ""}
                 </option>
               ))}
             </select>

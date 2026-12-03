@@ -363,7 +363,7 @@ describe("CaseReviewPage", () => {
       <Route path={`/reports/${report.uuid}`} element={<CaseReviewPage />} />
       <Route path="/reports/next-a" element={<Destination />} />
     </Routes></MemoryRouter>);
-    expect(screen.getByText(/Loaded position 3/)).toHaveTextContent("1 more in queue");
+    expect(screen.getByText(/Case 3 in this list/)).toHaveTextContent("1 more after this one");
     await user.click(screen.getByRole("link", { name: "Next case" }));
     const nextQueue = JSON.parse(screen.getByTestId("next-queue").textContent!).reviewQueue;
     expect(nextQueue.reviewedIds).toEqual(["already-reviewed"]);
@@ -374,14 +374,14 @@ describe("CaseReviewPage", () => {
     render(<MemoryRouter initialEntries={[{ pathname: `/reports/${report.uuid}`, state: { reviewQueue: {
       returnTo: "/reports", filters: {}, remainingIds: [], reviewedIds: [], snapshotTruncated,
     } } }]}><Routes><Route path="/reports/:reportId" element={<CaseReviewPage />} /></Routes></MemoryRouter>);
-    expect(screen.getByText("0 more in queue")).toBeInTheDocument();
+    expect(screen.getByText("Last one in this list")).toBeInTheDocument();
     expect(screen.queryByText(/left in Review/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next case" })).not.toBeInTheDocument();
   });
 
-  it("shows zero loaded cases without queue context", () => {
+  it("shows no queue line when the case is opened directly, instead of '0 more in queue'", () => {
     renderPage();
-    expect(screen.getByText("0 more in queue")).toBeInTheDocument();
+    expect(screen.queryByText(/more in queue|more after this one|in this list/)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Next case" })).not.toBeInTheDocument();
   });
 
@@ -394,7 +394,7 @@ describe("CaseReviewPage", () => {
         <Routes><Route path="/reports/:reportId" element={<CaseReviewPage />} /></Routes>
       </MemoryRouter>,
     );
-    expect(screen.getByText(/2 more in queue/)).toBeInTheDocument();
+    expect(screen.getByText(/2 more after this one/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Next case" })).toHaveAttribute("href", "/reports/next-a");
     expect(screen.getByText("Not provided: variety, crop age, cane class")).toBeInTheDocument();
     expect(screen.queryByText("Crop age")).not.toBeInTheDocument();
@@ -944,7 +944,7 @@ describe("CaseReviewPage", () => {
     const header = screen.getByRole("banner");
     expect(within(header).getByRole("heading", { level: 1, name: report.referenceCode })).toBeInTheDocument();
     expect(within(header).getByText(`Reported by ${report.submittedByName}`)).toBeInTheDocument();
-    expect(within(header).getByText("0 more in queue")).toBeInTheDocument();
+    expect(within(header).queryByText(/more in queue|more after this one/)).not.toBeInTheDocument();
     expect(within(header).getByRole("button", { name: "More" })).toBeInTheDocument();
     expect(within(header).queryByRole("link", { name: "Print case summary" })).not.toBeInTheDocument();
   });
@@ -1602,7 +1602,6 @@ describe("CaseReviewPage", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     const modal = screen.getByRole("form", { name: "Report Evidence Review" });
     await user.click(within(modal).getByRole("button", { name: "Next" }));
-    await user.click(within(modal).getByRole("button", { name: "Confirm decision" }));
 
     expect(screen.getAllByText(/Select a Field Inspector before saving/i).length).toBeGreaterThan(0);
     expect(mutateAsync).not.toHaveBeenCalled();
@@ -1654,7 +1653,6 @@ describe("CaseReviewPage", () => {
       "unable_to_verify",
     );
     await user.click(within(modal).getByRole("button", { name: "Next" }));
-    await user.click(within(modal).getByRole("button", { name: "Confirm decision" }));
 
     expect(
       screen.getAllByText(/Add a note explaining why/i).length,
@@ -1677,7 +1675,6 @@ describe("CaseReviewPage", () => {
       "unable_to_verify",
     );
     await user.click(within(modal).getByRole("button", { name: "Next" }));
-    await user.click(within(modal).getByRole("button", { name: "Confirm decision" }));
 
     // The draft remains inline with its validation message; nothing is sent.
     expect(
@@ -1804,7 +1801,6 @@ describe("CaseReviewPage", () => {
       target: { value: "x".repeat(1001) },
     });
     await user.click(within(modal).getByRole("button", { name: "Next" }));
-    await user.click(within(modal).getByRole("button", { name: "Confirm decision" }));
 
     // The draft remains inline with its note-length error.
     expect(
@@ -1966,16 +1962,10 @@ describe("CaseReviewPage", () => {
     const user = userEvent.setup();
     renderPage();
 
-    // Moving to the action's fields never shows validation messages; they wait for Save.
+    // Next stays put and names what is missing before the reviewer can move on.
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByRole("heading", { name: "Action details" })).toBeInTheDocument();
-    expect(screen.queryByText("Choose what should happen next.")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(screen.getByRole("heading", { name: "Choose Action" })).toBeInTheDocument();
     expect(screen.getByText("Choose what should happen next.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Back" }));
     await chooseAdvisory(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     const summary = screen.getByRole("region", { name: "Review Summary" });
@@ -2387,7 +2377,6 @@ describe("CaseReviewPage", () => {
 
     // A closed case must be reopened by the same save that assigns the visit.
     await user.click(within(modal).getByRole("button", { name: "Next" }));
-    await user.click(within(modal).getByRole("button", { name: "Confirm decision" }));
     expect(
       within(modal).getByText(/Reopen the case before assigning/i),
     ).toBeInTheDocument();

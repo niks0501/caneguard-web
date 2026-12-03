@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Report;
 use App\Models\ReportAerialAnalysis;
+use App\Models\SecurityAudit;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -123,6 +124,7 @@ class ReportAerialAnalysisTest extends TestCase
         $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => true])->assertStatus(409);
 
         config(['caneguard.aerial.enabled' => true]);
+        $this->readyServer();
         $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => true])
             ->assertOk()
             ->assertJsonPath('data.installed', true)
@@ -130,7 +132,36 @@ class ReportAerialAnalysisTest extends TestCase
         $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => false])
             ->assertOk()
             ->assertJsonPath('data.enabled', false);
+        $this->assertSame(2, SecurityAudit::query()->where('action', SecurityAudit::ACTION_AERIAL_SWITCH)->where('outcome', SecurityAudit::OUTCOME_SUCCESS)->count());
         $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => 'maybe'])->assertUnprocessable();
+    }
+
+    public function test_the_switch_refuses_to_turn_on_while_the_model_or_storage_is_not_ready_and_audits_it(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin, 'web');
+        config(['caneguard.aerial.enabled' => true, 'caneguard.aerial.model_path' => '/missing/model.onnx']);
+
+        $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => true])
+            ->assertUnprocessable()
+            ->assertJsonPath('code', 'AERIAL_NOT_READY');
+        $this->assertFalse((bool) DB::table('feature_switches')->where('name', 'aerial_analysis')->value('enabled'));
+        $audit = SecurityAudit::query()->where('action', SecurityAudit::ACTION_AERIAL_SWITCH)->sole();
+        $this->assertSame(SecurityAudit::OUTCOME_FAILURE, $audit->outcome);
+        $this->assertSame($admin->id, $audit->actor_id);
+        $this->assertFalse($audit->metadata['model_configured']);
+
+        // Turning it off never needs the model.
+        $this->putJson('/api/v1/admin/aerial-analysis', ['enabled' => false])->assertOk();
+    }
+
+    /** A readable model file and a writable private folder, as a finished install has them. */
+    private function readyServer(): void
+    {
+        $model = tempnam(sys_get_temp_dir(), 'aerial-model');
+        $this->assertNotFalse($model);
+        config(['caneguard.aerial.model_path' => $model]);
+        Storage::disk('local')->makeDirectory('aerial');
     }
 
     public function test_only_admins_reach_the_aerial_switch(): void

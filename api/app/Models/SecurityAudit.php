@@ -63,6 +63,8 @@ class SecurityAudit extends Model
 
     public const ACTION_FARMER_REQUESTS_EXPORT = 'farmer_requests_export';
 
+    public const ACTION_AERIAL_SWITCH = 'aerial_switch_changed';
+
     public $timestamps = false;
 
     /**

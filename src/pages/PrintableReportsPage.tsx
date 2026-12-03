@@ -32,7 +32,7 @@ export function PrintableReportsPage() {
   return (
     <PageContent className="reports-page">
       <PageHeader
-        title="Reports"
+        title="Weekly Reports"
         description="Weekly 5-disease and RSSI packages are built automatically each week for verification and Gmail hand-off."
       />
       <div className="report-entries report-entries--two" role="group" aria-label="Report workspace">

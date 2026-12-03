@@ -164,7 +164,7 @@ describe("SubmittedReportsPage", () => {
     expect(screen.getByRole("heading", { name: "Field visits" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "RSSI" })).toHaveAttribute(
       "href",
-      "/monitoring?concern=rssi&view=register",
+      "/reports?concern=rssi",
     );
     expect(screen.getByRole("columnheader", { name: "Case" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Affected Area" })).toBeInTheDocument();
@@ -305,7 +305,7 @@ describe("SubmittedReportsPage", () => {
     renderPage("/reports?status=submitted_unverified&workflow_status=field_validation");
 
     await user.click(screen.getByText("Export"));
-    await user.click(screen.getByRole("button", { name: "Printable reports" }));
+    await user.click(screen.getByRole("button", { name: "Weekly Reports" }));
 
     const location = screen.getByTestId("location");
     expect(location).toHaveTextContent("type=custom");

@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Image as ImageIcon } from "lucide-react";
 import { formatCalendarDate, formatDateTime } from "../../lib/formatters";
 import { manilaDateAt } from "../../domain/reportingTime";
 import { followUpDateError } from "../../domain/followUp";
@@ -7,22 +6,12 @@ import { followUpOutcomeLabels } from "../../domain/report.metadata";
 import type { DiseaseReport, FieldValidationAssignment } from "../../domain/report.types";
 import { useFieldReporters } from "../../hooks/useFieldReporters";
 import { useUpdateValidationRound, useWithdrawValidationRound } from "../../hooks/useReports";
+import { DetailField } from "../layout/Page";
+import { BeforeAfterPanels } from "./BeforeAfterPanels";
 import { Button } from "../ui/Button";
 import { ClampedText } from "../ui/ClampedText";
 import { SelectFilter } from "../ui/FormControls";
 import { ballInCourt, roundErrorMessage, roundStatus, roundStatusLabels, roundsOf } from "./followUpRounds";
-
-function RoundPhoto({ url, alt }: { url: string | null | undefined; alt: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!url) return <p className="before-after__none">Fresh photo not provided</p>;
-  return <>
-    <div className="before-after__photo follow-up-round__photo">
-      {failed ? <div className="evidence-thumbnail evidence-thumbnail--empty" role="img" aria-label="Visit photo not shown"><ImageIcon aria-hidden="true" /></div>
-        : <img src={url} alt={alt} loading="lazy" onError={() => setFailed(true)} />}
-    </div>
-    {failed ? <a className="table-action" href={url} target="_blank" rel="noreferrer">Open authorized photo</a> : null}
-  </>;
-}
 
 function ActiveRoundControls({ report, round, locked }: { report: DiseaseReport; round: FieldValidationAssignment; locked: boolean }) {
   const inspectors = useFieldReporters();
@@ -95,7 +84,6 @@ function ActiveRoundControls({ report, round, locked }: { report: DiseaseReport;
 function RoundBody({ report, round, locked }: { report: DiseaseReport; round: FieldValidationAssignment; locked: boolean }) {
   const status = roundStatus(round);
   const completion = round.completion;
-  const outcome = completion?.followUpOutcome ? followUpOutcomeLabels[completion.followUpOutcome] : null;
   return <div className="follow-up-round__body">
     {round.advisory && (round.advisory.title || round.advisory.content || round.advisory.reviewerNotes) ? <section className="follow-up-round__step" aria-label="Advice sent">
       <h4>Advice sent{round.advisory.sentAt ? ` · ${formatDateTime(round.advisory.sentAt)}` : ""}</h4>
@@ -113,11 +101,9 @@ function RoundBody({ report, round, locked }: { report: DiseaseReport; round: Fi
     </section>
     {completion ? <section className="follow-up-round__step" aria-label="Visit result">
       <h4>Visit returned{completion.visitedAt ? ` · ${formatDateTime(completion.visitedAt)}` : ""}</h4>
-      <p>Outcome: <span className="summary-tag">{outcome ?? "Not provided"}</span></p>
-      <p><strong>Finding</strong> <ClampedText text={completion.fieldFinding} /></p>
-      <p><strong>Observation</strong> <ClampedText text={completion.fieldObservation} /></p>
-      <RoundPhoto url={completion.freshPhoto?.available ? completion.freshPhoto.roundUrl ?? completion.freshPhoto.url : null}
-        alt={`Round ${round.roundNumber ?? 1} visit photo for ${report.referenceCode}`} />
+      <dl className="before-after__rows"><DetailField label="Action taken">{completion.actionTaken || "Not provided"}</DetailField></dl>
+      <BeforeAfterPanels report={report} completion={completion} assignee={round.assignee}
+        photoAlt={`Round ${round.roundNumber ?? 1} visit photo for ${report.referenceCode}`} />
     </section> : null}
     {status === "active" ? <ActiveRoundControls report={report} round={round} locked={locked} /> : null}
   </div>;

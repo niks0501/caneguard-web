@@ -346,6 +346,7 @@ class FarmerBroadcastTest extends TestCase
         $this->getJson('/api/v1/farmer-broadcasts')
             ->assertOk()
             ->assertJsonPath('meta.total_verified_farmers', 4)
+            ->assertJsonPath('meta.unhomed_farmers', 1)
             ->assertJsonPath('meta.barangay_counts', [
                 'Aga' => 2,
                 'Banilad' => 1,

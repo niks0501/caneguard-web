@@ -76,14 +76,14 @@ describe("TodoPage", () => {
   });
 
   it("shows the detail-request chip on a card only when one applies", () => {
-    vi.mocked(useReportsQueue).mockImplementation(() => result([
+    vi.mocked(useReportsQueue).mockImplementation((filters) => result(filters?.queue === "needs_review" ? [
       { ...report("asked", null, "unassigned"), detailRequestFlag: "requested" },
       { ...report("answered", null, "unassigned"), detailRequestFlag: "received" },
       report("plain", null, "unassigned"),
-    ]));
+    ] : []));
     render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
 
-    const review = screen.getByRole("region", { name: "Review" });
+    const review = screen.getByRole("region", { name: "New to Review" });
     expect(within(review).getByText("Details requested")).toBeInTheDocument();
     expect(within(review).getByText("Details received")).toBeInTheDocument();
     expect(within(review).getAllByText(/^Details (requested|received)$/)).toHaveLength(2);
@@ -95,29 +95,34 @@ describe("TodoPage", () => {
     expect(screen.getByRole("heading", { level: 1, name: "To do" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent?.trim())).toEqual([
-      "Review", "Send someone", "Visit overdue", "Decide",
+      "New to Review", "Needs Inspector", "Overdue Visits", "Visit Returned — Decide",
     ]);
 
-    const review = screen.getByRole("region", { name: "Review" });
+    const review = screen.getByRole("region", { name: "New to Review" });
     expect(within(review).getByText("CG-fresh")).toBeInTheDocument();
     expect(within(review).getByText("Not visited")).toBeInTheDocument();
     expect(within(review).queryByText(/No field visit has been recorded/)).not.toBeInTheDocument();
     expect(within(review).getAllByRole("link", { name: "Review" }).some((link) => link.getAttribute("href") === "/reports/fresh")).toBe(true);
-    expect(within(review).getByText("CG-worsened")).toBeInTheDocument();
+    // A returned visit is decided, not reviewed: it is in exactly one lane.
+    expect(within(review).queryByText("CG-worsened")).not.toBeInTheDocument();
 
-    const send = screen.getByRole("region", { name: "Send someone" });
-    expect(within(send).getByRole("link", { name: "Send someone" })).toHaveAttribute(
+    const send = screen.getByRole("region", { name: "Needs Inspector" });
+    expect(within(send).getByRole("link", { name: "Assign inspector" })).toHaveAttribute(
       "href",
       "/monitoring?view=field-operations&report=unassigned",
     );
 
-    const overdue = screen.getByRole("region", { name: "Visit overdue" });
+    const overdue = screen.getByRole("region", { name: "Overdue Visits" });
+    expect(within(overdue).getByRole("link", { name: "Reschedule / Reassign" })).toHaveAttribute(
+      "href",
+      "/monitoring?view=field-operations&report=overdue",
+    );
     expect(within(overdue).getByRole("link", { name: "Open visit" })).toHaveAttribute(
       "href",
       "/monitoring?view=field-operations&report=overdue",
     );
 
-    const decide = screen.getByRole("region", { name: "Decide" });
+    const decide = screen.getByRole("region", { name: "Visit Returned — Decide" });
     expect(within(decide).getByText("CG-worsened")).toBeInTheDocument();
     expect(within(decide).getByText("CG-unable")).toBeInTheDocument();
     expect(within(decide).queryByText("CG-fresh")).not.toBeInTheDocument();
@@ -137,7 +142,7 @@ describe("TodoPage", () => {
     render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
 
     const summary = screen.getByLabelText("To do summary");
-    const lanes = { "Review": "review", "Send someone": "send", "Visit overdue": "overdue", "Decide": "decide" };
+    const lanes = { "New to Review": "review", "Needs Inspector": "inspector", "Overdue Visits": "overdue", "Visit Returned": "decide" };
     for (const [name, lane] of Object.entries(lanes)) {
       expect(within(summary).getByRole("link", { name: new RegExp(name) })).toHaveAttribute("href", `/todo#lane-${lane}`);
     }
@@ -150,7 +155,7 @@ describe("TodoPage", () => {
 
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(4);
     expect(screen.getByText("No new reports are waiting for review.")).toBeInTheDocument();
-    expect(screen.getByText("No reports are waiting for someone to be sent.")).toBeInTheDocument();
+    expect(screen.getByText("Every case that needs a visit has an inspector.")).toBeInTheDocument();
     expect(screen.getByText("No open visits are overdue.")).toBeInTheDocument();
     expect(screen.getByText("No completed visits are waiting for a decision.")).toBeInTheDocument();
   });
@@ -169,14 +174,14 @@ describe("TodoPage", () => {
 
     render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
 
-    const decide = screen.getByRole("region", { name: "Decide" });
+    const decide = screen.getByRole("region", { name: "Visit Returned — Decide" });
     expect(within(decide).getByText("1", { selector: ".needs-assessment-count" })).toBeInTheDocument();
     expect(within(decide).queryByText(/1 of 137/)).not.toBeInTheDocument();
     // The boundary is stated once for the queue, not once per lane it feeds.
-    expect(screen.getAllByText(/The Review and Decide queue loaded the first 2 of 137 matching cases/)).toHaveLength(1);
-    const review = screen.getByRole("region", { name: "Review" });
-    expect(within(review).getByText("2", { selector: ".needs-assessment-count" })).toBeInTheDocument();
-    expect(within(review).queryByText(/2 of 137/)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/The New to Review and Visit Returned queue loaded the first 2 of 137 matching cases/)).toHaveLength(1);
+    const review = screen.getByRole("region", { name: "New to Review" });
+    expect(within(review).getByText("1", { selector: ".needs-assessment-count" })).toBeInTheDocument();
+    expect(within(review).queryByText(/1 of 137/)).not.toBeInTheDocument();
   });
 
   it("does not describe a bounded queue when the list could not be loaded", () => {
@@ -199,6 +204,7 @@ describe("TodoPage", () => {
       if (filters?.queue === "needs_review") {
         return result([], { isError: true, data: undefined }, { total: 0 });
       }
+      if (filters?.queue === "follow_up_due") return result([report("overdue", null, "unassigned")]);
       return result([report("unassigned", null, "unassigned")]);
     });
 

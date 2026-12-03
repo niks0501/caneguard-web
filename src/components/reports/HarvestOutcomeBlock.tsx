@@ -78,7 +78,11 @@ export function HarvestOutcomeBlock({ reportId, caneValue }: { reportId: string;
       {dialog ? (
         <HarvestOutcomeDialog
           reportId={reportId}
-          fields={dialog.mode === "record" && unharvested.length > 0 ? unharvested : fields}
+          // Every field stays choosable: a field with a harvest can still take another crop year.
+          fields={fields}
+          fieldNumber={(field) => fields.findIndex((entry) => entry.lineageRootId === field.lineageRootId) + 1}
+          harvestedFieldIds={fields.filter((field) => !unharvested.includes(field)).map((field) => field.fieldSurveyId)}
+          defaultFieldSurveyId={unharvested.length === 1 ? unharvested[0].fieldSurveyId : undefined}
           existing={dialog.mode === "correct" ? dialog.harvest : undefined}
           truckloadTonnes={truckloadTonnes}
           onClose={() => setDialog(null)}

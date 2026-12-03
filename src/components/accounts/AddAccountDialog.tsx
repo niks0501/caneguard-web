@@ -7,6 +7,8 @@ import { knownBarangays } from "../../domain/locationScope";
 import { Button } from "../ui/Button";
 import { PasswordInput } from "../ui/FormControls";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
+import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 
 const emptyForm = { name: "", email: "", role: "reviewer" as NewAccountRole, password: "", barangay: "" };
 const nextSteps: Record<NewAccountRole, string> = {
@@ -24,11 +26,17 @@ export function AddAccountDialog({ onCreated }: { onCreated: (notice: string) =>
   const [error, setError] = useState("");
   const id = "add-account";
   const update = (patch: Partial<typeof emptyForm>) => setForm(current => ({ ...current, ...patch }));
+  // Typed details are unsaved work: Cancel, Escape and in-app navigation ask before dropping them.
+  const dirty = open && !pending && (form.name !== "" || form.email !== "" || form.role !== emptyForm.role || form.barangay !== "");
+  useUnsavedWorkGuard(dirty);
   function close() {
     if (pending) return;
     setOpen(false);
     setForm(emptyForm);
     setError("");
+  }
+  function cancel() {
+    if (confirmDiscardUnsavedChanges(dirty)) close();
   }
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -55,13 +63,13 @@ export function AddAccountDialog({ onCreated }: { onCreated: (notice: string) =>
   }
   return <>
     <Button onClick={() => setOpen(true)}>Add account</Button>
-    <Modal id={id} title="Add account" open={open} onClose={close} disabled={pending}>
+    <Modal id={id} title="Add account" open={open} onClose={close} isDirty={dirty} disabled={pending}>
       <form className="settings-form" onSubmit={submit}>
         {error ? <p id={`${id}-error`} role="alert">{error}</p> : null}
         <label className="settings-field"><span>Full name</span>
           <input type="text" autoComplete="off" value={form.name} required maxLength={255} disabled={pending} onChange={event => update({ name: event.target.value })} />
         </label>
-        <label className="settings-field"><span>Work email</span>
+        <label className="settings-field"><span>{form.role === "farmer" ? "Email" : "Work email"}</span>
           <input type="email" autoComplete="off" value={form.email} required maxLength={255} disabled={pending} onChange={event => update({ email: event.target.value })} />
         </label>
         <label className="settings-field"><span>Role</span>
@@ -82,7 +90,7 @@ export function AddAccountDialog({ onCreated }: { onCreated: (notice: string) =>
           <PasswordInput autoComplete="current-password" value={form.password} required maxLength={255} disabled={pending} aria-invalid={Boolean(error)} aria-describedby={error ? `${id}-error` : undefined} onChange={event => update({ password: event.target.value })} />
         </label>
         <div className="accounts-actions">
-          <Button type="button" variant="secondary" disabled={pending} onClick={close}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={pending} onClick={cancel}>Cancel</Button>
           <Button type="submit" disabled={pending || !form.name.trim() || !form.email.trim() || !form.password}>{pending ? "Creating…" : "Create account"}</Button>
         </div>
       </form>
