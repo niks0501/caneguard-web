@@ -7,7 +7,7 @@ import { env } from "../../config/env";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
-import { listSchema, type ReportVersion } from "./weeklyReportHistory";
+import { listSchema, type ReportVersion } from "./weeklyReportHistoryData";
 
 const diseases = [["", "All five classes"], ["healthy", "Healthy"], ["rssi", "RSSI"], ["mosaic", "Sugarcane Mosaic"], ["rust", "Sugarcane Rust"], ["smut", "Sugarcane Smut"]];
 

@@ -7,7 +7,7 @@ import { useAuth } from "../../auth/useAuth";
 import { recentManilaIsoWeeks } from "../../domain/reportingTime";
 import { server } from "../../test/server";
 import { WeeklyReportHistory } from "./WeeklyReportHistory";
-import { versionSchema, versionTimeline, weekStatus } from "./weeklyReportHistory";
+import { versionSchema, versionTimeline, weekStatus } from "./weeklyReportHistoryData";
 
 vi.mock("../../auth/useAuth", () => ({ useAuth: vi.fn() }));
 const base = "http://localhost:8000/api/v1/district-reports";

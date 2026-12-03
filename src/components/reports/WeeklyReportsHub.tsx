@@ -34,7 +34,7 @@ import {
   weekStatusLabels,
   type AutomationStatus,
   type ReportVersion,
-} from "./weeklyReportHistory";
+} from "./weeklyReportHistoryData";
 
 const diseaseClasses = [
   { key: "healthy", label: "Healthy", color: "var(--kpi-band-1)" },

@@ -1,12 +1,17 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { paginatedReportsDto } from "../test/fixtures";
 import { server } from "../test/server";
 import { setAuthSessionHint } from "./authSession";
 
 const baseUrl = "http://localhost:8000";
+
+// Compile the lazy application graph before timing individual auth interactions.
+beforeAll(async () => {
+  await Promise.all([import("../app/AppProviders"), import("../App")]);
+});
 const healthyApiResponse = {
   data: {
     status: "ok",
