@@ -76,6 +76,21 @@ describe("NotificationList grouping", () => {
     expect(screen.getByRole("button", { name: /^Unread\. Title b/ })).toBeInTheDocument();
   });
 
+  it("offers Mark as read on a collapsed group with any unread member and applies it to every member", async () => {
+    const user = userEvent.setup();
+    const { actions } = renderList(group);
+
+    // The head ("c") is read but the group is unread, so the menu must not say "Mark as unread".
+    await user.click(screen.getByRole("button", { name: /More actions for Title c/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Mark as read" }));
+
+    expect(actions.setRead).toHaveBeenCalledTimes(1);
+    const [members, isRead] = vi.mocked(actions.setRead).mock.calls[0];
+    expect(members.map((m) => m.id)).toEqual(["c", "b", "a"]);
+    expect(isRead).toBe(true);
+    expect(actions.toggleRead).not.toHaveBeenCalled();
+  });
+
   it("never collapses items that are not tied to a case", () => {
     renderList([
       item("x", { groupKey: "event:weekly_report_reminder", caseUuid: null }),

@@ -71,4 +71,39 @@ describe("weekly reporting schedule settings", () => {
     });
     expect(screen.getByLabelText("Current password")).toHaveValue("");
   });
+
+  it("keeps an unset reminder unset when only auto-generation changes", async () => {
+    let body: Record<string, unknown> | undefined;
+    server.use(
+      http.get(url, () => HttpResponse.json({
+        data: { reminder_day: null, reminder_time: null, auto_generate_enabled: true, auto_generate_day: 1, auto_generate_time: "06:00", timezone: "Asia/Manila", can_manage: true },
+      })),
+      http.put(url, async ({ request }) => { body = (await request.json()) as Record<string, unknown>; return HttpResponse.json({ data: {} }); }),
+    );
+    const user = userEvent.setup();
+    show();
+    await screen.findByRole("button", { name: "Save reporting schedule" });
+    await user.type(screen.getByRole("textbox", { name: "Office decision reference" }), "synthetic-office-reference");
+    await user.type(screen.getByLabelText("Current password"), "synthetic-password");
+    await user.click(screen.getByRole("button", { name: "Save reporting schedule" }));
+    await screen.findByText(/Reporting schedule saved/);
+    expect(body).not.toHaveProperty("reminder_day");
+    expect(body).not.toHaveProperty("reminder_time");
+  });
+
+  it("shows the server's validation message when a save is refused", async () => {
+    server.use(
+      http.get(url, () => HttpResponse.json({
+        data: { reminder_day: null, reminder_time: null, auto_generate_enabled: true, auto_generate_day: 1, auto_generate_time: "06:00", timezone: "Asia/Manila", can_manage: true },
+      })),
+      http.put(url, () => HttpResponse.json({ message: "invalid", errors: { auto_generate_time: ["Pick a time between 5:00 AM and 9:00 PM."] } }, { status: 422 })),
+    );
+    const user = userEvent.setup();
+    show();
+    await screen.findByRole("button", { name: "Save reporting schedule" });
+    await user.type(screen.getByRole("textbox", { name: "Office decision reference" }), "synthetic-office-reference");
+    await user.type(screen.getByLabelText("Current password"), "synthetic-password");
+    await user.click(screen.getByRole("button", { name: "Save reporting schedule" }));
+    expect(await screen.findByText(/Pick a time between 5:00 AM and 9:00 PM/)).toBeInTheDocument();
+  });
 });

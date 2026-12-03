@@ -397,6 +397,20 @@ describe("NotificationsPage", () => {
       expect(checkbox("n-01")).not.toBeChecked();
     });
 
+    it("Undo of mark-read leaves rows that were already read alone", async () => {
+      bind([item(1), item(2, { isRead: true, readAt: "2026-11-28T09:00:00.000Z" }), item(3)]);
+      const user = userEvent.setup();
+      renderPage("/notifications", { toasts: true });
+      await waitFor(() => expect(rowIds()).toHaveLength(3));
+
+      await user.click(checkbox("n-01"));
+      await user.click(checkbox("n-02"));
+      await user.click(screen.getByRole("button", { name: "Mark read" }));
+      await user.click(await screen.findByRole("button", { name: "Undo" }));
+
+      expect(notificationsRepository.bulkUpdateNotifications).toHaveBeenLastCalledWith(["n-01"], "unread");
+    });
+
     it("archives the batch with one Undo toast that restores only what succeeded", async () => {
       bind([item(1), item(2), item(3)]);
       const user = userEvent.setup();

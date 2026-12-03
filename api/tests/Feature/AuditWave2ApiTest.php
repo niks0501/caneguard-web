@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Notifications\CreateLifecycleNotifications;
+use App\Actions\Reports\BuildMonthlyReportSummary;
 use App\Actions\Reports\QueryReports;
 use App\Models\DistrictMembership;
 use App\Models\FieldValidationAssignment;
@@ -237,5 +239,33 @@ class AuditWave2ApiTest extends TestCase
         $uuids = $this->getJson('/api/v1/field-reporters')->assertOk()->json('data.*.uuid');
         $this->assertContains($this->inspector->uuid, $uuids);
         $this->assertNotContains($inactive->uuid, $uuids);
+    }
+
+    public function test_bug16_monthly_requiring_validation_counts_only_open_cases(): void
+    {
+        $when = now()->startOfMonth()->addDays(2);
+        $open = $this->report(['field_validation_state' => Report::FIELD_VALIDATION_STATE_ASSIGNED, 'submitted_at' => $when]);
+        $closed = $this->report(['field_validation_state' => Report::FIELD_VALIDATION_STATE_ASSIGNED, 'case_state' => Report::CASE_STATE_CLOSED, 'submitted_at' => $when]);
+
+        $summary = app(BuildMonthlyReportSummary::class)
+            ->buildFromQuery(Report::query()->whereKey([$open->getKey(), $closed->getKey()]), $when->format('Y-m'));
+
+        $this->assertSame(1, $summary['field_validation_counts']['requiring_validation']);
+    }
+
+    public function test_bug04_the_closure_notice_skips_an_inspector_whose_round_was_withdrawn(): void
+    {
+        $report = $this->report();
+        $this->round($report, ['closed_at' => now(), 'closed_reason' => FieldValidationAssignment::CLOSED_WITHDRAWN]);
+
+        app(CreateLifecycleNotifications::class)->officeReviewCompleted($report->refresh());
+
+        $this->assertSame(0, $this->inspector->notifications()->count());
+
+        // Control: an inspector still holding a round does hear the closure.
+        $held = $this->report();
+        $this->round($held);
+        app(CreateLifecycleNotifications::class)->officeReviewCompleted($held->refresh());
+        $this->assertGreaterThan(0, $this->inspector->notifications()->count());
     }
 }

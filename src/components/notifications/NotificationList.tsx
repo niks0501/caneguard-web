@@ -170,7 +170,7 @@ export function NotificationRow({
             label: unread ? "Mark as read" : "Mark as unread",
             onSelect: () =>
               groupItems && groupItems.length > 1
-                ? actions.setRead(groupItems, !unread)
+                ? actions.setRead(groupItems, unread)
                 : actions.toggleRead(notification),
           },
           {
