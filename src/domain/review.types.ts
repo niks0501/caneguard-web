@@ -38,7 +38,9 @@ export interface ReportReviewInput {
   // Kept for older Web clients while the independent lifecycle contract rolls
   // out. New callers should use the fields below.
   status?: Exclude<ReviewStatus, "submitted_unverified">;
+  /** A blank or omitted note never clears the saved one; send `clearNotes` to remove it on purpose. */
   notes?: string | null;
+  clearNotes?: boolean;
   authorityClassifiedCondition?: AuthorityClassifiedCondition | null;
   verificationOutcome?: VerificationOutcome;
   actionTaken?: ActionTaken | null;

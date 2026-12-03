@@ -148,7 +148,14 @@ class FarmerInquiryController extends Controller
                 'kind' => $advisory !== null ? FarmerInquiryReply::KIND_ADVICE : FarmerInquiryReply::KIND_NOTE,
                 'advisory_id' => $advisory?->id,
                 'advisory_title' => $advisory?->title,
-                'body' => $body !== '' ? $body : (string) $advisory?->content,
+                // Both are kept: the advisory wording is frozen, the note is the officer's own.
+                'advisory_content_snapshot' => $advisory?->content,
+                'officer_note' => $body !== '' ? $body : null,
+                // Combined text for older mobile builds that only render `body`.
+                'body' => collect([$advisory?->content, $body])
+                    ->map(fn ($part) => trim((string) $part))
+                    ->filter()
+                    ->implode("\n\n"),
             ]);
             $locked->forceFill([
                 'status' => FarmerInquiry::STATUS_REPLIED,

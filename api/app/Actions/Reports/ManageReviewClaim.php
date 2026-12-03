@@ -45,13 +45,13 @@ class ManageReviewClaim
 
             $now = now()->utc();
             $mine = (int) $locked->review_claimed_by_id === (int) $actor->getKey();
-            $locked->forceFill([
+            Report::withoutTimestamps(fn () => $locked->forceFill([
                 'review_claimed_by_id' => $actor->getKey(),
                 'review_claimed_at' => $mine && $locked->review_claimed_at && $locked->review_claim_expires_at?->isFuture()
                     ? $locked->review_claimed_at
                     : $now,
                 'review_claim_expires_at' => $now->copy()->addSeconds(self::TTL_SECONDS),
-            ])->saveQuietly();
+            ])->saveQuietly());
 
             return ['report' => $locked, 'held' => true];
         });
@@ -81,7 +81,7 @@ class ManageReviewClaim
                         'review_handoff_at' => now()->utc(),
                     ];
                 }
-                $locked->forceFill($update)->saveQuietly();
+                Report::withoutTimestamps(fn () => $locked->forceFill($update)->saveQuietly());
             }
 
             return $locked;

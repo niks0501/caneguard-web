@@ -102,6 +102,9 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const [targetDate, setTargetDate] = useState(nextRoundDate(report, report.fieldValidationAssignment?.targetVisitDate ?? ""));
   // Always start a new review with blank notes so prior notes are never silently resubmitted.
   const [notes, setNotes] = useState("");
+  // Blank notes never clear the saved note; clearing is its own explicit opt-in.
+  const [clearNotes, setClearNotes] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
   // Follow-up visit: hidden until the reviewer asks for it, saved atomically with the advisory.
   const [followUpOn, setFollowUpOn] = useState(false);
   const [followUpInspectorUuid, setFollowUpInspectorUuid] = useState("");
@@ -347,7 +350,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     const input: ReportReviewInput = {
       authorityClassifiedCondition: classification,
       verificationOutcome: effectiveVerification,
-      notes: notes.trim(),
+      ...(notes.trim() ? { notes: notes.trim() } : clearNotes ? { clearNotes: true } : {}),
       expectedVersion,
       ...(action === "support" ? {
         actionTaken: support === "advisory" ? "advisory_provided" : "technical_assistance_provided",
@@ -416,6 +419,31 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     }
   }, [effectiveReport.reviewVersion, onRefresh]);
 
+  // Reopening is its own decision: it needs no inspector and stays available after a completed visit.
+  const reopenCase = async () => {
+    if (!online || saving.current || mutation.isPending || conflict || expectedVersion === undefined) return;
+    saving.current = true;
+    setReopenError(null);
+    try {
+      const updated = await mutation.mutateAsync({ caseState: "open", expectedVersion });
+      const nextVersion = updated?.reviewVersion ?? expectedVersion + 1;
+      lastSelfWriteVersion.current = nextVersion;
+      setExpectedVersion(nextVersion);
+      setReceipt("Saved: Case reopened. The case is now open.");
+      setDirty(false); setSaved(true);
+      onRefresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setStale(true);
+        void loadLatestVersion();
+      } else {
+        setReopenError(error instanceof ApiError && error.status === 423
+          ? "Another reviewer is reviewing this case. Nothing was saved."
+          : "The case could not be reopened. Nothing was saved.");
+      }
+    } finally { saving.current = false; }
+  };
+
   useEffect(() => {
     if (!conflict || !conflictLatest || conflictLoading || conflictError) return;
     if ((effectiveReport.reviewVersion ?? -1) > (conflictLatest.reviewVersion ?? -1)) {
@@ -460,6 +488,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     setSupport(selection.support);
     setAdvisoryUuid(selection.advisoryUuid);
     setNotes(options?.discardDraft ? "" : resolved.notes);
+    if (options?.discardDraft) setClearNotes(false);
     // Each follow-up field keeps the reviewer's draft or takes the saved value; a round already out cannot take a draft.
     if (options?.discardDraft || resolved.followUp !== FOLLOW_UP_DRAFT) setFollowUpOn(false);
     setFollowUpInspectorUuid(options?.discardDraft ? "" : resolved.followUpInspector);
@@ -535,6 +564,12 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
           </span>
         </button> : null}</div>
       </fieldset>{error("action")}
+      {currentClosed ? <div className="review-reopen">
+        <Button id="reopen-case-button" type="button" variant="secondary" disabled={mutation.isPending || !online || conflict}
+          onClick={() => void reopenCase()}>Reopen case</Button>
+        <p>Reopens this case without sending anyone. Notes and the visit history stay as they are.</p>
+        {reopenError ? <p role="alert" className="form-error">{reopenError}</p> : null}
+      </div> : null}
       {consequence ? <p className="review-consequence" role="status">{consequence}</p> : null}
     </section>
     </> : null}
@@ -618,7 +653,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
             <p className="review-previous-note__label">Previous review note (read-only)</p>
             <p className="review-previous-note__body">{effectiveReport.reviewNotes}</p>
             <p className="review-previous-note__hint">
-              Not copied into this review. Leave Review notes blank to clear the current note, or write a new note below.
+              Not copied into this review. Leave Review notes blank to keep it. A new note below becomes the current note, and earlier notes stay in the case history.
             </p>
           </div>
         ) : null}
@@ -629,6 +664,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
           aria-describedby={showsError("notes") ? "review-error-notes" : undefined}
           onChange={(event) => { setNotes(event.target.value); changed(); }} />{error("notes")}
         <p className="review-note-count">{notes.length}/1,000</p>
+        {effectiveReport.reviewNotes?.trim() && !notes.trim() ? <label className="case-confirmation"><input type="checkbox" checked={clearNotes} onChange={(event) => { setClearNotes(event.target.checked); changed(); }} /><span>Clear note</span></label> : null}
       </fieldset>
     </section>
     <fieldset className="review-card review-finding" disabled={mutation.isPending}>
@@ -663,7 +699,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
         </li>)}
         <li className="review-check-list__row">
           <span className="review-check-list__body">
-            {notes.trim().length ? <><p className="review-notes-label">Review notes</p><blockquote className="review-consequence review-note-quote">{notes}</blockquote></> : <p className="review-notes-empty">{effectiveReport.reviewNotes?.trim() ? "Review notes: none (clears previous note)" : "Review notes: none"}</p>}
+            {notes.trim().length ? <><p className="review-notes-label">Review notes</p><blockquote className="review-consequence review-note-quote">{notes}</blockquote></> : <p className="review-notes-empty">{effectiveReport.reviewNotes?.trim() ? (clearNotes ? "Review notes: none (clears previous note)" : "Review notes: none (previous note is kept)") : "Review notes: none"}</p>}
           </span>
           <button type="button" className="review-check-list__change" disabled={mutation.isPending || saved}
             aria-label="Change review notes" onClick={() => setStep("details")}>Change</button>

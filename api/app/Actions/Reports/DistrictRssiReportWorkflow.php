@@ -7,6 +7,7 @@ use App\Models\DistrictRssiReportVersion;
 use App\Models\Report;
 use App\Models\User;
 use App\Security\DistrictAccess;
+use App\Support\Cane\CaneReferenceSet;
 use Carbon\CarbonImmutable;
 use Dompdf\Dompdf;
 use Dompdf\Options;
@@ -167,6 +168,7 @@ final class DistrictRssiReportWorkflow
     private function sourceRefs(int $districtId, string $weekStart, bool $lock = false): array
     {
         $start = CarbonImmutable::parse($weekStart, 'Asia/Manila')->startOfDay();
+        $referenceVersion = CaneReferenceSet::current()->version;
 
         return $this->builder->queryForDistrict($districtId, $start, $start->addWeek())
             ->when($lock, fn ($query) => $query->lockForUpdate())
@@ -174,6 +176,7 @@ final class DistrictRssiReportWorkflow
             ->map(fn (Report $report): array => [
                 'uuid' => $report->uuid,
                 'version' => (int) $report->lock_version,
+                'reference_version' => $referenceVersion,
                 'evidence_hash' => $this->hash([
                     'reference_code' => $report->reference_code,
                     'submitted_at' => $report->submitted_at?->toIso8601String(),

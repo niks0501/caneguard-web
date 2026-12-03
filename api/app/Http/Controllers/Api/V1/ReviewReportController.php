@@ -65,6 +65,13 @@ class ReviewReportController extends Controller
 
             $followUp = is_array($data['follow_up'] ?? null) ? $data['follow_up'] : null;
             $followUpRequested = $followUp !== null;
+            // Rounds are sequential: only one can be in flight, and completed
+            // rounds are permanent history the office never edits or removes.
+            $existingAssignment = $locked->activeFieldValidationAssignment();
+            // Re-pointing an advisory check-back round is not a new verification
+            // decision, so it must not reset the staff verdict either.
+            $preservesVerification = $followUpRequested
+                || $existingAssignment?->purpose === FieldValidationAssignment::PURPOSE_ADVISORY_FOLLOW_UP;
 
             if (array_key_exists('status', $data) && ! $hasIndependentLifecycle) {
                 $legacyLifecycle = Report::lifecycleForReviewStatus($data['status']);
@@ -92,7 +99,7 @@ class ReviewReportController extends Controller
                 if ($assignmentSelected) {
                     $lifecycle['field_validation_state'] = Report::FIELD_VALIDATION_STATE_ASSIGNED;
                     // A check-back after an advisory never rewrites the verification outcome.
-                    if (! $followUpRequested) {
+                    if (! $preservesVerification) {
                         $lifecycle['verification_outcome'] = Report::VERIFICATION_OUTCOME_NOT_DETERMINED;
                     }
                 } elseif (array_key_exists('field_validation_state', $data)) {
@@ -110,7 +117,7 @@ class ReviewReportController extends Controller
                 ] as $dimension) {
                     if (array_key_exists($dimension, $data)
                         || ($dimension === 'field_validation_state' && $assignmentSelected)
-                        || ($dimension === 'verification_outcome' && $assignmentSelected && ! $followUpRequested)
+                        || ($dimension === 'verification_outcome' && $assignmentSelected && ! $preservesVerification)
                     ) {
                         $reviewUpdate[$dimension] = $lifecycle[$dimension];
                     }
@@ -131,9 +138,6 @@ class ReviewReportController extends Controller
                 === Report::FIELD_VALIDATION_STATE_UNASSIGNED
                 && array_key_exists('field_validation_state', $reviewUpdate);
             $assignmentForNotification = null;
-            // Rounds are sequential: only one can be in flight, and completed
-            // rounds are permanent history the office never edits or removes.
-            $existingAssignment = $locked->activeFieldValidationAssignment();
             $assignmentWasChanged = false;
             $targetVisitDateChanged = false;
             $previousTargetVisitDate = $existingAssignment?->target_visit_date?->format('Y-m-d');
@@ -158,8 +162,15 @@ class ReviewReportController extends Controller
                 $reviewUpdate['scheduled_revisit'] = false;
             }
 
+            // Notes are additive: a blank or null note leaves the saved one
+            // alone, and removing it takes the explicit clear flag.
+            if (filled($data['notes'] ?? null) && trim((string) $data['notes']) !== '') {
+                $reviewUpdate['review_notes'] = $data['notes'];
+            } elseif (($data['clear_review_notes'] ?? false) === true) {
+                $reviewUpdate['review_notes'] = null;
+            }
+
             foreach ([
-                'notes' => 'review_notes',
                 'authority_classified_condition' => 'authority_classified_condition',
                 'action_taken' => 'action_taken',
             ] as $input => $column) {
@@ -232,7 +243,15 @@ class ReviewReportController extends Controller
                 $reviewUpdate['reviewed_at'],
             );
 
-            $locked->update($reviewUpdate);
+            // The new round is inserted below, after this write. Reopening
+            // must not reconcile field_validation_state against the old,
+            // closed round first and overwrite the assignment being made.
+            $locked->skipReopenReconciliation = $assignmentSelected;
+            try {
+                $locked->update($reviewUpdate);
+            } finally {
+                $locked->skipReopenReconciliation = false;
+            }
 
             $advisorySnapshot = $this->advisorySnapshot($locked, $data);
             $reviewEvent = $recordReviewEvent->record($locked, [

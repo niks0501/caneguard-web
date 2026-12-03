@@ -4,7 +4,7 @@ import {
   countInspectorVisits,
   type FieldWorkloadItem,
 } from "../../domain/fieldOperations";
-import { useUpdateReportReview } from "../../hooks/useReports";
+import { useSaveVisit } from "./useSaveVisit";
 import { useFieldReporters } from "../../hooks/useFieldReporters";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -32,7 +32,7 @@ export function SendSomeoneDrawer({
   onSaved: (assigneeName: string) => void;
 }) {
   const reporters = useFieldReporters();
-  const mutation = useUpdateReportReview(item.uuid);
+  const mutation = useSaveVisit(item);
   const helpId = useId();
   // Inspectors load after the drawer opens, so focus starts on their group, not on the date.
   const inspectorsRef = useRef<HTMLFieldSetElement>(null);
@@ -50,12 +50,7 @@ export function SendSomeoneDrawer({
     const chosen = inspectors.find((inspector) => inspector.uuid === assigneeUuid);
     if (!chosen) return;
     try {
-      await mutation.mutateAsync({
-        fieldValidationState: "assigned",
-        fieldValidationAssigneeUuid: assigneeUuid,
-        fieldValidationTargetDate: targetDate || null,
-        expectedVersion: item.reviewVersion ?? 0,
-      });
+      await mutation.save({ assigneeUuid, targetDate });
       onSaved(chosen.name);
     } catch {
       // The error is rendered inline; the draft stays in local state.

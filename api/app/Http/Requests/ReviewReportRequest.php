@@ -52,6 +52,8 @@ class ReviewReportRequest extends ApiFormRequest
                 'max:1000',
                 'required_if:status,'.Report::STATUS_UNABLE_TO_VERIFY,
             ],
+            // The only way to remove a saved note; blank or omitted `notes` never does.
+            'clear_review_notes' => ['sometimes', 'boolean'],
             'authority_classified_condition' => [
                 'sometimes',
                 'nullable',
@@ -220,6 +222,7 @@ class ReviewReportRequest extends ApiFormRequest
             $decisionKeys = [
                 'status',
                 'notes',
+                'clear_review_notes',
                 'authority_classified_condition',
                 'verification_outcome',
                 'field_validation_state',

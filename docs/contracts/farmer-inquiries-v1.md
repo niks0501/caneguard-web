@@ -31,8 +31,20 @@ Accepted: JPEG, PNG or WebP, 5 MiB or less, at most 8000 px a side and 40 megapi
 | GET | `/api/v1/farmer-inquiries/export` | CSV of **every** request matching `status`, `barangay`, `search` and `sort` (same rules, same `422`s as the list; no `page`). Same office access as the list. Streamed as `text/csv`, `Cache-Control: no-store, private`, file `caneguard-farmer-requests-YYYY-MM-DD.csv`. Columns: `submitted_at`, `farmer_name`, `barangay`, `landmark`, `concern`, `status`, `notes`, `replied_at`; times are 12-hour Asia/Manila with AM/PM (`2026-03-04 02:05 PM`). Cells starting with `=`, `+`, `-`, `@`, tab, CR or LF are prefixed with `'`. No account emails, photos, replies or AI hints. Throttled to 10 per minute per user (`429`). Each export writes a `farmer_requests_export` security audit with the actor and `status`, `barangay`, `sort`, `rows` and `searched` (a boolean: the search text is never stored). |
 | GET | `/api/v1/farmer-inquiries/{uuid}` | Detail with `ai_hint.verified = false`. |
 | POST | `/api/v1/farmer-inquiries/{uuid}/review` | `expected_lock_version`. `new` becomes `reviewing`. |
-| POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title is frozen onto the reply. |
+| POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title and wording are frozen onto the reply as `advisory_title` and `advisory_content_snapshot`; the optional note is stored apart as `officer_note`, so a note never replaces the advisory text. |
 | GET | `/api/v1/farmer-inquiries/{uuid}/photos/{n}` | Private stream. |
+
+## Reply payload
+
+Each entry of `replies[]`, on the office and farmer reads alike:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `uuid`, `kind` (`advice` \| `note`), `created_at` | | as before |
+| `advisory_title` | string \| null | Frozen advisory title. |
+| `advisory_content_snapshot` | string \| null | Frozen advisory wording at send time. Null for a note-only reply and for replies sent before this field existed. |
+| `officer_note` | string \| null | The officer's own note. Null when none was written and for replies sent before this field existed. |
+| `body` | string | Backward-compatible combined text for older clients: advisory wording, a blank line, then the note (whichever exist). Legacy replies keep their original `body`. A client that knows the structured fields renders those and treats `body` as a fallback only when both are null. |
 
 ## Not included
 

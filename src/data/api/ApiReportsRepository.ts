@@ -276,9 +276,10 @@ export class ApiReportsRepository implements ReportsRepository {
     };
 
     if (input.status !== undefined) payload.status = input.status;
-    if (input.notes !== undefined) {
-      payload.notes = input.notes?.trim() || null;
-    }
+    // Blank notes are omitted so a saved note is never erased by accident.
+    const notes = input.notes?.trim();
+    if (notes) payload.notes = notes;
+    if (input.clearNotes) payload.clear_review_notes = true;
     if (input.authorityClassifiedCondition !== undefined) {
       payload.authority_classified_condition = input.authorityClassifiedCondition;
     }

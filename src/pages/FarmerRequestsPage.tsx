@@ -216,6 +216,7 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
   // Only unsent work counts: a typed note or a chosen advisory. Back, links and
   // reload are caught by the shared guard; Cancel, Escape and the backdrop by
   // the dialog below.
+  const selectedAdvisory = (advisories.data ?? []).find(advisory => advisory.uuid === advisoryUuid);
   const dirty = !replied && !leaving && (advisoryUuid !== "" || body.trim() !== "");
   useUnsavedWorkGuard(dirty);
   // Leave one render later so the guard has released the draft first.
@@ -292,7 +293,15 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
       <div className="accounts-actions">
         {item.photos.map(photo => <img key={photo.position} src={`${env.apiBaseUrl.replace(/\/$/, "")}${photo.url}`} alt={`Farmer photo ${photo.position}`} loading="lazy" style={{ maxWidth: "100%", maxHeight: 240 }} />)}
       </div>
-      {item.replies.map(reply => <p key={reply.uuid}><strong>{reply.advisory_title ?? "Office note"}</strong> · {reply.author_name ?? "Office"}: {reply.body}</p>)}
+      {item.replies.map(reply => <div key={reply.uuid}>
+        <p><strong>{reply.advisory_title ?? "Office note"}</strong> · {reply.author_name ?? "Office"}</p>
+        {reply.advisory_content_snapshot != null || reply.officer_note != null
+          ? <>
+            {reply.advisory_content_snapshot ? <p>{reply.advisory_content_snapshot}</p> : null}
+            {reply.officer_note ? <p><em>Officer note:</em> {reply.officer_note}</p> : null}
+          </>
+          : <p>{reply.body}</p>}
+      </div>)}
       {error ? <p role="alert">{error}</p> : null}
       {needsRefresh ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Reload request</Button> : null}
       {replied ? <div className="accounts-actions"><Button type="button" variant="secondary" onClick={requestClose}>Close</Button></div> : <form className="settings-form" onSubmit={submit}>
@@ -303,6 +312,7 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
             {(advisories.data ?? []).map(advisory => <option key={advisory.uuid} value={advisory.uuid}>{advisory.code} · {advisory.title}</option>)}
           </select>
         </label>
+        {selectedAdvisory ? <div className="settings-field" data-testid="advisory-preview"><span>Advisory text the farmer will receive</span><p>{selectedAdvisory.content}</p></div> : null}
         <label className="settings-field"><span>Note to the farmer</span>
           <textarea value={body} maxLength={1000} rows={4} disabled={pending} onChange={event => setBody(event.target.value)} />
         </label>

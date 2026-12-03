@@ -15,6 +15,8 @@ export const hintLabels: Record<string, string> = { healthy: "Healthy", mosaic: 
 const photoSchema = z.object({ position: z.number().int(), url: z.string(), content_type: z.string(), bytes: z.number().int() });
 const replySchema = z.object({
   uuid: z.uuid(), kind: z.enum(["advice", "note"]), body: z.string(), advisory_title: z.string().nullable(),
+  // Null on replies sent before the structured fields existed; `body` is then the whole text.
+  advisory_content_snapshot: z.string().nullable().optional(), officer_note: z.string().nullable().optional(),
   created_at: z.string().nullable(), author_name: z.string().nullable().optional(),
 });
 export const inquirySchema = z.object({

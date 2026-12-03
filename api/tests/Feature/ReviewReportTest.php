@@ -846,7 +846,7 @@ class ReviewReportTest extends TestCase
         $this->assertSame(Report::ACTION_NO_FURTHER_ACTION_REQUIRED, $report->action_taken);
     }
 
-    public function test_follow_up_review_does_not_copy_prior_notes_into_new_review_event_and_blank_notes_clear_current_note(): void
+    public function test_follow_up_review_does_not_copy_prior_notes_into_new_review_event_and_only_the_explicit_clear_removes_current_note(): void
     {
         $reviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
         $secondReviewer = User::factory()->inDistrict($this->pilotDistrict())->reviewer()->create();
@@ -882,8 +882,7 @@ class ReviewReportTest extends TestCase
             ->assertJsonPath('data.review_events.0.notes', null)
             ->assertJsonPath('data.review_events.1.notes', 'Initial verification note.');
 
-        // Submitting a follow-up review with blank notes clears the current
-        // report note (including the mobile status feed) while keeping audit history intact.
+        // Blank or null notes never erase the saved note.
         $this->patchJson("/api/v1/reports/{$report->uuid}/review", [
             'case_state' => Report::CASE_STATE_CLOSED,
             'action_taken' => Report::ACTION_NO_FURTHER_ACTION_REQUIRED,
@@ -891,10 +890,24 @@ class ReviewReportTest extends TestCase
             'expected_version' => 2,
         ])
             ->assertOk()
+            ->assertJsonPath('data.review.notes', 'Initial verification note.');
+        $this->assertSame('Initial verification note.', $report->fresh()->review_notes);
+
+        $this->patchJson("/api/v1/reports/{$report->uuid}/review", [
+            'action_taken' => Report::ACTION_NO_FURTHER_ACTION_REQUIRED,
+            'notes' => null,
+            'expected_version' => 3,
+        ])->assertOk()->assertJsonPath('data.review.notes', 'Initial verification note.');
+
+        // Only the explicit clear opt-in removes it, keeping audit history intact.
+        $this->patchJson("/api/v1/reports/{$report->uuid}/review", [
+            'clear_review_notes' => true,
+            'expected_version' => 4,
+        ])
+            ->assertOk()
             ->assertJsonPath('data.review.notes', null)
-            ->assertJsonCount(3, 'data.review_events')
             ->assertJsonPath('data.review_events.0.notes', null)
-            ->assertJsonPath('data.review_events.2.notes', 'Initial verification note.');
+            ->assertJsonPath('data.review_events.4.notes', 'Initial verification note.');
 
         $updated = $report->fresh();
         $this->assertNull($updated->review_notes);

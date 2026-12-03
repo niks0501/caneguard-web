@@ -61,6 +61,8 @@ final class FarmerInquiryPresenter
             'kind' => $reply->kind,
             'body' => $reply->body,
             'advisory_title' => $reply->advisory_title,
+            'advisory_content_snapshot' => $reply->advisory_content_snapshot,
+            'officer_note' => $reply->officer_note,
             'created_at' => $reply->created_at?->toISOString(),
         ];
     }

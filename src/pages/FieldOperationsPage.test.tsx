@@ -17,7 +17,7 @@ import { useFieldValidationQueue } from "../hooks/useFieldValidation";
 import { FieldOperationsPage } from "./FieldOperationsPage";
 
 vi.mock("../hooks/useFieldReporters", () => ({ useFieldReporters: vi.fn() }));
-vi.mock("../hooks/useReports", () => ({ useReports: vi.fn(), useUpdateReportReview: vi.fn() }));
+vi.mock("../hooks/useReports", () => ({ useReports: vi.fn(), useUpdateReportReview: vi.fn(), useUpdateValidationRound: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null })) }));
 vi.mock("../hooks/useFieldValidation", () => ({ useFieldValidationQueue: vi.fn() }));
 
 const officeDate = manilaDateAt();

@@ -335,6 +335,45 @@ class Report extends Model
         ];
     }
 
+    /**
+     * Columns that make up a case's reportable evidence: the synchronized
+     * evidence plus the office decisions a weekly report states. Deliberately
+     * excludes review leases, read/claim timestamps and updated_at, which move
+     * when someone merely opens a case.
+     *
+     * @return array<int, string>
+     */
+    public static function weeklyReportEvidenceAttributes(): array
+    {
+        return [
+            ...self::immutableEvidenceAttributes(),
+            'district_id',
+            'barangay',
+            'municipality',
+            'province',
+            'farmer_or_farm_owner_name',
+            'plot_area_hectares',
+            'affected_area_hectares',
+            'affected_portion_percent',
+            'review_status',
+            'case_state',
+            'verification_outcome',
+            'field_validation_state',
+            'authority_classified_condition',
+            'action_taken',
+            'advisory_id',
+            'advisory_delivery_state',
+            'scheduled_revisit',
+            'reviewed_at',
+        ];
+    }
+
+    /**
+     * Set by a write that creates the new assignment itself, so reopening does
+     * not reconcile field_validation_state against the retired round first.
+     */
+    public bool $skipReopenReconciliation = false;
+
     protected static function booted(): void
     {
         static::creating(function (self $report): void {
@@ -355,7 +394,10 @@ class Report extends Model
                 app(CloseOpenDetailRequests::class)->handle($report, now()->utc());
                 app(CloseOpenFollowUpAssignments::class)->handle($report, now()->utc());
             }
-            if ($report->wasChanged('case_state') && $report->case_state === self::CASE_STATE_OPEN) {
+            if ($report->wasChanged('case_state')
+                && $report->case_state === self::CASE_STATE_OPEN
+                && ! $report->skipReopenReconciliation
+            ) {
                 app(CloseOpenFollowUpAssignments::class)->reconcileAfterReopen($report);
             }
         });

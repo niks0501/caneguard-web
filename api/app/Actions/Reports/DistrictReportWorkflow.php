@@ -13,7 +13,9 @@ use App\Models\DistrictReportVersion;
 use App\Models\Report;
 use App\Models\User;
 use App\Security\DistrictAccess;
+use App\Support\Cane\CaneReferenceSet;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
@@ -244,6 +246,9 @@ final class DistrictReportWorkflow
         $start = CarbonImmutable::parse($weekStart, 'Asia/Manila')->startOfDay();
 
         $lateIds = $this->documents->lateQuery($districtId, $start)->select('id');
+        // A reference-value update changes the yield estimate, so it must
+        // invalidate an unapproved draft like an evidence edit does.
+        $referenceVersion = CaneReferenceSet::current()->version;
 
         return Report::query()->where('district_id', $districtId)
             ->where(fn ($query) => $query->where(fn ($q) => $q->where('submitted_at', '>=', $start->utc())->where('submitted_at', '<', $start->addWeek()->utc()))
@@ -252,7 +257,8 @@ final class DistrictReportWorkflow
             ->map(fn (Report $report): array => [
                 'uuid' => $report->uuid,
                 'version' => (int) $report->lock_version,
-                'evidence_hash' => $this->hash($report->getAttributes()),
+                'evidence_hash' => $this->hash(Arr::only($report->getAttributes(), Report::weeklyReportEvidenceAttributes())),
+                'reference_version' => $referenceVersion,
             ])->all();
     }
 
