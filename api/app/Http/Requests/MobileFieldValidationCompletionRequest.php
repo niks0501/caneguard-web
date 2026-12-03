@@ -33,7 +33,10 @@ class MobileFieldValidationCompletionRequest extends ApiFormRequest
         return $this->user()?->role === User::ROLE_FIELD_REPORTER
             && $assignment instanceof FieldValidationAssignment
             && $assignment->assignee_id === $this->user()->getKey()
-            && app(DistrictAccess::class)->report($this->user(), $assignment->report, true);
+            // A withdrawn round still reaches the completion action, which answers
+            // the documented 404 VISIT_REMOVED; it never writes anything.
+            && ($assignment->isWithdrawn()
+                || app(DistrictAccess::class)->report($this->user(), $assignment->report, true));
     }
 
     protected function failedAuthorization(): void

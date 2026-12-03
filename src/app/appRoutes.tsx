@@ -31,7 +31,6 @@ import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { VerifyEmailPage } from "../pages/VerifyEmailPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { AppearanceSettings } from "../pages/settings/AppearanceSettings";
-import { DevicesSettings } from "../pages/settings/DevicesSettings";
 import { EmailSettings } from "../pages/settings/EmailSettings";
 import { PasswordSettings } from "../pages/settings/PasswordSettings";
 import { ProfileSettings } from "../pages/settings/ProfileSettings";
@@ -99,7 +98,6 @@ export const appRoutes: RouteObject[] = [
                       { path: "appearance", element: <AppearanceSettings /> },
                       { path: "password", element: <PasswordSettings /> },
                       { path: "email", element: <EmailSettings /> },
-                      { path: "devices", element: <DevicesSettings /> },
                       {
                         element: <RequireAdmin />,
                         children: [

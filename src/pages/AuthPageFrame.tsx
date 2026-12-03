@@ -12,6 +12,8 @@ interface AuthPageFrameProps {
   description: string;
   icon: ReactNode;
   children: ReactNode;
+  /** Mobile-only accounts cannot use the staff sign-in, so the handoff screen hides its link. */
+  hideStaffSignIn?: boolean;
 }
 
 export function AuthPageFrame({
@@ -21,6 +23,7 @@ export function AuthPageFrame({
   description,
   icon,
   children,
+  hideStaffSignIn = false,
 }: AuthPageFrameProps) {
   const theme = useTheme();
 
@@ -50,9 +53,11 @@ export function AuthPageFrame({
 
         {children}
 
-        <p className="login-support">
-          <Link to={routes.login}>Return to staff sign in</Link>
-        </p>
+        {hideStaffSignIn ? null : (
+          <p className="login-support">
+            <Link to={routes.login}>Return to staff sign in</Link>
+          </p>
+        )}
       </section>
       <aside className="login-visual" aria-label="CaneGuard decision support">
         <div>

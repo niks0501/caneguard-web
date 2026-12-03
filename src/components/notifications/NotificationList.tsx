@@ -67,6 +67,8 @@ interface RowProps {
   unread: boolean;
   nested?: boolean;
   moreCount?: number;
+  /** Every row a collapsed case group stands for, head first. */
+  groupItems?: AppNotification[];
   expanded?: boolean;
   onToggleGroup?: () => void;
   actions: NotificationRowActions;
@@ -86,6 +88,7 @@ export function NotificationRow({
   unread,
   nested = false,
   moreCount = 0,
+  groupItems,
   expanded = false,
   onToggleGroup,
   actions,
@@ -161,8 +164,14 @@ export function NotificationRow({
         items={[
           {
             key: "read",
-            label: notification.isRead ? "Mark as unread" : "Mark as read",
-            onSelect: () => actions.toggleRead(notification),
+            // Polarity follows what the row shows (`unread`), so a collapsed
+            // group with any unread member offers "Mark as read" and acts on
+            // every member of the group.
+            label: unread ? "Mark as read" : "Mark as unread",
+            onSelect: () =>
+              groupItems && groupItems.length > 1
+                ? actions.setRead(groupItems, unread)
+                : actions.toggleRead(notification),
           },
           {
             key: "archive",
@@ -383,6 +392,7 @@ export function NotificationList({
                     active={group.head.id === activeId}
                     unread={isOpen ? !group.head.isRead : group.unread}
                     moreCount={group.rest.length}
+                    groupItems={isOpen ? undefined : [group.head, ...group.rest]}
                     expanded={isOpen}
                     onToggleGroup={() => toggleGroup(group)}
                   />

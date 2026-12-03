@@ -34,10 +34,14 @@ export function DashboardRecentReports({
 
   const queueState = (uuid: string) => ({
     reviewQueue: {
+      returnTo: routes.dashboard,
+      filters: {},
+      snapshotOnly: true,
       remainingIds: reports
         .slice(reports.findIndex((report) => report.uuid === uuid) + 1)
         .map((report) => report.uuid),
       reviewedIds: [],
+      loadedPosition: reports.findIndex((report) => report.uuid === uuid) + 1,
     },
   });
 

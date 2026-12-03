@@ -60,8 +60,10 @@ describe("deriveAwaitingDecision with follow-up rounds", () => {
   });
 
   it("is not the reviewer's turn while a round is out with an inspector", () => {
+    // A scheduled follow-up also holds an assigned visit; it outranks the generic visit state (BUG-03).
     const input = { ...open("assigned"), scheduledRevisit: true };
-    expect(deriveWorkflowStatus(input)).toBe("field_validation");
+    expect(deriveWorkflowStatus(input)).toBe("follow_up");
+    expect(deriveWorkflowStatus({ ...open("assigned"), scheduledRevisit: false })).toBe("field_validation");
     expect(deriveAwaitingDecision(input)).toBe(false);
   });
 

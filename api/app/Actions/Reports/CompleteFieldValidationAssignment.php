@@ -83,7 +83,7 @@ class CompleteFieldValidationAssignment
 
                 $existing = $locked->completion()->first();
                 if ($existing) {
-                    if ((string) $existing->client_uuid === (string) $data['client_uuid']) {
+                    if (strtolower((string) $existing->client_uuid) === strtolower((string) $data['client_uuid'])) {
                         return [
                             'assignment' => $locked,
                             'completion' => $existing,
@@ -128,7 +128,7 @@ class CompleteFieldValidationAssignment
                 $completion = $locked->completion()->create([
                     'uuid' => $completionUuid,
                     'completed_by_id' => $user->getKey(),
-                    'client_uuid' => $data['client_uuid'],
+                    'client_uuid' => strtolower((string) $data['client_uuid']),
                     'field_observation' => $data['field_observation'],
                     'field_finding' => $data['field_finding'],
                     'action_taken' => $data['action_taken'],

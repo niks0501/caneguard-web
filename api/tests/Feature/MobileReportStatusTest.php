@@ -258,7 +258,8 @@ class MobileReportStatusTest extends TestCase
         $cases = [
             'resolved' => ['case_state' => Report::CASE_STATE_CLOSED, 'field_validation_state' => Report::FIELD_VALIDATION_STATE_ASSIGNED],
             'field_validation' => $open + ['field_validation_state' => Report::FIELD_VALIDATION_STATE_IN_PROGRESS, 'referral_state' => Report::REFERRAL_STATE_REFERRED],
-            'referred' => $open + ['referral_state' => Report::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED, 'scheduled_revisit' => true],
+            // A scheduled revisit outranks the referral and the generic visit state (audit wave 2, BUG-03).
+            'referred' => $open + ['referral_state' => Report::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED],
             'follow_up' => $open + ['scheduled_revisit' => true, 'first_reviewed_at' => now()],
             'under_review' => $open + ['first_reviewed_at' => now()],
             'needs_review' => $open,

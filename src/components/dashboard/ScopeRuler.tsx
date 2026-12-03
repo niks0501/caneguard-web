@@ -23,7 +23,7 @@ export function ScopeRuler({
       label:
         selection.month === manilaMonthAt()
           ? "This month to date"
-          : "This month",
+          : "Selected month",
     },
     { mode: "last30", label: "Last 30 days" },
     { mode: "custom", label: "Custom" },

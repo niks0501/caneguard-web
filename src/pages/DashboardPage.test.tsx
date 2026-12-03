@@ -314,7 +314,7 @@ describe("DashboardPage", () => {
       </MemoryRouter>,
     );
     // A closed month is not month to date, and KPI 1 stops saying so.
-    expect(screen.getByLabelText("This month")).toBeInTheDocument();
+    expect(screen.getByLabelText("Selected month")).toBeInTheDocument();
     expect(screen.queryByLabelText("This month to date")).not.toBeInTheDocument();
     openTab("Today");
     expect(screen.getByText("+3 reports vs previous period")).toBeInTheDocument();
@@ -334,7 +334,7 @@ describe("DashboardPage", () => {
 
     const tooltip = within(card).getByRole("tooltip");
     expect(tooltip).toHaveTextContent(
-      "Previous period: the same number of days immediately before this scope, 8–31 Aug 2026.",
+      "Previous period: the same calendar days of the previous month, 8–31 Aug 2026.",
     );
 
     // The card link is the aria-described anchor, so the definition is read on
@@ -392,11 +392,11 @@ describe("DashboardPage", () => {
       screen.getByText("Charts are unavailable for this range."),
     ).toBeInTheDocument();
 
-    // The tab without the range control no longer tells the reviewer to
-    // shorten a range it cannot show, and its windowed figures settle as
-    // unavailable instead of staying busy.
+    // Today still shows the active scope and says why the comparison is
+    // unavailable, instead of silently carrying the hidden ruler's range.
     openTab("Today");
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Custom range cannot exceed 366 days");
+    expect(screen.getByTestId("today-scope")).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Current operations" }),
     ).toHaveAttribute("aria-busy", "false");

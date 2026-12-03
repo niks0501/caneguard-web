@@ -1239,14 +1239,15 @@ class AdminAccountCreationTest extends TestCase
         $this->assertDatabaseCount('password_reset_tokens', 0);
     }
 
-    public function test_resend_invite_rejects_non_field_accounts(): void
+    public function test_resend_invite_covers_pending_web_accounts_but_not_verified_ones(): void
     {
         Notification::fake();
         $this->pilotDistrict();
-        $reviewer = User::factory()->reviewer()->create(['email_verified_at' => null]);
+        $pending = User::factory()->reviewer()->create(['email_verified_at' => null, 'onboarded_at' => null]);
+        $verified = User::factory()->reviewer()->create();
 
         $this->actingAs(User::factory()->admin()->create(), 'web');
-        $this->postJson('/api/v1/admin/accounts/'.$reviewer->uuid.'/invite')->assertNotFound();
-        Notification::assertNothingSent();
+        $this->postJson('/api/v1/admin/accounts/'.$pending->uuid.'/invite')->assertOk();
+        $this->postJson('/api/v1/admin/accounts/'.$verified->uuid.'/invite')->assertStatus(409);
     }
 }

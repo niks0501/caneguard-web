@@ -46,6 +46,9 @@ export function AskReporterModal({
   const [picked, setPicked] = useState<ReadonlySet<DetailRequestField> | null>(null);
   const [message, setMessage] = useState("");
   const [version, setVersion] = useState(report.reviewVersion);
+  // The version a refused send used: the prop still holds it until the refetch
+  // lands, so adopting it back would re-send the same stale version.
+  const [refusedVersion, setRefusedVersion] = useState<number | undefined>(undefined);
   const [submitted, setSubmitted] = useState(false);
   const ticked = picked ?? new Set(missing);
   const chosen = missing.filter((field) => ticked.has(field));
@@ -73,13 +76,18 @@ export function AskReporterModal({
     } catch (error) {
       if (staleError(error) || (error instanceof ApiError && error.code === "OPEN_REQUEST_EXISTS")) {
         onRefresh();
+        setRefusedVersion(version);
         setVersion(undefined);
       }
     }
   };
 
   // A refetch can move the version on; adopt it so the next send is not stale.
-  if (version === undefined && report.reviewVersion !== undefined) setVersion(report.reviewVersion);
+  if (
+    report.reviewVersion !== undefined
+    && report.reviewVersion !== version
+    && report.reviewVersion !== refusedVersion
+  ) setVersion(report.reviewVersion);
 
   const reporter = report.submittedByName;
 

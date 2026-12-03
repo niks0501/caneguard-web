@@ -154,6 +154,25 @@ class FarmerInquiryTest extends TestCase
         $this->assertSame(0, FarmerInquiry::query()->count());
     }
 
+    public function test_the_rssi_model_label_is_accepted_and_unknown_labels_are_not(): void
+    {
+        [, $token] = $this->farmerToken();
+
+        $this->submit($token, ['ai_label' => 'rssi'])->assertCreated();
+        $this->assertDatabaseHas('farmer_inquiries', ['ai_label' => 'rssi']);
+        $this->submit($token, ['ai_label' => 'unheard_of'])->assertStatus(422)->assertJsonValidationErrors('ai_label');
+    }
+
+    public function test_the_limit_retry_after_is_at_least_a_minute_when_the_window_is_about_to_open(): void
+    {
+        config(['caneguard.farmer.inquiry_open_cap' => 1]);
+        [$farmer, $token] = $this->farmerToken();
+        $this->submit($token)->assertCreated();
+        FarmerInquiry::query()->where('user_id', $farmer->id)->update(['created_at' => now()->subDays(7)->addSeconds(5)]);
+
+        $this->submit($token)->assertStatus(429)->assertJsonPath('retry_after_seconds', 60)->assertHeader('Retry-After', '60');
+    }
+
     public function test_one_live_request_per_plant_and_a_gentle_weekly_cap(): void
     {
         config(['caneguard.farmer.inquiry_open_cap' => 2]);
@@ -165,7 +184,14 @@ class FarmerInquiryTest extends TestCase
             ->assertJsonPath('code', 'INQUIRY_ALREADY_OPEN')->assertJsonPath('inquiry_uuid', $first->json('data.uuid'));
 
         $this->submit($token)->assertCreated();
-        $this->submit($token)->assertStatus(429)->assertJsonPath('code', 'INQUIRY_LIMIT');
+        $limited = $this->submit($token)->assertStatus(429)->assertJsonPath('code', 'INQUIRY_LIMIT')
+            ->assertJsonPath('open_cap', 2)->assertJsonPath('waiting', 2);
+        $retryAfter = $limited->json('retry_after_seconds');
+        $this->assertIsInt($retryAfter);
+        // The oldest waiting request was just made, so the week-long window is nearly full.
+        $this->assertGreaterThan(6 * 86400, $retryAfter);
+        $this->assertLessThanOrEqual(7 * 86400, $retryAfter);
+        $limited->assertHeader('Retry-After', (string) $retryAfter);
 
         // Another farmer is unaffected, and a replied request frees the plant.
         [, $other] = $this->farmerToken(User::factory()->farmer()->create(['password' => self::PASSWORD]));

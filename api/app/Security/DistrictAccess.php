@@ -104,7 +104,10 @@ final class DistrictAccess
                 && ((int) $report->reporter_id === (int) $user->getKey()
                     // Any round the user holds keeps its history readable; write
                     // authority stays with the assignee of the round itself.
+                    // A withdrawn round grants nothing: the inspector lost access
+                    // the moment the office pulled the visit.
                     || ($assigned && $report->fieldValidationAssignments()
+                        ->notWithdrawn()
                         ->where('assignee_id', $user->getKey())
                         ->exists()))));
     }

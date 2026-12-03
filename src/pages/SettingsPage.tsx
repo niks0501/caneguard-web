@@ -25,7 +25,7 @@ export function SettingsPage() {
     <PageContent className="settings-page">
       <PageHeader
         title="Account settings"
-        description="Your profile, sign-in details and connected inspection devices."
+        description="Your profile and sign-in details."
       />
 
       <div className="settings-shell">

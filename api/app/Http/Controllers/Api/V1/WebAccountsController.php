@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Actions\Auth\CreateWebAccount;
 use App\Actions\Auth\ManageAccounts;
 use App\Actions\Auth\ResendWebAccountInvite;
+use App\Actions\Auth\RevokeInspectorMobileSessions;
 use App\Actions\Auth\UpdateFarmerAccount;
 use App\Actions\Auth\UpdateWebAccount;
 use App\Http\Controllers\Controller;
@@ -29,6 +30,18 @@ class WebAccountsController extends Controller
         $account = $user->only(['uuid', 'name', 'email', 'role', 'is_active', 'access_version']);
 
         return $user->role === User::ROLE_FARMER ? $account + ['barangay' => $user->barangay] : $account;
+    }
+
+    /** Web (reviewer/admin) directory row: account fields plus onboarding state, so a pending invite is not shown as Active. */
+    public static function webAccount(User $user): array
+    {
+        $invitePending = ! $user->hasVerifiedEmail() && ! $user->hasCompletedOnboarding();
+
+        return self::account($user) + [
+            'invite_pending' => $invitePending,
+            'email_verified' => $user->hasVerifiedEmail(),
+            'status' => ! $user->is_active ? 'disabled' : ($invitePending ? 'invite_pending' : 'active'),
+        ];
     }
 
     /** Farmer directory row: account fields plus onboarding state. */
@@ -114,7 +127,7 @@ class WebAccountsController extends Controller
         $page = self::ordered($query, $input['sort'] ?? null)->paginate(25);
 
         return response()->json([
-            'data' => $page->getCollection()->map(fn (User $user) => self::account($user)),
+            'data' => $page->getCollection()->map(fn (User $user) => self::webAccount($user)),
             'meta' => self::meta($page),
         ]);
     }
@@ -234,17 +247,27 @@ class WebAccountsController extends Controller
         return response()->json(['data' => self::account($result['user']), 'invite_sent' => $result['invite_sent']], 201);
     }
 
-    /** Re-sends the set-password link to a field inspector or farmer who has not completed it yet. */
+    /** Re-sends the set-password link to a Web account, field inspector or farmer who has not completed it yet. */
     public function resendInvite(Request $request, string $uuid, ResendWebAccountInvite $resend): JsonResponse
     {
         Gate::authorize('create', User::class);
-        $user = User::query()->where('uuid', $uuid)->whereIn('role', [User::ROLE_FIELD_REPORTER, User::ROLE_FARMER])->firstOrFail();
+        $user = User::query()->where('uuid', $uuid)->whereIn('role', [User::ROLE_FIELD_REPORTER, User::ROLE_FARMER, ...User::webRoles()])->firstOrFail();
 
         $status = $resend->handle($request->user(), $user);
         abort_if($status === MailDelivery::NOT_PENDING, 409, 'This account has no pending invite.');
         abort_if($status === Password::RESET_THROTTLED, 429, 'A set-password link was issued a moment ago. Wait a minute before sending another.');
 
         return response()->json(['invite_sent' => $status === Password::RESET_LINK_SENT]);
+    }
+
+    /** Signs an inspector's phone out: deletes its mobile bearer tokens and push registrations (admin step-up). */
+    public function revokeMobile(Request $request, string $uuid, RevokeInspectorMobileSessions $revoke): JsonResponse
+    {
+        abort_unless(array_diff(array_keys($request->all()), ['current_password']) === [], 422);
+        $input = $request->validate(['current_password' => ['required', 'string', 'max:255']]);
+        $user = User::query()->where('uuid', $uuid)->where('role', User::ROLE_FIELD_REPORTER)->firstOrFail();
+
+        return response()->json(['revoked' => $revoke->handle($request->user(), $user, $input['current_password'])]);
     }
 
     public function update(Request $request, string $uuid, UpdateWebAccount $update): JsonResponse

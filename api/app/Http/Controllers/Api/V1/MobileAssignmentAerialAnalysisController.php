@@ -33,9 +33,19 @@ class MobileAssignmentAerialAnalysisController extends Controller
         abort_unless(
             $user?->role === User::ROLE_FIELD_REPORTER
                 && (string) $assignment->assignee_id === (string) $user->getKey()
+                && ! $assignment->isWithdrawn()
                 && app(DistrictAccess::class)->report($user, $report, true),
             403,
         );
+
+        // A round the office retired (case closure) can no longer take new
+        // evidence; withdrawn rounds were already refused above.
+        if ($assignment->closed_at !== null) {
+            return response()->json([
+                'message' => 'This visit is closed and can no longer take new photos.',
+                'code' => 'ASSIGNMENT_CLOSED',
+            ], 409);
+        }
 
         if ($report->case_state !== Report::CASE_STATE_OPEN) {
             return response()->json([

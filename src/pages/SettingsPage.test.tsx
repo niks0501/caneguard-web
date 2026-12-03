@@ -12,7 +12,6 @@ import {
 } from "../theme/themePreference";
 import { SettingsPage } from "./SettingsPage";
 import { AppearanceSettings } from "./settings/AppearanceSettings";
-import { DevicesSettings } from "./settings/DevicesSettings";
 import { EmailSettings } from "./settings/EmailSettings";
 import { PasswordSettings } from "./settings/PasswordSettings";
 import { ProfileSettings } from "./settings/ProfileSettings";
@@ -24,8 +23,6 @@ vi.mock("../auth/useAuth", () => ({
 vi.mock("../services/account.api", () => ({
   changePassword: vi.fn(),
   changeEmail: vi.fn(),
-  listMobileDevices: vi.fn(),
-  revokeMobileDevice: vi.fn(),
 }));
 
 function renderSettingsPage(section = "profile") {
@@ -45,7 +42,6 @@ function renderSettingsPage(section = "profile") {
             <Route path="appearance" element={<AppearanceSettings />} />
             <Route path="password" element={<PasswordSettings />} />
             <Route path="email" element={<EmailSettings />} />
-            <Route path="devices" element={<DevicesSettings />} />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -75,23 +71,13 @@ describe("SettingsPage", () => {
       login: vi.fn(),
       logout: vi.fn(),
     } as unknown as ReturnType<typeof useAuth>);
-
-    vi.mocked(accountApi.listMobileDevices).mockResolvedValue([
-      {
-        id: 1,
-        deviceId: "samsung-sm-g991b-01",
-        deviceName: "Samsung Galaxy S21",
-        createdAt: "2026-06-15T09:30:00.000Z",
-        lastUsedAt: "2026-07-21T14:15:00.000Z",
-        expiresAt: null,
-        isCurrent: false,
-      },
-    ]);
   });
 
   it("keeps the Workspace sections for Admins only", async () => {
     renderSettingsPage();
-    expect(await screen.findByRole("link", { name: "Mobile devices" })).toHaveAttribute("href", "/settings/devices");
+    expect(await screen.findByRole("link", { name: "Profile" })).toBeInTheDocument();
+    // Web accounts hold no phone sessions, so the Devices tab is hidden (audit TD-5A).
+    expect(screen.queryByRole("link", { name: "Mobile devices" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Weekly reporting" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Official recipients" })).not.toBeInTheDocument();
   });
@@ -150,29 +136,6 @@ describe("SettingsPage", () => {
 
     expect(document.documentElement.dataset.theme).toBe("paper");
     expect(screen.getByRole("radio", { name: "Paper" })).toBeChecked();
-  });
-
-  it("renders enrolled mobile devices and allows revoking a device", async () => {
-    const user = userEvent.setup();
-    vi.mocked(accountApi.revokeMobileDevice).mockResolvedValue({
-      message: "Device revoked successfully.",
-    });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
-
-    renderSettingsPage("devices");
-
-    await waitFor(() => {
-      expect(screen.getByText("Samsung Galaxy S21")).toBeInTheDocument();
-    });
-    expect(screen.getByText("samsung-sm-g991b-01")).toBeInTheDocument();
-
-    const revokeBtn = screen.getByRole("button", { name: /Revoke/i });
-    await user.click(revokeBtn);
-
-    expect(accountApi.revokeMobileDevice).toHaveBeenCalledWith(1, expect.anything());
-    await waitFor(() => {
-      expect(screen.getByText("Device revoked successfully.")).toBeInTheDocument();
-    });
   });
 
   it("validates and submits password change", async () => {

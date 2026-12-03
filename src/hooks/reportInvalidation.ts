@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { fieldValidationKeys } from "./fieldValidationQueries";
 import { reportKeys } from "./reportQueries";
+import { analyticsKeys } from "./useAnalytics";
 import { dashboardKeys } from "./useDashboard";
 
 type ReportInvalidationOptions = {
@@ -14,6 +15,7 @@ export function invalidateReportDependentQueries(
   const invalidations = [
     queryClient.invalidateQueries({ queryKey: reportKeys.lists() }),
     queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+    queryClient.invalidateQueries({ queryKey: analyticsKeys.all }),
     queryClient.invalidateQueries({ queryKey: fieldValidationKeys.all }),
   ];
 

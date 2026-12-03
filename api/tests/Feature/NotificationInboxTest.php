@@ -174,8 +174,12 @@ class NotificationInboxTest extends TestCase
         $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => $ids])->assertOk()
             ->assertJsonPath('meta.ok_count', 2)->assertJsonPath('meta.failed_count', 0)
             ->assertJsonPath('meta.unread_counts.total', 0)
-            ->assertJsonPath('data.0', ['id' => $ids[0], 'status' => 'ok'])
-            ->assertJsonPath('data.1', ['id' => $ids[1], 'status' => 'ok']);
+            ->assertJsonPath('data.0', ['id' => $ids[0], 'status' => 'ok', 'changed' => true])
+            ->assertJsonPath('data.1', ['id' => $ids[1], 'status' => 'ok', 'changed' => true]);
+
+        // Repeating the call changes nothing, so a client's Undo must not touch these rows.
+        $this->patchJson('/api/v1/notifications', ['action' => 'read', 'ids' => $ids])->assertOk()
+            ->assertJsonPath('data.0.changed', false)->assertJsonPath('data.1.changed', false);
         $this->assertSame(2, DatabaseNotification::query()->whereIn('id', $ids)->whereNotNull('read_at')->count());
 
         $this->patchJson('/api/v1/notifications', ['action' => 'archive', 'ids' => $ids])->assertOk()
@@ -205,7 +209,7 @@ class NotificationInboxTest extends TestCase
             ->assertJsonPath('meta.ok_count', 1)->assertJsonPath('meta.failed_count', 2);
 
         $this->assertSame([
-            ['id' => $mine, 'status' => 'ok'],
+            ['id' => $mine, 'status' => 'ok', 'changed' => true],
             ['id' => $theirs, 'status' => 'failed', 'reason' => 'not_found'],
             ['id' => $missing, 'status' => 'failed', 'reason' => 'not_found'],
         ], $response->json('data'));

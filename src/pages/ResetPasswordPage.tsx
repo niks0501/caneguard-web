@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { KeyRound } from "lucide-react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { routes } from "../app/routes";
 import { ApiError } from "../api/ApiError";
 import { resetPasswordRequest } from "../auth/auth.api";
 import type { PasswordResetCredentials } from "../auth/auth.types";
@@ -21,6 +22,7 @@ export function ResetPasswordPage() {
   const [isSubmitting, setSubmitting] = useState(false);
   const [reset, setReset] = useState<{ surface?: SignInSurface; locale?: LocaleHint } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [linkInvalid, setLinkInvalid] = useState(false);
 
   const update = (
     field: "email" | "password" | "password_confirmation",
@@ -38,8 +40,15 @@ export function ResetPasswordPage() {
       const result = await resetPasswordRequest(form);
       setReset({ surface: result.sign_in_surface, locale: result.locale_hint });
     } catch (error) {
-      if (error instanceof ApiError && error.status === 422) {
+      if (error instanceof ApiError && error.status === 422 && error.code === "INVALID_RESET_TOKEN") {
+        setLinkInvalid(true);
         setErrorMessage("This recovery link is invalid, expired, or already used.");
+      } else if (error instanceof ApiError && error.status === 422) {
+        // A typo, a mismatch or a refused password: the link itself is fine, so keep the form.
+        const details = Object.values(error.errors ?? {}).flat().join(" ");
+        setErrorMessage(details || "Check the email and the new password, then try again.");
+      } else if (error instanceof ApiError && error.status === 429) {
+        setErrorMessage("Too many attempts. Wait a minute, then try again.");
       } else {
         setErrorMessage(
           "The CaneGuard service is unavailable. Please try again later.",
@@ -57,12 +66,14 @@ export function ResetPasswordPage() {
       title="Choose a new password"
       description="Use the one-time recovery link from your email to secure your account again."
       icon={<KeyRound aria-hidden="true" />}
+      hideStaffSignIn={reset?.surface === "mobile"}
     >
       {reset ? (
         <SignInHandoff kind="reset" surface={reset.surface} locale={reset.locale} />
       ) : !form.token ? (
         <div className="auth-error" role="alert">
-          This recovery link is missing its one-time value. Request a new link to continue.
+          This recovery link is missing its one-time value.{" "}
+          <Link to={routes.forgotPassword}>Request a new link</Link> to continue.
         </div>
       ) : (
         <form className="login-form auth-form" onSubmit={submit}>
@@ -70,6 +81,7 @@ export function ResetPasswordPage() {
             {errorMessage ? (
               <p className="login-notice login-notice--error" role="alert">
                 {errorMessage}
+                {linkInvalid ? <> <Link to={routes.forgotPassword}>Request a new link</Link></> : null}
               </p>
             ) : null}
           </div>

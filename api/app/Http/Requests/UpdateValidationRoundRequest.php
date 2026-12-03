@@ -41,6 +41,7 @@ class UpdateValidationRoundRequest extends ApiFormRequest
                 && ! User::query()
                     ->where('uuid', $assignee)
                     ->where('role', User::ROLE_FIELD_REPORTER)
+                    ->where('is_active', true)
                     ->whereNotNull('email_verified_at')
                     ->whereIn('id', DistrictMembership::query()
                         ->where('district_id', app(DistrictAccess::class)->pilotId())

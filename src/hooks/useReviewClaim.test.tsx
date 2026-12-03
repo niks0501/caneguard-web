@@ -88,4 +88,23 @@ describe("useReviewClaim", () => {
     await act(async () => {});
     expect(reportsRepository.claimReview).not.toHaveBeenCalled();
   });
+
+  it("stops the heartbeat after stepping away so the case is not quietly re-claimed", async () => {
+    const { result } = setup();
+    await act(async () => {});
+    expect(reportsRepository.claimReview).toHaveBeenCalledTimes(1);
+
+    await act(async () => { await result.current.release(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(REVIEW_CLAIM_HEARTBEAT_MS * 3); });
+    expect(reportsRepository.claimReview).toHaveBeenCalledTimes(1);
+  });
+
+  it("claims again when the reviewer deliberately takes the case back", async () => {
+    const { result } = setup();
+    await act(async () => {});
+    await act(async () => { await result.current.release(); });
+
+    await act(async () => { await result.current.takeOver(); });
+    expect(reportsRepository.claimReview).toHaveBeenLastCalledWith("r1", { takeover: true });
+  });
 });

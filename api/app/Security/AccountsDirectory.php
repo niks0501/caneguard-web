@@ -79,7 +79,9 @@ final class AccountsDirectory
                         $actions[] = 'transfer';
                     }
                 }
-            } elseif ($state === 'revoked' && $user->hasVerifiedEmail()) {
+            } elseif ($state === 'revoked' && ($user->hasVerifiedEmail() || $user->role === User::ROLE_FIELD_REPORTER)) {
+                // A disabled inspector who never finished the invite can still be
+                // restored; the invite is then re-sent from the active row.
                 $actions = ['restore'];
             }
             if (! $user->hasVerifiedEmail()) {

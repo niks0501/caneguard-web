@@ -100,6 +100,7 @@ export function OperationalSnapshot({
               ? comparisonWindowTooltip(
                   analytics.comparison.previousFrom,
                   analytics.comparison.previousTo,
+                  monthToDate,
                 )
               : undefined
           }

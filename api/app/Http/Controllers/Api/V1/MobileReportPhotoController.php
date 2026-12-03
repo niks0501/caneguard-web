@@ -20,6 +20,7 @@ class MobileReportPhotoController extends Controller
         abort_unless(
             $request->user()?->role === User::ROLE_FIELD_REPORTER
                 && (string) $assignment->assignee_id === (string) $request->user()->getKey()
+                && ! $assignment->isWithdrawn()
                 && app(DistrictAccess::class)->report($request->user(), $report, true),
             403,
         );

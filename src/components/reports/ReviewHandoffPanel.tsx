@@ -30,6 +30,7 @@ export function ReviewHandoffPanel({
       await onRelease(note);
     } catch {
       setFailed(true);
+    } finally {
       setPending(false);
     }
   };

@@ -68,8 +68,12 @@ class ManageValidationRound
             $locked->forceFill(['lock_version' => $locked->lock_version + 1])->save();
 
             $changeKey = $round->updated_at?->utc()->toISOString() ?? (string) $locked->lock_version;
-            $this->notifications->assignmentChanged($round, $changeKey);
+            if (! array_key_exists('assignee_id', $changes)) {
+                $this->notifications->assignmentChanged($round, $changeKey);
+            }
             if (array_key_exists('assignee_id', $changes)) {
+                // The new assignee hears one hand-off notice below, not a
+                // "changed" notice as well.
                 $previous = User::query()->find($previousAssigneeId);
                 if ($previous !== null) {
                     $this->notifications->assignmentReassignedAway($round, $previous, $changeKey);

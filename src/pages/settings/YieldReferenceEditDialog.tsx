@@ -3,6 +3,7 @@ import { toApiError } from "../../api/ApiError";
 import { Button } from "../../components/ui/Button";
 import { PasswordInput } from "../../components/ui/FormControls";
 import { Modal } from "../../components/ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../../components/ui/confirmDiscard";
 import {
   boundsError,
   previewOneHectare,
@@ -115,14 +116,22 @@ export function YieldReferenceEditDialog({
     const api = toApiError(serverError);
     if (api.status === 403) return { current_password: "Your Admin access or password could not be verified." } as Errors;
     const first = (field: string) => api.errors?.[field]?.[0];
+    // Any 422 field the form has no input for would otherwise vanish silently.
+    const mapped = new Set(["value", "value_high", "citation", "source_year", "source_url", "office_reference", "current_password"]);
+    const unmapped = Object.entries(api.errors ?? {})
+      .filter(([field]) => !mapped.has(field))
+      .flatMap(([, messages]) => messages);
     return {
+      current_password: first("current_password"),
       value: first("value"),
       value_high: first("value_high"),
       citation: first("citation"),
       source_year: first("source_year"),
       source_url: first("source_url"),
       office_reference: first("office_reference"),
-      form: api.errors ? undefined : "The value could not be saved. Try again when online.",
+      form: api.errors
+        ? (unmapped.length > 0 ? unmapped.join(" ") : undefined)
+        : "The value could not be saved. Try again when online.",
     } as Errors;
   })();
   const shown: Errors = { ...serverErrors, ...errors };
@@ -181,7 +190,7 @@ export function YieldReferenceEditDialog({
       className="yield-ref__dialog"
       footer={(
         <>
-          <Button type="button" variant="secondary" disabled={busy} onClick={onClose}>Cancel</Button>
+          <Button type="button" variant="secondary" disabled={busy} onClick={() => { if (confirmDiscardUnsavedChanges(dirty)) onClose(); }}>Cancel</Button>
           <Button type="submit" form="yield-reference-form" disabled={busy}>{busy ? "Saving..." : "Save new set"}</Button>
         </>
       )}

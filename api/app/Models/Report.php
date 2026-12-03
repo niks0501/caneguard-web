@@ -121,6 +121,9 @@ class Report extends Model
 
     public const LABEL_SMUT = 'smut';
 
+    /** Model V2 label; accepted where an on-device result is carried (farmer inquiries). */
+    public const LABEL_RSSI = 'rssi';
+
     public const ORIGIN_MOBILE = 'mobile';
 
     public const ORIGIN_OFFICE = 'office';
@@ -642,9 +645,11 @@ class Report extends Model
     }
 
     /**
-     * Reviewer-facing workflow status, mirroring deriveWorkflowStatus in
-     * src/domain/workflowStatus.ts. Precedence: resolved, field_validation,
-     * referred, follow_up, under_review, needs_review.
+     * Reviewer-facing workflow status. It follows deriveWorkflowStatus in
+     * src/domain/workflowStatus.ts except that a scheduled revisit outranks the
+     * generic field-validation state, so the server's follow_up filter is
+     * reachable (audit wave 2, BUG-03). Precedence: resolved, follow_up (scheduled
+     * revisit), field_validation, referred, under_review, needs_review.
      */
     public function workflowStatus(): string
     {
@@ -652,6 +657,12 @@ class Report extends Model
 
         if ($lifecycle['case_state'] === self::CASE_STATE_CLOSED) {
             return 'resolved';
+        }
+
+        // Scheduling a follow-up also assigns a visit, so a scheduled revisit
+        // must outrank the generic field-validation state to be reachable.
+        if ($this->scheduled_revisit === true) {
+            return 'follow_up';
         }
 
         if (in_array($lifecycle['field_validation_state'], [
@@ -666,10 +677,6 @@ class Report extends Model
             self::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED,
         ], true)) {
             return 'referred';
-        }
-
-        if ($this->scheduled_revisit === true) {
-            return 'follow_up';
         }
 
         return $this->first_reviewed_at !== null ? 'under_review' : 'needs_review';

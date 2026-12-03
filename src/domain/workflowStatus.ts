@@ -6,7 +6,8 @@ import type { FollowUpOutcome, LatestValidationSummary, ReportLifecycle } from "
  * plus the first-reviewed signal and the explicit scheduled-revisit flag.
  *
  * Ratified precedence (section 7, Q7):
- * Resolved > Field Validation > Referred > Follow-Up > Under Review > Needs Review.
+ * Resolved > Follow-Up > Field Validation > Referred > Under Review > Needs Review
+ * (server and client agree; audit wave 2, BUG-03).
  */
 export const workflowStatusValues = [
   "needs_review",
@@ -114,6 +115,12 @@ export function deriveWorkflowStatus(input: WorkflowStatusInput): WorkflowStatus
 
   if (lifecycle?.caseState === "closed") return "resolved";
 
+  // Follow-Up is flag-driven: a target visit date alone is not Follow-Up.
+  // Scheduling a follow-up also assigns its visit, so the flag must outrank the
+  // generic field-validation state (same order as the API's Report::workflowStatus).
+  // A returned visit is the reviewer's turn, so a stale flag never hides it.
+  if (input.scheduledRevisit === true && !isFollowUpReceived(input)) return "follow_up";
+
   if (
     lifecycle?.fieldValidationState === "assigned" ||
     lifecycle?.fieldValidationState === "in_progress"
@@ -127,10 +134,6 @@ export function deriveWorkflowStatus(input: WorkflowStatusInput): WorkflowStatus
   ) {
     return "referred";
   }
-
-  // Follow-Up is flag-driven: a target visit date alone is not Follow-Up.
-  // A returned visit is the reviewer's turn, so a stale flag never hides it.
-  if (input.scheduledRevisit === true && !isFollowUpReceived(input)) return "follow_up";
 
   if (input.firstReviewedAt) return "under_review";
 

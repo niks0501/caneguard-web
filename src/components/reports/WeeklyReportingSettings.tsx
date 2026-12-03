@@ -29,8 +29,9 @@ type ScheduleInput = {
   auto_generate_enabled: boolean;
   auto_generate_day: number;
   auto_generate_time: string;
-  reminder_day: number;
-  reminder_time: string;
+  /** Omitted when no reminder is configured and the office did not choose one, so it stays unset. */
+  reminder_day?: number;
+  reminder_time?: string;
   office_reference: string;
   current_password: string;
 };
@@ -85,6 +86,9 @@ function ScheduleForm({
   const [meridiem, setMeridiem] = useState(reminderStart.meridiem);
   const [reference, setReference] = useState("");
   const [password, setPassword] = useState("");
+  // With no reminder configured the selects only show defaults; saving must not turn them into a schedule.
+  const [reminderTouched, setReminderTouched] = useState(initialDay !== null && initialTime !== null);
+  const touch = <T,>(set: (value: T) => void) => (value: T) => { setReminderTouched(true); set(value); };
 
   return (
     <form
@@ -96,8 +100,7 @@ function ScheduleForm({
           auto_generate_enabled: autoEnabled,
           auto_generate_day: Number(autoDay),
           auto_generate_time: to24h(autoHour, autoMinute, autoMeridiem),
-          reminder_day: Number(day),
-          reminder_time: to24h(hour, minute, meridiem),
+          ...(reminderTouched ? { reminder_day: Number(day), reminder_time: to24h(hour, minute, meridiem) } : {}),
           office_reference: reference,
           current_password: password,
         });
@@ -149,7 +152,7 @@ function ScheduleForm({
       <div className="settings-field-row">
         <label className="settings-field">
           <span>Preparation day</span>
-          <select value={day} onChange={(event) => setDay(event.target.value)}>
+          <select value={day} onChange={(event) => touch(setDay)(event.target.value)}>
             {days.map((label, index) => <option key={label} value={index + 1}>{label}</option>)}
           </select>
         </label>
@@ -158,19 +161,19 @@ function ScheduleForm({
           <div className="report-builder__actions">
             <label>
               Hour
-              <select value={hour} onChange={(event) => setHour(event.target.value)}>
+              <select value={hour} onChange={(event) => touch(setHour)(event.target.value)}>
                 {Array.from({ length: 12 }, (_, index) => <option key={index + 1}>{index + 1}</option>)}
               </select>
             </label>
             <label>
               Minute
-              <select value={minute} onChange={(event) => setMinute(event.target.value)}>
+              <select value={minute} onChange={(event) => touch(setMinute)(event.target.value)}>
                 {Array.from({ length: 60 }, (_, index) => <option key={index}>{String(index).padStart(2, "0")}</option>)}
               </select>
             </label>
             <label>
               AM or PM
-              <select value={meridiem} onChange={(event) => setMeridiem(event.target.value)}>
+              <select value={meridiem} onChange={(event) => touch(setMeridiem)(event.target.value)}>
                 <option>AM</option>
                 <option>PM</option>
               </select>
@@ -192,6 +195,16 @@ function ScheduleForm({
       </div>
     </form>
   );
+}
+
+function reportingErrorMessage(error: unknown): string {
+  const api = toApiError(error);
+  if (api.status === 403) return "Your Admin access or password could not be verified.";
+  if (api.status === 422) {
+    const details = Object.values(api.errors ?? {}).flat().join(" ");
+    return details || "The server rejected the schedule. Check the values and try again.";
+  }
+  return "The reporting schedule could not be saved or loaded. Try again when online.";
 }
 
 export function WeeklyReportingSettings() {
@@ -246,9 +259,7 @@ export function WeeklyReportingSettings() {
       {save.isSuccess ? <p role="status">Reporting schedule saved. Download verified reports to send via Gmail.</p> : null}
       {error ? (
         <p role="alert">
-          {toApiError(error).status === 403
-            ? "Your Admin access or password could not be verified."
-            : "The reporting schedule could not be saved or loaded. Try again when online."}
+          {reportingErrorMessage(error)}
         </p>
       ) : null}
     </section>

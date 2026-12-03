@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { AppNotification } from "../../domain/notification.types";
-import type { ResolvedNotificationAction } from "../../domain/notificationActions";
+import { resolvePrimaryAction, type ResolvedNotificationAction } from "../../domain/notificationActions";
 import { routes } from "../../app/routes";
 import {
   useMarkNotificationRead,
@@ -14,6 +14,8 @@ export interface NotificationRowActions {
   open: (notification: AppNotification) => void;
   runAction: (notification: AppNotification, action: ResolvedNotificationAction) => void;
   toggleRead: (notification: AppNotification) => void;
+  /** Set the read state of several rows at once (a collapsed case group). */
+  setRead: (notifications: AppNotification[], isRead: boolean) => void;
   toggleArchive: (notification: AppNotification) => void;
 }
 
@@ -67,6 +69,10 @@ export function useNotificationRowActions(options: { onNavigate?: () => void } =
       onNavigateRef.current?.();
       if (notification.caseUuid) {
         navigate(routes.reportDetail(encodeURIComponent(notification.caseUuid)));
+      } else {
+        // No case to open: follow the row's own primary action when it has one.
+        const primary = resolvePrimaryAction(notification);
+        if (primary) navigate(primary.to);
       }
       acknowledge(notification);
     },
@@ -77,6 +83,11 @@ export function useNotificationRowActions(options: { onNavigate?: () => void } =
     },
     toggleRead: (notification) => {
       void change(notification, { isRead: !notification.isRead });
+    },
+    setRead: (notifications, isRead) => {
+      for (const item of notifications) {
+        if (item.isRead !== isRead) void change(item, { isRead });
+      }
     },
     toggleArchive: (notification) => {
       const archiving = !notification.archivedAt;
