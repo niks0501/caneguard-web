@@ -30,6 +30,16 @@ function ActiveRoundControls({ report, round, locked }: { report: DiseaseReport;
   const withdraw = useWithdrawValidationRound(report.uuid);
   const [assignee, setAssignee] = useState(round.assignee.uuid);
   const [date, setDate] = useState(round.targetVisitDate ?? "");
+  // The round can change underneath these fields (another reviewer, a refetch
+  // after a 409). When the server's values move, show them instead of keeping
+  // stale edits that would be saved against the new version.
+  const serverKey = `${round.assignee.uuid}|${round.targetVisitDate ?? ""}`;
+  const [syncedKey, setSyncedKey] = useState(serverKey);
+  if (syncedKey !== serverKey) {
+    setSyncedKey(serverKey);
+    setAssignee(round.assignee.uuid);
+    setDate(round.targetVisitDate ?? "");
+  }
   const [confirmingWithdraw, setConfirmingWithdraw] = useState(false);
   const [notice, setNotice] = useState("");
   const expectedVersion = report.reviewVersion;

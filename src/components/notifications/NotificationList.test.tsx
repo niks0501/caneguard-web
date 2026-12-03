@@ -28,6 +28,7 @@ function makeActions(): NotificationRowActions {
     open: vi.fn(),
     runAction: vi.fn(),
     toggleRead: vi.fn(),
+    setRead: vi.fn(),
     toggleArchive: vi.fn(),
   };
 }

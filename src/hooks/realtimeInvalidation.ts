@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { notificationsKeys } from "./notificationQueries";
 import { fieldValidationKeys } from "./fieldValidationQueries";
 import { reportKeys } from "./reportQueries";
+import { analyticsKeys } from "./useAnalytics";
 import { dashboardKeys } from "./useDashboard";
 
 export const realtimeEventName = ".case.submitted";
@@ -45,6 +46,7 @@ export function invalidateRealtimeQueries(
   if (domains.includes("dashboard")) {
     invalidations.push(
       queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
+      queryClient.invalidateQueries({ queryKey: analyticsKeys.all }),
     );
   }
   if (domains.includes("field-validation")) {

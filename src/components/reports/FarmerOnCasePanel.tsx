@@ -54,7 +54,7 @@ function FarmerNoticeToast({ notice, onUndo, onDismiss }: { notice: Notice; onUn
 }
 
 /** Who this case belongs to: what the inspector typed, and which registered farmers the office connected. */
-export function FarmerOnCasePanel({ report }: { report: DiseaseReport }) {
+export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseReport; locked?: boolean }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [unlinking, setUnlinking] = useState<LinkedFarmer | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -107,6 +107,7 @@ export function FarmerOnCasePanel({ report }: { report: DiseaseReport }) {
                 type="button"
                 variant="secondary"
                 aria-label={`Unlink ${farmer.name}`}
+                disabled={locked}
                 onClick={() => setUnlinking(farmer)}
               >
                 Unlink
@@ -118,12 +119,14 @@ export function FarmerOnCasePanel({ report }: { report: DiseaseReport }) {
         <p className="farmer-case-panel__empty">No farmer linked</p>
       )}
 
+      {locked ? <p className="farmer-case-panel__empty" role="status">Another reviewer is reviewing this case, so farmers cannot be linked or unlinked right now.</p> : null}
       <div className="farmer-case-panel__actions">
         <Button
           ref={linkButtonRef}
           type="button"
           variant={farmers.length > 0 ? "secondary" : "primary"}
           icon={<UserPlus aria-hidden="true" />}
+          disabled={locked}
           onClick={() => setLinkOpen(true)}
         >
           {farmers.length > 0 ? "Link another farmer" : "Link a farmer"}

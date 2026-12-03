@@ -1,3 +1,4 @@
+import { REVIEW_LOCKED_MESSAGE } from "./reviewLock";
 import { useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { ZodError } from "zod";
@@ -106,6 +107,7 @@ function formatDistance(meters: number): string {
 
 function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 423) return REVIEW_LOCKED_MESSAGE;
     if (error.status === 409) return "This case changed while the field map was being saved. Refresh the case before trying again.";
     if (error.status === 403) return "Your account no longer has permission to update this case's field map.";
     if (error.status === 422) return "The service rejected the selected field map. Choose again and retry.";
@@ -178,9 +180,11 @@ function FieldMapSummary({
 
 export function AffectedFieldLinkage({
   report,
+  locked = false,
   onRefresh,
 }: {
   report: DiseaseReport;
+  locked?: boolean;
   onRefresh: () => Promise<{ data?: DiseaseReport | null; isError?: boolean }>;
 }) {
   const online = useOnlineStatus();
@@ -191,6 +195,13 @@ export function AffectedFieldLinkage({
   const [lookupSearch, setLookupSearch] = useState("");
   const [lookupPage, setLookupPage] = useState(1);
   const [version, setVersion] = useState<number | undefined>(() => report.reviewVersion);
+  // Follow the case's version when it moves on elsewhere (a refetch, another
+  // save); a stale copy would 409 on every save.
+  const [seenVersion, setSeenVersion] = useState(report.reviewVersion);
+  if (seenVersion !== report.reviewVersion) {
+    setSeenVersion(report.reviewVersion);
+    setVersion(report.reviewVersion);
+  }
   const [savedFields, setSavedFields] = useState<{ report: DiseaseReport; fields: ReportAffectedField[] } | null>(null);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
@@ -304,7 +315,7 @@ export function AffectedFieldLinkage({
     : located;
   const metadata = surveysQuery.data?.metadata;
   const readReturnedNoRows = surveysQuery.isSuccess && !surveysQuery.isFetching && choices.length === 0;
-  const busy = updateMutation.isPending || !online;
+  const busy = updateMutation.isPending || !online || locked;
 
   return (
     <section
@@ -318,6 +329,12 @@ export function AffectedFieldLinkage({
           View Field Map
         </Link>
       </div>
+
+      {locked ? (
+        <p className="affected-field-linkage__pending" role="status">
+          Another reviewer is reviewing this case, so the field map cannot be changed right now.
+        </p>
+      ) : null}
 
       {attachment && !attachment.boundary ? (
         <p className="affected-field-linkage__pending" role="status">

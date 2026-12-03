@@ -32,7 +32,8 @@ function destination(action: NotificationAction, notification: AppNotification) 
     case "view_result":
       return caseUuid ? routes.reportDetail(encodeURIComponent(caseUuid)) : null;
     case "open_weekly_report":
-      return routes.reportApproval;
+      // Reviewers can open printable reports; Report Approval is admin-gated.
+      return routes.printableReports;
     default:
       return null;
   }

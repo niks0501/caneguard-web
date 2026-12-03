@@ -482,7 +482,7 @@ describe("ReportLocationMap", () => {
     ).toHaveAttribute("aria-pressed", "true");
     expect(
       screen.getByRole("link", { name: /Balaytigui 8 reports submitted/ }),
-    ).toHaveAttribute("href", "/reports?barangay=Balaytigui");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/reports\?barangay=Balaytigui&date_from=/));
 
     await user.click(screen.getByRole("button", { name: "GPS points" }));
     expect(

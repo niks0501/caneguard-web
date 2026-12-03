@@ -390,7 +390,7 @@ describe("ReportLocationMap layer toggle", () => {
     expect(screen.getByLabelText("Map of field-report locations: Barangay circles")).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: /Balaytigui 8 reports submitted/ }),
-    ).toHaveAttribute("href", "/reports?barangay=Balaytigui");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/reports\?barangay=Balaytigui&date_from=/));
 
     await user.click(screen.getByRole("button", { name: "GPS points" }));
 
@@ -509,7 +509,7 @@ describe("ReportLocationMap layer toggle", () => {
       within(barangayPopup).getByRole("link", {
         name: "Open Balaytigui reports register",
       }),
-    ).toHaveAttribute("href", "/reports?barangay=Balaytigui");
+    ).toHaveAttribute("href", expect.stringMatching(/^\/reports\?barangay=Balaytigui&date_from=/));
 
     // The GPS dot reaches the single report instead, and switching layers
     // clears the previous popup.
@@ -550,7 +550,7 @@ describe("ReportLocationMap layer toggle", () => {
     const listLink = screen.getByRole("link", {
       name: /Balaytigui 8 reports submitted/,
     });
-    expect(listLink).toHaveAttribute("href", "/reports?barangay=Balaytigui");
+    expect(listLink).toHaveAttribute("href", expect.stringMatching(/^\/reports\?barangay=Balaytigui&date_from=/));
     listLink.focus();
     expect(listLink).toHaveFocus();
   });

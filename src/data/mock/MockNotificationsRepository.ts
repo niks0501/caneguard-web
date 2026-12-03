@@ -101,8 +101,16 @@ export class MockNotificationsRepository implements NotificationsRepository {
         results.push({ id, ok: false, reason: "not_found" });
         continue;
       }
+      const before = this.notifications.find((item) => item.id === id);
+      const wasRead = before?.isRead === true;
+      const wasArchived = Boolean(before?.archivedAt);
       await this.updateNotification(id, update);
-      results.push({ id, ok: true });
+      const after = this.notifications.find((item) => item.id === id);
+      results.push({
+        id,
+        ok: true,
+        changed: (after?.isRead === true) !== wasRead || Boolean(after?.archivedAt) !== wasArchived,
+      });
     }
     return results;
   }

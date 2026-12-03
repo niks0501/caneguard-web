@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { ApiError } from "../api/ApiError";
 import type {
   Advisory,
   AdvisoryInput,
@@ -182,6 +184,12 @@ export function useUpdateReportReview(reportId: string) {
   );
 }
 
+function refreshAfterRoundRefusal(queryClient: QueryClient, reportId: string, error: unknown) {
+  if (error instanceof ApiError && (error.status === 409 || error.status === 422 || error.status === 423)) {
+    void invalidateReportDependentQueries(queryClient, { reportId });
+  }
+}
+
 export function useUpdateValidationRound(reportId: string) {
   const queryClient = useQueryClient();
 
@@ -189,6 +197,8 @@ export function useUpdateValidationRound(reportId: string) {
     mutationFn: ({ roundUuid, ...input }: ValidationRoundUpdateInput & { roundUuid: string }) =>
       reportsRepository.updateValidationRound(reportId, roundUuid, input),
     onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+    // A 409/422 means the case moved on; the message says it was refreshed, so refresh it.
+    onError: (error) => refreshAfterRoundRefusal(queryClient, reportId, error),
   });
 }
 
@@ -199,6 +209,7 @@ export function useWithdrawValidationRound(reportId: string) {
     mutationFn: ({ roundUuid, ...input }: ValidationRoundWithdrawInput & { roundUuid: string }) =>
       reportsRepository.withdrawValidationRound(reportId, roundUuid, input),
     onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+    onError: (error) => refreshAfterRoundRefusal(queryClient, reportId, error),
   });
 }
 

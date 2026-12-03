@@ -31,16 +31,20 @@ export function deltaSupportLine(delta: number, monthToDate: boolean): string {
 }
 
 /**
- * The definition behind KPI 1's bare "vs previous period" figure.
- *
- * The retired header note defined the comparison as "the same calendar dates
- * in the prior month" and sat beside the scope ruler. That wording no longer
- * matched the API after the period-comparison fix, which pairs this scope with
- * the same number of days immediately *before* it, so the one dashboard
- * tooltip states the real rule and the window the request returned.
+ * The definition behind KPI 1's bare "vs previous period" figure. A month to
+ * date scope is sent with `comparison=previous_month`, so it is compared with
+ * the same calendar days of the preceding month; every other scope is compared
+ * with the same number of days immediately before it. The tooltip names the
+ * window the request actually returned.
  */
-export function comparisonWindowTooltip(from: string, to: string): string {
-  return `Previous period: the same number of days immediately before this scope, ${formatWindow(from, to)}.`;
+export function comparisonWindowTooltip(
+  from: string,
+  to: string,
+  monthToDate = false,
+): string {
+  return monthToDate
+    ? `Previous period: the same calendar days of the previous month, ${formatWindow(from, to)}.`
+    : `Previous period: the same number of days immediately before this scope, ${formatWindow(from, to)}.`;
 }
 
 /**

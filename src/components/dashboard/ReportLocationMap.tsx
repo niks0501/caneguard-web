@@ -32,6 +32,7 @@ import {
   saveDashboardMapLayer,
   type MapLayer,
 } from "./dashboardPreferences";
+import { barangayReportsPath } from "./barangayLink";
 import { NASUGBU_BARANGAY_POINTS, NASUGBU_MAP_CENTER } from "./nasugbuBarangays";
 import { registerMissingMapImage } from "./registerMissingMapImage";
 import { mapTilerStyleUrl } from "../fieldValidation/localBasemap";
@@ -393,7 +394,11 @@ export function ReportLocationMap({
             </div>
           ) : circles.length === 0 && layer === "barangay" ? (
             <div className="decision-map__unavailable" role="status">
-              <strong>No located reports in this period.</strong>
+              <strong>
+                {counted.length > 0
+                  ? "These barangays have no map point yet. Use the list below."
+                  : "No located reports in this period."}
+              </strong>
             </div>
           ) : (
             <Map
@@ -518,7 +523,7 @@ export function ReportLocationMap({
                         </p>
                         <Link
                           className="decision-map__popup-link"
-                          to={`/reports?barangay=${encodeURIComponent(selected.barangay)}`}
+                          to={barangayReportsPath(selected.barangay, from, to)}
                           aria-label={`Open ${selected.barangay} reports register`}
                         >
                           Open barangay reports →
@@ -584,7 +589,7 @@ export function ReportLocationMap({
               <li key={row.barangay}>
                 <Link
                   className="decision-chart__barangay-chip"
-                  to={`/reports?barangay=${encodeURIComponent(row.barangay)}`}
+                  to={barangayReportsPath(row.barangay, from, to)}
                 >
                   <strong className="decision-chart__barangay-name">{row.barangay}</strong>{" "}
                   <span className="decision-chart__barangay-count">
@@ -607,7 +612,7 @@ export function ReportLocationMap({
                   <li key={row.barangay}>
                     <Link
                       className="decision-chart__barangay-chip"
-                      to={`/reports?barangay=${encodeURIComponent(row.barangay)}`}
+                      to={barangayReportsPath(row.barangay, from, to)}
                     >
                       <strong className="decision-chart__barangay-name">{row.barangay}</strong>{" "}
                       <span className="decision-chart__barangay-count">

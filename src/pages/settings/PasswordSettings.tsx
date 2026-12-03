@@ -4,6 +4,7 @@ import { CheckCircle2, KeyRound } from "lucide-react";
 import { ApiError } from "../../api/ApiError";
 import { Button } from "../../components/ui/Button";
 import { PasswordInput } from "../../components/ui/FormControls";
+import { SESSION_ENDED_REDIRECT_MS, notifySessionExpired } from "../../auth/authSession";
 import { changePassword } from "../../services/account.api";
 
 export function PasswordSettings() {
@@ -44,6 +45,9 @@ export function PasswordSettings() {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      // The server ended every session, this one included. Clear the dead shell
+      // so the person lands on sign-in instead of failing on the next click.
+      window.setTimeout(() => notifySessionExpired(), SESSION_ENDED_REDIRECT_MS);
     } catch (error) {
       setPasswordError(
         error instanceof ApiError ? error.message : "Failed to update password.",

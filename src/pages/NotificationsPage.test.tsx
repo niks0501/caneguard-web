@@ -103,14 +103,12 @@ describe("NotificationsPage", () => {
     vi.useRealTimers();
   });
 
-  it("opens notification settings from the page header", async () => {
+  it("hides the mobile-push settings button on the page header", async () => {
     bind([item(1)]);
-    const user = userEvent.setup();
     renderPage();
 
-    await user.click(await screen.findByRole("button", { name: "Notification settings" }));
-    expect(await screen.findByRole("dialog", { name: "Notification settings" })).toBeInTheDocument();
-    expect(await screen.findByRole("switch", { name: "Update push" })).toBeInTheDocument();
+    await screen.findByRole("button", { name: /Title n-01:/ });
+    expect(screen.queryByRole("button", { name: "Notification settings" })).not.toBeInTheDocument();
   });
 
   it("shows category tabs with server unread counts and filters by category", async () => {

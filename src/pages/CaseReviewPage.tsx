@@ -25,6 +25,7 @@ import { AffectedFieldLinkage } from "../components/reports/AffectedFieldLinkage
 import { CollapsedTool, EvidenceTabs, type EvidenceTab } from "../components/reports/EvidenceTabs";
 import { FollowUpRoundsHistory } from "../components/reports/FollowUpRoundsHistory";
 import { ReviewDecisionForm } from "../components/reports/ReviewDecisionForm";
+import { REVIEW_LOCKED_MESSAGE } from "../components/reports/reviewLock";
 import { ReviewHandoffPanel } from "../components/reports/ReviewHandoffPanel";
 import { BackLink } from "../components/layout/BackLink";
 import { CaseAttentionStrip, type CaseAttentionItem } from "../components/reports/CaseAttentionStrip";
@@ -55,7 +56,7 @@ import { ClampedText } from "../components/ui/ClampedText";
 import { Modal } from "../components/ui/Modal";
 import { Toast } from "../components/ui/Toast";
 import { confirmDiscardUnsavedChanges } from "../components/ui/confirmDiscard";
-import { useUnsavedWorkGuard } from "../components/ui/unsavedWorkContext";
+import { useConfirmUnsavedLeave, useUnsavedWorkGuard } from "../components/ui/unsavedWorkContext";
 import {
   actionTakenLabels,
   authorityClassifiedConditionLabels,
@@ -584,6 +585,7 @@ function CaseReviewContent() {
   const openedCaseIds = useRef<Set<string>>(new Set());
   const report = reportQuery.data;
   const isAdmin = use(AuthContext)?.user?.role === "admin";
+  const confirmLeave = useConfirmUnsavedLeave();
   const reviewClaim = useReviewClaim(report?.uuid, report !== undefined && report !== null);
   const claimHolder = report?.reviewClaim && !report.reviewClaim.heldByMe ? report.reviewClaim : null;
   const reviewLocked = reviewClaim.refused;
@@ -717,6 +719,7 @@ function CaseReviewContent() {
   const conflict = mutationError?.status === 409;
   const mutationRateLimited = mutationError?.status === 429;
   const mutationForbidden = mutationError?.status === 403;
+  const mutationLocked = mutationError?.status === 423;
   const mutationValidation = mutationError?.status === 422;
   const malformedMutationResponse = reviewMutation.error instanceof ZodError;
   const detailStatus =
@@ -899,6 +902,11 @@ function CaseReviewContent() {
           Your account no longer has permission to review this report.
         </p>
       ) : null}
+      {mutationLocked ? (
+        <p className="form-error" role="alert">
+          {REVIEW_LOCKED_MESSAGE}
+        </p>
+      ) : null}
       {mutationValidation && !serverNoteError ? (
         <p className="form-error" role="alert">
           The server rejected this review. Check the selected action and notes before trying again.
@@ -914,6 +922,7 @@ function CaseReviewContent() {
       !serverNoteError &&
       !mutationRateLimited &&
       !mutationForbidden &&
+      !mutationLocked &&
       !mutationValidation &&
       !malformedMutationResponse ? (
         <p className="form-error" role="alert">
@@ -1052,6 +1061,7 @@ function CaseReviewContent() {
     <AffectedFieldLinkage
       key={report.uuid}
       report={report}
+      locked={reviewLocked}
       onRefresh={() => reportQuery.refetch()}
     />
   ) : (
@@ -1347,7 +1357,9 @@ function CaseReviewContent() {
                   : []),
                 { key: "print", label: "Print case summary", href: caseSummaryUrl, external: true, icon: <Printer aria-hidden="true" /> },
                 { key: "download", label: "Download case summary", href: `${caseSummaryUrl}?download=1`, icon: <Download aria-hidden="true" /> },
-                { key: "correct", label: "Correct case information", onSelect: openMetadataCorrectionModal, icon: <PencilLine aria-hidden="true" /> },
+                ...(!reviewLocked
+                  ? [{ key: "correct", label: "Correct case information", onSelect: openMetadataCorrectionModal, icon: <PencilLine aria-hidden="true" /> }]
+                  : []),
               ]}
             />
           </div>
@@ -1367,6 +1379,8 @@ function CaseReviewContent() {
             open={handoffOpen}
             onClose={() => setHandoffOpen(false)}
             onRelease={async (note) => {
+              // Ask about unsaved work first: releasing is not undone by "Stay".
+              if (!(await confirmLeave())) return;
               await reviewClaim.release(note);
               navigate(queueContext?.returnTo ?? routes.reports);
             }}
@@ -1416,7 +1430,7 @@ function CaseReviewContent() {
 
         <FollowUpRoundsHistory report={report} locked={reviewLocked} />
 
-        <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} />
+        <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} locked={reviewLocked} />
 
         <ReviewDecisionForm
           key={report.uuid}

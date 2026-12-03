@@ -34,6 +34,9 @@ export function setAuthSessionHint(isAuthenticated: boolean) {
   }
 }
 
+/** Time to read a confirmation before a session the server already ended sends the person to sign in. */
+export const SESSION_ENDED_REDIRECT_MS = 2500;
+
 export function notifySessionExpired(reason?: "account_disabled") {
   listeners.forEach((listener) => listener(reason));
 }
