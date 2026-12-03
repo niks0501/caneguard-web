@@ -37,6 +37,7 @@ const sharedItemFields = {
   affected_area_measurement: measurementProvenanceSchema.nullable().optional(),
   affected_portion_measurement: measurementProvenanceSchema.nullable().optional(),
   target_visit_date: z.iso.date().nullable().optional(),
+  assignment_uuid: z.string().nullable().optional(),
   assignee: z
     .object({
       uuid: z.string(),

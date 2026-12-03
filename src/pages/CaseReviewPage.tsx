@@ -1380,7 +1380,7 @@ function CaseReviewContent() {
           onReopen={() => {
             const form = document.getElementById("review-decision");
             form?.scrollIntoView?.({ block: "start" });
-            form?.focus();
+            (document.getElementById("reopen-case-button") ?? form)?.focus();
           }}
         />
       ) : null}

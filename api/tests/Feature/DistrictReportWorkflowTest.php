@@ -11,6 +11,7 @@ use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -127,6 +128,44 @@ class DistrictReportWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.0.is_current', false)
             ->assertJsonPath('data.0.stale_reason', 'evidence_changed');
+    }
+
+    public function test_opening_and_claiming_a_case_does_not_make_the_weekly_draft_stale(): void
+    {
+        [$officer, $district] = $this->officer();
+        $report = Report::factory()->inDistrict($district)->create(['submitted_at' => '2026-09-29 10:00:00']);
+        $this->actingAs($officer, 'web');
+        $this->prepare();
+        $updatedAt = $report->fresh()->updated_at->toISOString();
+
+        $this->travel(5)->minutes();
+        $this->postJson("/api/v1/reports/{$report->uuid}/review-claim")->assertOk();
+        $this->assertNotNull($report->fresh()->review_claimed_by_id);
+        $this->assertSame($updatedAt, $report->fresh()->updated_at->toISOString());
+        $report->forceFill(['first_reviewed_at' => now()->utc()])->saveQuietly();
+
+        $this->getJson('/api/v1/district-reports?week=2026-W40')->assertOk()
+            ->assertJsonPath('data.0.is_current', true)->assertJsonPath('data.0.stale_reason', null);
+    }
+
+    public function test_a_new_cane_reference_set_makes_an_unapproved_weekly_draft_stale(): void
+    {
+        [$officer, $district] = $this->officer();
+        Report::factory()->inDistrict($district)->create(['submitted_at' => '2026-09-29 10:00:00']);
+        $this->actingAs($officer, 'web');
+        $this->prepare();
+        $this->getJson('/api/v1/district-reports?week=2026-W40')->assertOk()->assertJsonPath('data.0.is_current', true);
+
+        $next = ((int) DB::table('cane_reference_values')->max('set_version')) + 1;
+        foreach (DB::table('cane_reference_values')->where('set_version', $next - 1)->get() as $row) {
+            $copy = (array) $row;
+            unset($copy['id']);
+            $copy['set_version'] = $next;
+            DB::table('cane_reference_values')->insert($copy);
+        }
+
+        $this->getJson('/api/v1/district-reports?week=2026-W40')->assertOk()
+            ->assertJsonPath('data.0.is_current', false)->assertJsonPath('data.0.stale_reason', 'evidence_changed');
     }
 
     public function test_index_exposes_currency_stale_reason_and_a_counts_only_headline(): void

@@ -6,7 +6,7 @@ import { useFieldReporters } from "../hooks/useFieldReporters";
 import { useReportsQueue, useUpdateReportReview } from "../hooks/useReports";
 import { TodoPage } from "./TodoPage";
 
-vi.mock("../hooks/useReports", () => ({ useReportsQueue: vi.fn(), useUpdateReportReview: vi.fn() }));
+vi.mock("../hooks/useReports", () => ({ useReportsQueue: vi.fn(), useUpdateReportReview: vi.fn(), useUpdateValidationRound: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false, isError: false, error: null })) }));
 vi.mock("../hooks/useFieldReporters", () => ({ useFieldReporters: vi.fn() }));
 
 function report(uuid: string, assignee?: { uuid: string; name: string }, targetVisitDate?: string): DiseaseReport {

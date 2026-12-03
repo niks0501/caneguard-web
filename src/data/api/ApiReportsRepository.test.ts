@@ -527,6 +527,32 @@ describe("ApiReportsRepository", () => {
     });
   });
 
+  it("omits blank notes and sends the explicit clear signal only when asked", async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.patch(
+        `${baseUrl}/api/v1/reports/${reportDetailDto.identity.uuid}/review`,
+        async ({ request }) => {
+          bodies.push(await request.json());
+          return HttpResponse.json({ data: reportDetailDto });
+        },
+      ),
+    );
+    const repository = new ApiReportsRepository(createAxiosClient({ apiBaseUrl: baseUrl }));
+    const id = reportDetailDto.identity.uuid;
+    const expectedVersion = reportDetailDto.version;
+
+    await repository.updateReview(id, { notes: "   ", caseState: "open", expectedVersion });
+    await repository.updateReview(id, { notes: null, caseState: "open", expectedVersion });
+    await repository.updateReview(id, { clearNotes: true, caseState: "open", expectedVersion });
+
+    expect(bodies).toEqual([
+      { case_state: "open", expected_version: expectedVersion },
+      { case_state: "open", expected_version: expectedVersion },
+      { clear_review_notes: true, case_state: "open", expected_version: expectedVersion },
+    ]);
+  });
+
   it("sends field validation assignment input and maps the assignment snapshot", async () => {
     server.use(
       http.patch(

@@ -25,6 +25,7 @@ function mapQueueItem(dto: FieldValidationQueueItemDto): FieldValidationQueueIte
     reviewStatus: dto.review_status,
     lifecycle: mapReportLifecycle(dto.lifecycle, dto.review_status),
     targetVisitDate: dto.target_visit_date ?? null,
+    assignmentUuid: dto.assignment_uuid ?? null,
     assignee: dto.assignee
       ? { uuid: dto.assignee.uuid, name: dto.assignee.name }
       : null,

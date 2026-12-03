@@ -102,6 +102,8 @@ export interface FieldValidationQueueItem {
   reviewStatus: ReviewStatus;
   lifecycle?: ReportLifecycle;
   targetVisitDate?: string | null;
+  /** The round the visit lives in; present when a visit exists to edit in place. */
+  assignmentUuid?: string | null;
   assignee?: { uuid: string; name: string } | null;
   scheduledRevisit?: boolean;
   followUpOutcome?: FollowUpOutcome | null;

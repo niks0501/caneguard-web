@@ -304,10 +304,10 @@ describe("Progressive review resilience", () => {
     await pickAdvisory(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
-    expect(save.mock.calls[1][0]).toMatchObject({
-      expectedVersion: versionThree.reviewVersion,
-      notes: "",
-    });
+    // Blank notes are not sent, so the saved note stays.
+    expect(save.mock.calls[1][0]).toMatchObject({ expectedVersion: versionThree.reviewVersion });
+    expect(save.mock.calls[1][0]).not.toHaveProperty("notes");
+    expect(save.mock.calls[1][0]).not.toHaveProperty("clearNotes");
   });
 
   it("shows a failed comparison refresh and retries with an existing snapshot", async () => {
@@ -439,20 +439,63 @@ describe("Progressive review resilience", () => {
     // Switching to Technical Assistance must NOT pass validation using the old note.
     await user.click(screen.getByRole("radio", { name: "Technical Assistance" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    expect(screen.getByText("Review notes: none (clears previous note)")).toBeInTheDocument();
+    expect(screen.getByText("Review notes: none (previous note is kept)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     expect(save).not.toHaveBeenCalled();
     expect(screen.getByText("Meaningful Technical Assistance details are required.")).toBeInTheDocument();
 
-    // Switching back to Advisory Guidance and confirming with blank notes clears the prior note.
+    // Switching back to Advisory Guidance and confirming with blank notes keeps the prior note.
     await user.click(screen.getByRole("radio", { name: "Advisory Guidance" }));
     await pickAdvisory(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
-    expect(save).toHaveBeenCalledWith(expect.objectContaining({
-      actionTaken: "advisory_provided",
-      notes: "",
-    }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ actionTaken: "advisory_provided" }));
+    expect(save.mock.calls[0][0]).not.toHaveProperty("notes");
+  });
+
+  // TD-1: clearing a saved note is its own explicit opt-in.
+  it("sends clearNotes only when the reviewer ticks Clear note with the textarea blank", async () => {
+    const user = userEvent.setup();
+    renderForm({ ...base, reviewNotes: "Previous inspection note." });
+    await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await pickAdvisory(user);
+    await user.click(screen.getByRole("checkbox", { name: "Clear note" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText("Review notes: none (clears previous note)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(save.mock.calls[0][0]).toMatchObject({ clearNotes: true });
+    expect(save.mock.calls[0][0]).not.toHaveProperty("notes");
+  });
+
+  it("hides Clear note once a new note is typed and sends the new note instead", async () => {
+    const user = userEvent.setup();
+    renderForm({ ...base, reviewNotes: "Previous inspection note." });
+    await technical(user);
+    expect(screen.queryByRole("checkbox", { name: "Clear note" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(save.mock.calls[0][0]).toMatchObject({ notes: "Delivered practical field assistance." });
+    expect(save.mock.calls[0][0]).not.toHaveProperty("clearNotes");
+  });
+
+  // INV-09: a closed case with a finished visit can still be reopened, with no inspector.
+  it("reopens a closed case with a completed visit without assigning anyone or touching notes", async () => {
+    const user = userEvent.setup();
+    const closed = {
+      ...base,
+      reviewNotes: "Keep me.",
+      lifecycle: { ...base.lifecycle!, caseState: "closed" as const, fieldValidationState: "completed" as const },
+    };
+    renderForm(closed);
+    await user.click(screen.getByRole("button", { name: "Reopen case" }));
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0][0]).toEqual({ caseState: "open", expectedVersion: closed.reviewVersion });
+  });
+
+  it("does not offer Reopen case on an open case", () => {
+    renderForm(base);
+    expect(screen.queryByRole("button", { name: "Reopen case" })).not.toBeInTheDocument();
   });
 
   // Which side keeps each field must survive a trip back to the draft.

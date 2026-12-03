@@ -11,7 +11,7 @@ import {
   type FieldWorkloadItem,
 } from "../../domain/fieldOperations";
 import { predictedDiseaseLabel } from "../../domain/report.metadata";
-import { useUpdateReportReview } from "../../hooks/useReports";
+import { useSaveVisit } from "./useSaveVisit";
 import { Button } from "../ui/Button";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 import { formatValidationDate } from "./fieldValidation.format";
@@ -43,7 +43,7 @@ export function FieldOperationsEditor({
   const [assigneeUuid, setAssigneeUuid] = useState(currentAssigneeUuid);
   const [targetDate, setTargetDate] = useState(currentTargetDate);
   const [saved, setSaved] = useState(false);
-  const mutation = useUpdateReportReview(item.uuid);
+  const mutation = useSaveVisit(item);
 
   const hasChanges = assigneeUuid !== currentAssigneeUuid || targetDate !== currentTargetDate;
   const unsavedChanges = hasChanges && !saved;
@@ -58,12 +58,7 @@ export function FieldOperationsEditor({
     if (!assigneeUuid) return;
     setSaved(false);
     try {
-      await mutation.mutateAsync({
-        fieldValidationState: "assigned",
-        fieldValidationAssigneeUuid: assigneeUuid,
-        fieldValidationTargetDate: targetDate || null,
-        expectedVersion: item.reviewVersion ?? 0,
-      });
+      await mutation.save({ assigneeUuid, targetDate });
       setSaved(true);
       onSaved();
     } catch {
