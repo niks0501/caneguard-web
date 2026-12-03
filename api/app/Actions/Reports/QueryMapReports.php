@@ -28,8 +28,14 @@ class QueryMapReports
 
         if (isset($filters['queue'])) {
             $this->applyOperationalQueueFilter->handle($query, $filters['queue']);
-        } elseif (! array_key_exists('status', $filters)) {
-            $query->where('review_status', '!=', Report::STATUS_RESOLVED);
+        } elseif (! array_key_exists('status', $filters)
+            && ! array_key_exists('workflow_status', $filters)
+            && ! array_key_exists('case_state', $filters)) {
+            // The default map shows open work only. Closed cases (including a
+            // closed not_determined one) appear when a closed/resolved filter
+            // asks for them, never through a leftover review_status default.
+            $query->where(fn ($open) => $open->whereNull('case_state')
+                ->orWhere('case_state', '!=', Report::CASE_STATE_CLOSED));
         }
 
         $totalCount = (clone $query)->count('reports.id');

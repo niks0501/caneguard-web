@@ -225,7 +225,12 @@ class CreateLifecycleNotifications
         // The closure notice reaches the reporter and every inspector who held a
         // round, so a completed Round 1 inspector hears the case was resolved.
         $report->loadMissing(['reporter', 'fieldValidationAssignment', 'fieldValidationAssignments.assignee']);
-        $recipients = collect([$report->reporter, ...$report->fieldValidationAssignments->pluck('assignee')->all()])
+        // An inspector whose round was withdrawn no longer has case access, so
+        // the closure notice must not reach them.
+        $heldRounds = $report->fieldValidationAssignments->reject(
+            fn ($round): bool => $round->isWithdrawn(),
+        );
+        $recipients = collect([$report->reporter, ...$heldRounds->pluck('assignee')->all()])
             ->filter(fn (?User $user): bool => $user?->role === User::ROLE_FIELD_REPORTER)
             ->unique(fn (User $user): string => (string) $user->getKey());
 

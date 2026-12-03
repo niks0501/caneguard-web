@@ -24,6 +24,8 @@ class ChangeEmailRequest extends ApiFormRequest
                 'email',
                 'max:255',
                 Rule::unique('users', 'email')->ignore($user?->getAuthIdentifier()),
+                // Re-submitting the current address would un-verify the account for nothing.
+                Rule::notIn([Str::lower((string) $user?->email)]),
             ],
         ];
     }

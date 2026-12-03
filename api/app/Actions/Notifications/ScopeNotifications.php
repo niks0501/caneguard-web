@@ -23,7 +23,7 @@ final class ScopeNotifications
         if ($user->role === User::ROLE_FIELD_REPORTER) {
             $reports->where(function (Builder $reports) use ($user): void {
                 $reports->where('reporter_id', $user->getKey())
-                    ->orWhereHas('fieldValidationAssignments', fn (Builder $assignments) => $assignments->where('assignee_id', $user->getKey()));
+                    ->orWhereHas('fieldValidationAssignments', fn (Builder $assignments) => $assignments->notWithdrawn()->where('assignee_id', $user->getKey()));
             });
         }
 

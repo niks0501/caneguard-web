@@ -82,8 +82,17 @@ class NotificationController extends Controller
 
                 continue;
             }
-            $inbox->update($item, $change['is_read'], $change['archived']);
-            $results[] = ['id' => $id, 'status' => 'ok'];
+            // Report what this call really changed so a client's Undo reverses
+            // only those rows and never flips an already-read item back.
+            $readBefore = $item->read_at !== null;
+            $archivedBefore = $item->archived_at !== null;
+            $updated = $inbox->update($item, $change['is_read'], $change['archived']);
+            $results[] = [
+                'id' => $id,
+                'status' => 'ok',
+                'changed' => ($updated->read_at !== null) !== $readBefore
+                    || ($updated->archived_at !== null) !== $archivedBefore,
+            ];
         }
         $okCount = count(array_filter($results, fn (array $r): bool => $r['status'] === 'ok'));
 

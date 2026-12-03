@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Actions\Reports\AssessIdentificationGap;
+use App\Models\Report;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -51,9 +52,7 @@ class ReportListResource extends JsonResource
             'affected_portion_measurement' => $this->resource->affectedPortionMeasurement(),
             'follow_up' => [
                 'due_on' => $this->fieldValidationAssignment?->target_visit_date?->format('Y-m-d'),
-                'overdue' => $this->fieldValidationAssignment?->target_visit_date !== null
-                    && $this->fieldValidationAssignment->target_visit_date->format('Y-m-d')
-                        < now('Asia/Manila')->toDateString(),
+                'overdue' => $this->followUpOverdue(),
                 ...$this->followUpRound(),
             ],
             'mismatch_reported' => $this->mismatch_reported,
@@ -69,6 +68,22 @@ class ReportListResource extends JsonResource
                 false,
             ),
         ];
+    }
+
+    /**
+     * Overdue only while the case is open and its round is still active: a
+     * completed, withdrawn or case-closed round is never late.
+     */
+    private function followUpOverdue(): bool
+    {
+        $assignment = $this->fieldValidationAssignment;
+        $due = $assignment?->target_visit_date;
+
+        return $due !== null
+            && $this->resource->lifecycleSnapshot()['case_state'] === Report::CASE_STATE_OPEN
+            && $assignment->closed_at === null
+            && $assignment->completion === null
+            && $due->format('Y-m-d') < now('Asia/Manila')->toDateString();
     }
 
     /**

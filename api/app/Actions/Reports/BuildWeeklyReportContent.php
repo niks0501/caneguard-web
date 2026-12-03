@@ -273,8 +273,9 @@ final class BuildWeeklyReportContent
         if ($staff === $disease && $report->verification_outcome === 'verified') {
             return [$disease, 'confirmed'];
         }
-        $review = in_array($report->field_validation_state, ['assigned', 'in_progress'], true)
-            || ($report->case_state === 'open' && ($report->reviewer_id !== null || $staff !== null || $report->action_taken !== null));
+        $review = $report->case_state === 'open'
+            && (in_array($report->field_validation_state, ['assigned', 'in_progress'], true)
+                || $report->reviewer_id !== null || $staff !== null || $report->action_taken !== null);
 
         return [$disease, $review ? 'under_review' : 'suspected'];
     }

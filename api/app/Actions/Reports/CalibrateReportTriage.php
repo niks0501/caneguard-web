@@ -26,10 +26,11 @@ final class CalibrateReportTriage
     {
         // Dashboard overhaul P1: calibration grows linearly with the
         // reviewed register, so the measurement is cached on a short TTL
-        // keyed by the reviewed count and the newest review instant. Any
+        // keyed by the reviewed count and the newest review instant (the latest
+        // review, not the first, so a changed verdict also moves the key). Any
         // new review changes the key; the TTL bounds every other staleness.
         $reviewedCount = Report::query()->visibleTo(request()->user())->whereNotNull('first_reviewed_at')->count();
-        $newestReviewedAt = Report::query()->visibleTo(request()->user())->whereNotNull('first_reviewed_at')->max('first_reviewed_at');
+        $newestReviewedAt = Report::query()->visibleTo(request()->user())->whereNotNull('first_reviewed_at')->max('reviewed_at');
         $cacheKey = sprintf(
             'triage-calibration:v2:%s:%s:%d:%s',
             (string) app(DistrictAccess::class)->pilotId(),

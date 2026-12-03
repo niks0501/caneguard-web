@@ -129,8 +129,15 @@ final class BuildMonthlyReportSummary
 
         return [
             ...$counts,
-            'requiring_validation' => $counts[Report::FIELD_VALIDATION_STATE_ASSIGNED]
-                + $counts[Report::FIELD_VALIDATION_STATE_IN_PROGRESS],
+            // A closed case keeps its last state (a retired round stays "assigned"),
+            // so only open cases still require validation.
+            'requiring_validation' => (clone $baseQuery)
+                ->where('case_state', Report::CASE_STATE_OPEN)
+                ->whereIn('field_validation_state', [
+                    Report::FIELD_VALIDATION_STATE_ASSIGNED,
+                    Report::FIELD_VALIDATION_STATE_IN_PROGRESS,
+                ])
+                ->count(),
         ];
     }
 

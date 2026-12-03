@@ -140,6 +140,7 @@ class QueryReports
                     or reports.mismatch_reported = 1
                     or reports.checklist_consistency in ('inconsistent', 'inconclusive')
                     or reports.reported_severity = 'high'
+                    or reports.location_source is null
                     or reports.location_source <> 'gps'
                     or reports.gps_accuracy is null
                     or reports.reporter_suspected_condition is not null
@@ -148,7 +149,7 @@ class QueryReports
                 when reports.confidence >= {$greenThresholdSql}
                     and reports.checklist_consistency = 'consistent'
                     and reports.mismatch_reported = 0
-                    and reports.reported_severity <> 'high'
+                    and (reports.reported_severity is null or reports.reported_severity <> 'high')
                     and reports.location_source = 'gps'
                     and reports.gps_accuracy is not null
                     and reports.reporter_suspected_condition is null
