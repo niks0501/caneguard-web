@@ -33,7 +33,10 @@ class MobileFieldValidationCompletionRequest extends ApiFormRequest
         return $this->user()?->role === User::ROLE_FIELD_REPORTER
             && $assignment instanceof FieldValidationAssignment
             && $assignment->assignee_id === $this->user()->getKey()
-            && app(DistrictAccess::class)->report($this->user(), $assignment->report, true);
+            // A withdrawn round still reaches the completion action, which answers
+            // the documented 404 VISIT_REMOVED; it never writes anything.
+            && ($assignment->isWithdrawn()
+                || app(DistrictAccess::class)->report($this->user(), $assignment->report, true));
     }
 
     protected function failedAuthorization(): void
@@ -71,6 +74,16 @@ class MobileFieldValidationCompletionRequest extends ApiFormRequest
                 if (is_string($value) && ! $this->isDateTime($value)) {
                     $validator->errors()->add($field, 'The field must be an ISO date-time value.');
                 }
+            }
+
+            // A later round exists to check whether the office guidance worked, so it
+            // cannot be submitted without that conclusion.
+            $assignment = $this->route('assignment');
+            if ($assignment instanceof FieldValidationAssignment
+                && (int) $assignment->round_number > 1
+                && blank($this->input('follow_up_outcome'))
+            ) {
+                $validator->errors()->add('follow_up_outcome', 'The follow-up outcome is required for a follow-up round.');
             }
 
             $latitude = $this->input('gps_latitude');

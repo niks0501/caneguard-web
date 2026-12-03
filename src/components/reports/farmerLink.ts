@@ -1,3 +1,4 @@
+import { REVIEW_LOCKED_MESSAGE, isReviewLockedError } from "./reviewLock";
 import { ApiError } from "../../api/ApiError";
 import type { FarmerCandidate, LinkedFarmer } from "../../domain/report.types";
 
@@ -7,6 +8,7 @@ export const FARMER_SEARCH_MIN = 3;
 export const UNDO_WINDOW_MS = 10_000;
 
 export function farmerLinkErrorMessage(error: unknown, fallback: string): string {
+  if (isReviewLockedError(error)) return REVIEW_LOCKED_MESSAGE;
   return error instanceof ApiError && error.message ? error.message : fallback;
 }
 

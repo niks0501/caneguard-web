@@ -47,7 +47,17 @@
     "content_type": "application/json",
     "success_status": 200,
     "required_keys": ["data"],
-    "data_keys": ["detail_request", "ignored_fields", "case"],
+    "data_keys": ["detail_request", "ignored_fields", "case", "outcomes"],
+    "additive_data_keys": ["outcomes"],
+    "outcomes": {
+      "additive": true,
+      "description": "One entry per requested field, frozen when the answer is accepted and identical on replay. The phone applies accepted values and replaces its local value with the office value for ignored fields.",
+      "entry": {
+        "status": ["accepted", "ignored"],
+        "value": "string or null. accepted: what the phone sent (null for unknown). ignored: the office's current value.",
+        "reason": "ignored only: office_corrected"
+      }
+    },
     "detail_request_keys": ["uuid", "fields", "message", "status", "answers", "requested_at", "answered_at"],
     "ignored_fields": "Fields the office corrected after the request was made. Their answers are kept on the request but never written to the report.",
     "case_keys": ["uuid", "version"],
@@ -58,7 +68,8 @@
     "404": ["NOT_FOUND"],
     "409": ["REQUEST_CLOSED", "CLIENT_UUID_CONFLICT"],
     "422": ["VALIDATION_ERROR"],
-    "REQUEST_CLOSED": "The request was withdrawn, closed with the case, or already answered with a different client_uuid. The body carries the current status (withdrawn, closed_with_case, answered)."
+    "REQUEST_CLOSED": "The request was withdrawn, closed with the case, or already answered with a different client_uuid. The body carries the current status (withdrawn, closed_with_case, answered) and, additively, active_request ({uuid, status: open, revision} or null): the case's request that is still open.",
+    "REQUEST_CLOSED_additive_keys": ["active_request"]
   },
   "request_states": ["open", "answered", "withdrawn", "closed_with_case"],
   "office_endpoints": {
@@ -66,7 +77,7 @@
     "withdraw": "POST /api/v1/reports/{report}/detail-requests/{uuid}/withdraw"
   },
   "delivery": {
-    "status_feed": "GET /api/v3/mobile/reports/statuses carries detail_request (the open request, else the most recent).",
+    "status_feed": "GET /api/v3/mobile/reports/statuses carries detail_request (the open request, else the most recent) and, additively, active_request ({uuid, status, revision} or null) and detail_requests (every request with status and revision, newest first). The phone retires every cached request of a case whose uuid is not active_request.uuid.",
     "notifications": ["details_requested", "details_request_withdrawn"]
   },
   "versioning": {

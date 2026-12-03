@@ -1,6 +1,7 @@
-import type { AxiosInstance } from "axios";
+import axios, { type AxiosInstance } from "axios";
 import { z } from "zod";
 import { ApiError } from "../../api/ApiError";
+import { HarvestConflictError } from "../../api/HarvestConflictError";
 import { axiosClient } from "../../api/axiosClient";
 import type { ReportsRepository } from "../contracts/ReportsRepository";
 import type { HarvestOutcome, HarvestOutcomeInput } from "../../domain/caneValue.types";
@@ -14,6 +15,7 @@ import type {
   AdvisoryUpdateInput,
   DetailRequestInput,
   DiseaseReport,
+  FieldValidationAssignment,
   FarmerCandidate,
   FarmerLinkResult,
   FarmerSearchInput,
@@ -26,7 +28,10 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../../domain/review.types";
+import { env } from "../../config/env";
 import { mapPossibleRecentMatches } from "./mappers/duplicate.mapper";
 import {
   mapAdvisory,
@@ -38,6 +43,7 @@ import {
   mapReportAffectedField,
   mapDetailRequest,
   mapReportDetail,
+  mapValidationRound,
   mapReportListItem,
 } from "./mappers/report.mapper";
 import { mapMonthlyReportSummary } from "./mappers/reporting.mapper";
@@ -51,11 +57,13 @@ import {
   farmerCandidatesResponseSchema,
   farmerLinkResponseSchema,
   farmerUnlinkResponseSchema,
+  harvestConflictSchema,
   harvestOutcomeResponseSchema,
   possibleRecentMatchesResponseSchema,
   reportDetailResponseSchema,
   reportListResponseSchema,
   reviewResponseSchema,
+  validationRoundResponseSchema,
   updateAffectedFieldsResponseSchema,
 } from "./schemas/report.schema";
 import { monthlyReportSummaryResponseSchema } from "./schemas/reporting.schema";
@@ -268,9 +276,10 @@ export class ApiReportsRepository implements ReportsRepository {
     };
 
     if (input.status !== undefined) payload.status = input.status;
-    if (input.notes !== undefined) {
-      payload.notes = input.notes?.trim() || null;
-    }
+    // Blank notes are omitted so a saved note is never erased by accident.
+    const notes = input.notes?.trim();
+    if (notes) payload.notes = notes;
+    if (input.clearNotes) payload.clear_review_notes = true;
     if (input.authorityClassifiedCondition !== undefined) {
       payload.authority_classified_condition = input.authorityClassifiedCondition;
     }
@@ -293,6 +302,12 @@ export class ApiReportsRepository implements ReportsRepository {
       payload.field_validation_target_date = input.fieldValidationTargetDate;
     }
     if (input.caseState !== undefined) payload.case_state = input.caseState;
+    if (input.followUp !== undefined) {
+      payload.follow_up = {
+        assignee_uuid: input.followUp.assigneeUuid,
+        ...(input.followUp.targetVisitDate ? { target_visit_date: input.followUp.targetVisitDate } : {}),
+      };
+    }
     if (input.metadataCorrections !== undefined) {
       payload.metadata_corrections = {
         barangay: input.metadataCorrections.barangay,
@@ -321,6 +336,36 @@ export class ApiReportsRepository implements ReportsRepository {
     );
 
     return mapReportDetail(reviewResponseSchema.parse(response.data).data);
+  }
+
+  async updateValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundUpdateInput,
+  ): Promise<FieldValidationAssignment> {
+    const response = await this.client.patch(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/validation-rounds/${encodeURIComponent(roundUuid)}`,
+      {
+        expected_version: input.expectedVersion,
+        ...(input.assigneeUuid !== undefined ? { assignee_uuid: input.assigneeUuid } : {}),
+        ...(input.targetVisitDate !== undefined ? { target_visit_date: input.targetVisitDate } : {}),
+      },
+    );
+
+    return mapValidationRound(validationRoundResponseSchema.parse(response.data).data, env.apiBaseUrl);
+  }
+
+  async withdrawValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundWithdrawInput,
+  ): Promise<FieldValidationAssignment> {
+    const response = await this.client.post(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/validation-rounds/${encodeURIComponent(roundUuid)}/withdraw`,
+      { expected_version: input.expectedVersion },
+    );
+
+    return mapValidationRound(validationRoundResponseSchema.parse(response.data).data, env.apiBaseUrl);
   }
 
   async linkDuplicate(
@@ -439,12 +484,33 @@ export class ApiReportsRepository implements ReportsRepository {
       source: input.source,
       note: input.note ?? null,
     };
-    const response = input.correctCropYear === undefined
-      ? await this.client.post(url, body)
-      : await this.client.put(url, { ...body, crop_year: input.correctCropYear });
-    const data = harvestOutcomeResponseSchema.parse(response.data).data;
+    try {
+      const response = input.correctCropYear === undefined
+        ? await this.client.post(url, { ...body, ...(input.requestId === undefined ? {} : { request_id: input.requestId }) })
+        : await this.client.put(url, {
+          ...body,
+          crop_year: input.correctCropYear,
+          ...(input.expectedVersion === undefined ? {} : { expected_version: input.expectedVersion }),
+        });
+      const data = harvestOutcomeResponseSchema.parse(response.data).data;
 
-    return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
+      return { harvest: mapHarvestOutcome(data.harvest_outcome), created: data.created };
+    } catch (error) {
+      // The client interceptor wraps the axios error; the 409 body carries the current record.
+      const raw = error instanceof ApiError ? error.cause : error;
+      const conflict = axios.isAxiosError(raw) && raw.response?.status === 409
+        ? harvestConflictSchema.safeParse(raw.response.data)
+        : null;
+      if (conflict?.success) {
+        throw new HarvestConflictError(
+          conflict.data.message,
+          conflict.data.code === "HARVEST_EXISTS" ? "exists" : "stale",
+          mapHarvestOutcome(conflict.data.data.harvest_outcome),
+          error,
+        );
+      }
+      throw error;
+    }
   }
 
   async addAerialAnalysis(reportId: string, image: File): Promise<AerialAnalysis> {

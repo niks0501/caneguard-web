@@ -1,8 +1,8 @@
 # Report harvest outcome contract v1
 
 What a confirmed field actually yielded at harvest. It is a record about the **field**, not the
-case: two cases on one field share one harvest, a second recording corrects the existing record,
-and a closed case accepts it without reopening. The case version (`lock_version`) and case state
+case: two cases on one field share one harvest, a second case corrects the existing record
+(it cannot add another), and a closed case accepts it without reopening. The case version (`lock_version`) and case state
 are never touched.
 
 The office reads it as **shortfall against estimate**. Weather, variety and ratoon age also affect
@@ -11,10 +11,11 @@ farmer or a phone.
 
 ## Endpoints
 
-`POST /api/v1/reports/{report}/harvest-outcome` records a harvest. When that field already has a
-harvest in the crop year of `harvest_date`, the record is **corrected** instead of a second one being added.
-`PUT /api/v1/reports/{report}/harvest-outcome` corrects only: it needs `crop_year` and answers 422
-when no harvest is recorded for that field and year.
+`POST /api/v1/reports/{report}/harvest-outcome` **creates only**. When that field already has a
+harvest in the crop year of `harvest_date` it never overwrites: an identical replay of the create
+answers `200` with the existing record (see Idempotent create), anything else answers `409`.
+`PUT /api/v1/reports/{report}/harvest-outcome` **corrects** an existing record. It needs `crop_year`,
+sends `expected_version`, and answers 422 when no harvest is recorded for that field and year.
 
 `{report}` is the case UUID. Reviewer or admin only (field reporters and farmers get 403, signed-out
 requests 401). The field must be one of the case's **office-confirmed** field maps. Each write is
@@ -31,10 +32,12 @@ Rate limit 30 requests/minute.
   "harvest_date": "2026-03-14",
   "source": "weight_ticket",
   "note": "Mill ticket batch 4",
-  "correction_reason": "Ticket re-read",
-  "crop_year": 2025
+  "request_id": "0b9f7f4e-5c2a-4c44-9a55-7f1e6a1d2b10"
 }
 ```
+
+A correction (`PUT`) sends `crop_year`, `expected_version` and an optional `correction_reason`
+instead of `request_id`.
 
 | Field | Rule |
 |---|---|
@@ -44,8 +47,10 @@ Rate limit 30 requests/minute.
 | `harvest_date` | `YYYY-MM-DD`, from 2000-01-01, not later than today (Asia/Manila). It sets the crop year. |
 | `source` | `weight_ticket`, `mill_record` or `farmer_reported`. Only the first two count as weighed. |
 | `note` | Optional, at most 500 characters. |
+| `request_id` | `POST` only, optional. Client idempotency key, 8 to 64 characters of `A-Z a-z 0-9 _ -`. `PUT` rejects it. |
 | `correction_reason` | Optional, at most 200 characters; recorded in the audit. |
 | `crop_year` | `PUT` only, required. The record to correct. `harvest_date` must fall inside it. `POST` rejects it. |
+| `expected_version` | `PUT` only, integer from 1: the `version` of the record the writer was looking at. `POST` rejects it. See Versioned correction. |
 
 **Crop year** is the SRA year, September to August, named by its start year: `2026` is September
 2026 to August 2027 (`crop_year_label` `2026–2027`).
@@ -56,7 +61,7 @@ stored on the record (`truckload_t`). A later reference change never alters a re
 
 ### Response
 
-`201` when created, `200` when an existing record was corrected.
+`201` when created. `200` when an existing record was corrected, or when a create was recognised as a replay (`created: false`, nothing written).
 
 ```json
 {
@@ -64,6 +69,7 @@ stored on the record (`truckload_t`). A later reference change never alters a re
     "created": true,
     "harvest_outcome": {
       "id": 9,
+      "version": 1,
       "field_survey_id": 115,
       "lineage_root_id": 115,
       "crop_year": 2025,
@@ -94,6 +100,47 @@ stored on the record (`truckload_t`). A later reference change never alters a re
   `null` when the plot or the reference yield is missing.
 - Validation errors use the standard `422` envelope, keyed by `field_survey_id`, `unit`, `amount`,
   `harvest_date`, `source`, `note` or `crop_year`.
+
+### Idempotent create
+
+The key is stored with the row (`create_request_id`). A `POST` on an existing field and crop year is
+a **replay** when:
+
+- it sends a `request_id` equal to the one that created the row. The record is returned as it is
+  now, even if it was corrected since, so a delayed copy of the original request cannot undo a
+  correction; or
+- it sends **no** `request_id` and every attribute (`unit`, `amount`, `harvest_date`, `source`,
+  `note`) matches a record that has not been corrected (`version` 1). Without a key, an exact match
+  is the only evidence of a replay.
+
+A replay changes nothing and writes no audit row. Any other `POST` on an existing row is a
+`409`. The web dialog always sends a key and reuses it when the same submission is retried.
+
+### Versioned correction
+
+`version` starts at 1 and rises by 1 with every correction. A `PUT` whose `expected_version` differs
+from the stored one is refused with `409` and writes nothing. The case's own `lock_version` is not
+involved and never moves.
+
+**Compatibility window:** for one release a `PUT` without `expected_version` is still accepted
+(it then applies to whatever the current version is) and logs a deprecation warning. The web dialog,
+the only client, always sends it. After that release `expected_version` becomes required. This keeps
+an old browser tab working through the deploy; every current client is protected.
+
+### Conflicts
+
+`409` carries the current record so the client can offer "correct it instead" or reload:
+
+```json
+{
+  "message": "A harvest is already recorded for this field in 2025–2026. Correct it instead.",
+  "code": "HARVEST_EXISTS",
+  "data": { "harvest_outcome": { "...": "the current record, with its version" } }
+}
+```
+
+`code` is `HARVEST_EXISTS` (a `POST` on an existing row that is not a replay) or
+`HARVEST_VERSION_MISMATCH` (a stale `PUT`). Neither writes or audits anything.
 
 ## On the case
 
@@ -142,6 +189,9 @@ stored on the record (`truckload_t`). A later reference change never alters a re
 - `farmer_stated.harvests` (harvests with source `farmer_reported`) and `farmer_stated.survey_truckloads`
   (what farmers told inspectors, as t/ha: truckloads × the truckload size shown ÷ plot hectares, one
   value per plot lineage, zero left out) are listed apart from weighed harvests.
+  `survey_truckloads` also carries `approximate` (plots from older phones with no reference version,
+  converted with the current size) and `withheld` (plots whose named version cannot be found: left
+  out of `n` and the median, never converted with the current size).
 - `farmer_stated` is kept apart and **never** counts toward the suggestion.
 - `suggestion.available` is true once `minimum` (10) weighed harvests from unaffected fields exist
   and the median is inside the reference-yield bounds. It is a prefill only: nothing changes until an

@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Actions\Reports\AssessIdentificationGap;
+use App\Models\Report;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -51,9 +52,8 @@ class ReportListResource extends JsonResource
             'affected_portion_measurement' => $this->resource->affectedPortionMeasurement(),
             'follow_up' => [
                 'due_on' => $this->fieldValidationAssignment?->target_visit_date?->format('Y-m-d'),
-                'overdue' => $this->fieldValidationAssignment?->target_visit_date !== null
-                    && $this->fieldValidationAssignment->target_visit_date->format('Y-m-d')
-                        < now('Asia/Manila')->toDateString(),
+                'overdue' => $this->followUpOverdue(),
+                ...$this->followUpRound(),
             ],
             'mismatch_reported' => $this->mismatch_reported,
             'machine_facts' => $this->machineFacts(),
@@ -68,6 +68,22 @@ class ReportListResource extends JsonResource
                 false,
             ),
         ];
+    }
+
+    /**
+     * Overdue only while the case is open and its round is still active: a
+     * completed, withdrawn or case-closed round is never late.
+     */
+    private function followUpOverdue(): bool
+    {
+        $assignment = $this->fieldValidationAssignment;
+        $due = $assignment?->target_visit_date;
+
+        return $due !== null
+            && $this->resource->lifecycleSnapshot()['case_state'] === Report::CASE_STATE_OPEN
+            && $assignment->closed_at === null
+            && $assignment->completion === null
+            && $due->format('Y-m-d') < now('Asia/Manila')->toDateString();
     }
 
     /**
@@ -103,6 +119,30 @@ class ReportListResource extends JsonResource
             'location_source' => $this->location_source,
             'reporter_concern' => $this->reporter_suspected_condition,
             'reporter_mismatch' => $this->mismatch_reported,
+        ];
+    }
+
+    /**
+     * The round the case is on and whether its visit has come back unreviewed.
+     * Read only when the completion was eager loaded, so a list never queries per row.
+     *
+     * @return array<string, mixed>
+     */
+    private function followUpRound(): array
+    {
+        $assignment = $this->resource->relationLoaded('fieldValidationAssignment')
+            ? $this->fieldValidationAssignment
+            : null;
+        $returned = $assignment !== null && $assignment->relationLoaded('completion')
+            ? $this->resource->followUpReturn()
+            : null;
+
+        return [
+            'round_number' => $assignment === null ? null : (int) $assignment->round_number,
+            'purpose' => $assignment?->purpose,
+            'received' => $returned !== null,
+            'outcome' => $returned?->follow_up_outcome,
+            'received_at' => $returned?->created_at?->utc()->toISOString(),
         ];
     }
 
@@ -143,9 +183,12 @@ class ReportListResource extends JsonResource
      */
     private function latestValidationSummary(): ?array
     {
-        $assignment = $this->resource->relationLoaded('fieldValidationAssignment')
-            ? $this->fieldValidationAssignment
-            : null;
+        // A round still waiting for its inspector must not hide the last visit that was done.
+        $assignment = $this->resource->relationLoaded('latestCompletedFieldValidationAssignment')
+            ? $this->latestCompletedFieldValidationAssignment
+            : ($this->resource->relationLoaded('fieldValidationAssignment')
+                ? $this->fieldValidationAssignment
+                : null);
         $completion = $assignment?->relationLoaded('completion')
             ? $assignment->completion
             : null;

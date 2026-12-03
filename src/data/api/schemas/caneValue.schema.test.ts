@@ -29,13 +29,15 @@ describe("cane_value schema", () => {
   it("reads the farmer's stated truckloads per field and defaults to none", () => {
     const field = { lineage_root_id: 115, field_survey_id: 115, plot_hectares: 1.2 };
     const parsed = caneValueSchema.parse({ ...payload, fields: [{ ...field, farmer_reported: { truckloads: 3, tonnes: 36 } }, field] });
-    expect(parsed.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: 36 });
+    expect(parsed.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: 36, conversion: "captured" });
+    const withheld = caneValueSchema.parse({ ...payload, fields: [{ ...field, farmer_reported: { truckloads: 3, tonnes: null, conversion: "unavailable" } }] });
+    expect(withheld.fields[0].farmer_reported).toEqual({ truckloads: 3, tonnes: null, conversion: "unavailable" });
     expect(parsed.fields[1].farmer_reported).toBeNull();
   });
 
   it("accepts a recorded harvest as a shortfall against the estimate, with its caption", () => {
     const harvest = {
-      id: 9, field_survey_id: 115, lineage_root_id: 115, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,
+      id: 9, field_survey_id: 115, lineage_root_id: 115, version: 1, crop_year: 2026, crop_year_label: "2026–2027", tonnes: 39.6, tonnes_per_hectare: 33,
       entered_unit: "tonnes", entered_amount: 39.6, truckload_t: null, harvest_date: "2027-03-14", source: "weight_ticket", note: null,
       plot_hectares: 1.2, estimated_tonnes: 48, shortfall_tonnes: 8.4, recorded_by: { name: "M. Santos" }, recorded_at: "2027-03-15T06:10:00.000Z",
     };

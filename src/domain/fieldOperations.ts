@@ -55,6 +55,7 @@ export interface FieldWorkloadItem {
   lifecycle: ReportLifecycle | undefined;
   fieldValidationState: FieldValidationState;
   targetVisitDate: string | null;
+  assignmentUuid?: string | null;
   assignee: FieldWorkloadAssignee | null;
   finalLatitude: number | null;
   finalLongitude: number | null;
@@ -85,6 +86,7 @@ export function fieldWorkloadItemFromReport(report: DiseaseReport): FieldWorkloa
     lifecycle: report.lifecycle,
     fieldValidationState: fieldValidationStateOf(report),
     targetVisitDate: report.fieldValidationAssignment?.targetVisitDate ?? null,
+    assignmentUuid: report.fieldValidationAssignment?.uuid ?? null,
     assignee: report.fieldValidationAssignment?.assignee ?? null,
     finalLatitude: report.finalLatitude ?? null,
     finalLongitude: report.finalLongitude ?? null,
@@ -111,6 +113,7 @@ export function fieldWorkloadItemFromQueueItem(item: FieldValidationQueueItem): 
     lifecycle: item.lifecycle,
     fieldValidationState: item.lifecycle?.fieldValidationState ?? (item.assignee ? "assigned" : "unassigned"),
     targetVisitDate: item.targetVisitDate ?? null,
+    assignmentUuid: item.assignmentUuid ?? null,
     assignee: item.assignee ?? null,
     finalLatitude: item.finalLatitude,
     finalLongitude: item.finalLongitude,

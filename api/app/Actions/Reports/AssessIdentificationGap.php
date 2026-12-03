@@ -18,19 +18,22 @@ class AssessIdentificationGap
             return ['state' => 'identified', 'reasons' => []];
         }
 
+        // Open or closed: a case the office could not verify or classify is
+        // never "identified", whatever its lifecycle state.
+        $unableToVerify = $report->verification_outcome === Report::VERIFICATION_OUTCOME_UNABLE_TO_VERIFY;
         if (
-            $report->case_state === Report::CASE_STATE_OPEN
-            && (
-                $report->authority_classified_condition === null
-                || $report->authority_classified_condition === Report::AUTHORITY_CONDITION_UNABLE_TO_CLASSIFY
-            )
+            $unableToVerify
+            || $report->authority_classified_condition === null
+            || $report->authority_classified_condition === Report::AUTHORITY_CONDITION_UNABLE_TO_CLASSIFY
         ) {
             return [
                 'state' => 'unidentified',
                 'reasons' => [
-                    $report->authority_classified_condition === Report::AUTHORITY_CONDITION_UNABLE_TO_CLASSIFY
-                        ? 'The office could not identify a condition.'
-                        : 'No condition has been identified yet.',
+                    match (true) {
+                        $report->authority_classified_condition === Report::AUTHORITY_CONDITION_UNABLE_TO_CLASSIFY => 'The office could not identify a condition.',
+                        $unableToVerify => 'The office could not verify this case.',
+                        default => 'No condition has been identified yet.',
+                    },
                 ],
             ];
         }

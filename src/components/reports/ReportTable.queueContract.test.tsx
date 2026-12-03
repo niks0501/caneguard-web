@@ -339,7 +339,7 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
           fieldValidationState: "assigned",
           referralState: "referred",
         },
-        scheduledRevisit: true,
+        scheduledRevisit: false,
         firstReviewedAt: "2026-07-21T02:00:00.000Z",
       }),
     ]);
@@ -347,7 +347,19 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
     expect(within(rowFor("CG-2026-0001")).getByText("Field visit assigned", { exact: true })).toBeInTheDocument();
   });
 
-  it("STATUS: Referred outranks Follow-Up", () => {
+  it("STATUS: Follow-Up outranks Field Validation and Referred", () => {
+    renderTable([
+      report({
+        lifecycle: { ...openUntouched, fieldValidationState: "assigned", referralState: "referred" },
+        scheduledRevisit: true,
+        firstReviewedAt: "2026-07-21T02:00:00.000Z",
+      }),
+    ]);
+
+    expect(within(rowFor("CG-2026-0001")).getByText("Follow-up planned", { exact: true })).toBeInTheDocument();
+  });
+
+  it("STATUS: Referred outranks Under Review", () => {
     renderTable([
       report({
         lifecycle: {
@@ -355,7 +367,7 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
           fieldValidationState: "completed",
           referralState: "referred",
         },
-        scheduledRevisit: true,
+        scheduledRevisit: false,
         firstReviewedAt: "2026-07-21T02:00:00.000Z",
       }),
     ]);

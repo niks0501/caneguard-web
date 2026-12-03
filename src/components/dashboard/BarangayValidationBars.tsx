@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import type { ReportAnalytics } from "../../domain/dashboard.types";
+import { barangayReportsPath } from "./barangayLink";
 import { DecisionChartFrame } from "./DecisionChartFrame";
 import { dashboardChartCopy } from "./chartCopy";
 import { bandColor, chartTheme, chartTooltipProps } from "./chartTheme";
@@ -188,7 +189,7 @@ export function BarangayValidationBars({
       <ul className="decision-chart__rows">
         {rows.map((row) => (
           <li key={row.barangay}>
-            <Link to={`/reports?barangay=${encodeURIComponent(row.barangay)}`}>
+            <Link to={barangayReportsPath(row.barangay, analytics.period.from, analytics.period.to)}>
               <strong>{row.barangay}</strong>
               <span>
                 {reportCount(row.submitted, "submitted")} ·{" "}

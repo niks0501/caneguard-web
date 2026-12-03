@@ -241,6 +241,16 @@ export function DashboardPage() {
           {summary ? (
             <p className="dashboard-note">{morningNote(summary.queues)}</p>
           ) : null}
+          <p className="dashboard-section__meta" data-testid="today-scope">
+            {`Scope: ${scopeLabel}. `}
+            <Link to={routes.dashboardTab("trends")}>Change scope</Link>
+          </p>
+          {rangeTooLong ? (
+            <p className="dashboard-scope-note" role="alert">
+              Custom range cannot exceed 366 days, so the period comparison is
+              unavailable. Shorten the range on Trends.
+            </p>
+          ) : null}
           <section
             className="dashboard-section"
             aria-labelledby="current-operations-heading"

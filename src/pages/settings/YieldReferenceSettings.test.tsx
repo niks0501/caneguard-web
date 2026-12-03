@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { server } from "../../test/server";
 import { settingsSections } from "./settingsSections";
 import { YieldReferenceSettings } from "./YieldReferenceSettings";
@@ -138,6 +138,43 @@ describe("yield reference settings", () => {
       citation: "SRA Balayan crop estimate 2026", office_reference: "memo-12", current_password: "synthetic-password",
     });
     expect(body).not.toHaveProperty("value_high");
+  });
+
+  it("shows server 422 messages for fields the dialog has no input for", async () => {
+    server.use(
+      http.get(url, () => HttpResponse.json({ data: reference })),
+      http.post(url, () => HttpResponse.json(
+        { message: "invalid", errors: { key: ["This value is locked for the season."] } },
+        { status: 422 },
+      )),
+    );
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Edit Reference yield" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Office decision reference" }), "memo-12");
+    await user.type(within(dialog).getByLabelText("Current password"), "synthetic-password");
+    await user.click(within(dialog).getByRole("button", { name: "Save new set" }));
+    expect(await within(dialog).findByText("This value is locked for the season.")).toBeInTheDocument();
+  });
+
+  it("asks before Cancel discards an edited draft", async () => {
+    server.use(http.get(url, () => HttpResponse.json({ data: reference })));
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    show();
+    await user.click(await screen.findByRole("button", { name: "Edit Reference yield" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByRole("textbox", { name: "Office decision reference" }), "memo-12");
+
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalled();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+
+    confirm.mockReturnValue(true);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    confirm.mockRestore();
   });
 
   it("asks for both ends of the truck payment range and rejects low above high", async () => {

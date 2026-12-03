@@ -31,6 +31,10 @@ class FieldValidationQueueResource extends JsonResource
             'target_visit_date' => $this->resource->relationLoaded('fieldValidationAssignment')
                 ? $this->resource->fieldValidationAssignment?->target_visit_date?->format('Y-m-d')
                 : null,
+            // Lets the office edit the round in place instead of re-posting a review.
+            'assignment_uuid' => $this->resource->relationLoaded('fieldValidationAssignment')
+                ? $this->resource->fieldValidationAssignment?->uuid
+                : null,
             'assignee' => $this->resource->relationLoaded('fieldValidationAssignment') && $this->resource->fieldValidationAssignment?->assignee
                 ? [
                     'uuid' => $this->resource->fieldValidationAssignment->assignee->uuid,

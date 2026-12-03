@@ -20,6 +20,7 @@ class MobilePreviousEvidencePhotoController extends Controller
         abort_unless(
             $request->user()?->role === User::ROLE_FIELD_REPORTER
                 && (string) $assignment->assignee_id === (string) $request->user()->getKey()
+                && ! $assignment->isWithdrawn()
                 && app(DistrictAccess::class)->report($request->user(), $assignment->report, true),
             403,
         );

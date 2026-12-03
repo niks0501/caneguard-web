@@ -12,10 +12,12 @@ A farmer may ask the office to look at a plant. This is an opt-in early look, ne
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/v1/mobile/farmer/inquiries` | multipart: `client_uuid` (idempotency key), `barangay`, optional `landmark` (120), `concern` (`spreading`, `changed_since_last`, `new_leaves`, `want_to_be_sure`), `note` (500), `scan_chain_uuid`, `ai_label` (`healthy`, `mosaic`, `rust`, `smut`, `uncertain`), `ai_confidence_percent`, `photos[]` (1 to 2). `201` created; `200` for a replay of the same `client_uuid`; `409 INQUIRY_ALREADY_OPEN` when that plant already has a live request; `429 INQUIRY_LIMIT`. |
+| POST | `/api/v1/mobile/farmer/inquiries` | multipart: `client_uuid` (idempotency key), `barangay`, optional `landmark` (120), `concern` (`spreading`, `changed_since_last`, `new_leaves`, `want_to_be_sure`), `note` (500), `scan_chain_uuid`, `ai_label` (`healthy`, `mosaic`, `rust`, `smut`, `rssi`, `uncertain`), `ai_confidence_percent`, `photos[]` (1 to 2). `201` created; `200` for a replay of the same `client_uuid`; `409 INQUIRY_ALREADY_OPEN` when that plant already has a live request; `429 INQUIRY_LIMIT` (body below). |
 | POST | `/api/v1/mobile/farmer/inquiries/{uuid}/photos` | `photo`: the Check Again photo. At most two photos in total (`409 PHOTO_LIMIT`); `409 INQUIRY_CLOSED` once replied. |
 | GET | `/api/v1/mobile/farmer/inquiries`, `/{uuid}` | Own requests only; another farmer's uuid answers `404`. Replies come from "the office": no reviewer identity is exposed. |
 | GET | `/api/v1/mobile/farmer/inquiries/{uuid}/photos/{n}` | Own photo, `nosniff`, private cache. |
+
+`429 INQUIRY_LIMIT` body: `{ "message": string, "code": "INQUIRY_LIMIT", "open_cap": int, "waiting": int, "retry_after_seconds": int }` plus a `Retry-After` header carrying the same seconds. `waiting` is the farmer's requests without a reply inside the rolling week; `retry_after_seconds` is the time until the oldest of them leaves that week (minimum 60). A reply from the office lifts the limit sooner.
 
 `ai_label` and `ai_confidence_percent` are the phone's own on-device result. The office sees them as an unverified hint.
 
@@ -31,8 +33,20 @@ Accepted: JPEG, PNG or WebP, 5 MiB or less, at most 8000 px a side and 40 megapi
 | GET | `/api/v1/farmer-inquiries/export` | CSV of **every** request matching `status`, `barangay`, `search` and `sort` (same rules, same `422`s as the list; no `page`). Same office access as the list. Streamed as `text/csv`, `Cache-Control: no-store, private`, file `caneguard-farmer-requests-YYYY-MM-DD.csv`. Columns: `submitted_at`, `farmer_name`, `barangay`, `landmark`, `concern`, `status`, `notes`, `replied_at`; times are 12-hour Asia/Manila with AM/PM (`2026-03-04 02:05 PM`). Cells starting with `=`, `+`, `-`, `@`, tab, CR or LF are prefixed with `'`. No account emails, photos, replies or AI hints. Throttled to 10 per minute per user (`429`). Each export writes a `farmer_requests_export` security audit with the actor and `status`, `barangay`, `sort`, `rows` and `searched` (a boolean: the search text is never stored). |
 | GET | `/api/v1/farmer-inquiries/{uuid}` | Detail with `ai_hint.verified = false`. |
 | POST | `/api/v1/farmer-inquiries/{uuid}/review` | `expected_lock_version`. `new` becomes `reviewing`. |
-| POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title is frozen onto the reply. |
+| POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title and wording are frozen onto the reply as `advisory_title` and `advisory_content_snapshot`; the optional note is stored apart as `officer_note`, so a note never replaces the advisory text. |
 | GET | `/api/v1/farmer-inquiries/{uuid}/photos/{n}` | Private stream. |
+
+## Reply payload
+
+Each entry of `replies[]`, on the office and farmer reads alike:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `uuid`, `kind` (`advice` \| `note`), `created_at` | | as before |
+| `advisory_title` | string \| null | Frozen advisory title. |
+| `advisory_content_snapshot` | string \| null | Frozen advisory wording at send time. Null for a note-only reply and for replies sent before this field existed. |
+| `officer_note` | string \| null | The officer's own note. Null when none was written and for replies sent before this field existed. |
+| `body` | string | Backward-compatible combined text for older clients: advisory wording, a blank line, then the note (whichever exist). Legacy replies keep their original `body`. A client that knows the structured fields renders those and treats `body` as a fallback only when both are null. |
 
 ## Not included
 

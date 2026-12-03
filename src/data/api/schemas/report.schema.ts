@@ -90,6 +90,7 @@ export const harvestOutcomeSchema = z.object({
   id: z.number().int().positive(),
   field_survey_id: z.number().int().positive(),
   lineage_root_id: z.number().int().positive(),
+  version: z.number().int().positive(),
   crop_year: z.number().int(),
   crop_year_label: z.string(),
   tonnes: z.number().nonnegative(),
@@ -109,6 +110,11 @@ export const harvestOutcomeSchema = z.object({
 export type HarvestOutcomeDto = z.infer<typeof harvestOutcomeSchema>;
 export const harvestOutcomeResponseSchema = z.object({
   data: z.object({ harvest_outcome: harvestOutcomeSchema, created: z.boolean() }),
+});
+export const harvestConflictSchema = z.object({
+  message: z.string(),
+  code: z.enum(["HARVEST_EXISTS", "HARVEST_VERSION_MISMATCH"]),
+  data: z.object({ harvest_outcome: harvestOutcomeSchema }),
 });
 export const caneValueSchema = z.object({
   area_source: z.literal("confirmed_field_maps"),
@@ -141,6 +147,7 @@ export const caneValueSchema = z.object({
     farmer_reported: z.object({
       truckloads: z.number().int().nonnegative(),
       tonnes: z.number().nonnegative().nullable(),
+      conversion: z.enum(["captured", "approximate", "unavailable"]).optional().default("captured"),
     }).nullable().optional().default(null),
   })).optional().default([]),
   actual_loss: z.discriminatedUnion("status", [
@@ -294,6 +301,7 @@ export const fieldValidationCompletionSchema = z.object({
   fresh_photo: z.object({
     available: z.boolean(),
     url: z.string().nullable().optional(),
+    round_url: z.string().nullable().optional(),
     mime_type: z.string().nullable(),
     size_bytes: z.number().int().nonnegative().nullable(),
   }),
@@ -308,6 +316,28 @@ export const fieldValidationAssignmentSchema = z.object({
   activated_at: z.iso.datetime({ offset: true }),
   updated_at: z.iso.datetime({ offset: true }),
   completion: fieldValidationCompletionSchema.optional(),
+  round_number: z.number().int().positive().optional(),
+  purpose: z.enum(["initial_validation", "advisory_follow_up", "field_check"]).optional(),
+  status: z.enum(["active", "completed", "withdrawn", "closed_with_case"]).optional(),
+  closed_at: z.iso.datetime({ offset: true }).nullable().optional(),
+  closed_reason: z.string().nullable().optional(),
+  advisory: z.object({
+    action_taken: z.string().nullable(),
+    title: z.string().nullable(),
+    content: z.string().nullable(),
+    reviewer_notes: z.string().nullable(),
+    sent_at: z.iso.datetime({ offset: true }).nullable(),
+  }).nullable().optional(),
+});
+
+export const followUpCycleSchema = z.object({
+  current_round: z.number().int().nullable(),
+  active_round_uuid: z.string().nullable(),
+  can_schedule_follow_up: z.boolean(),
+  follow_up_received: z.boolean(),
+  follow_up_outcome: followUpOutcomeSchema.nullable(),
+  follow_up_received_at: z.iso.datetime({ offset: true }).nullable(),
+  reminder_lead_hours: z.number().int().positive(),
 });
 
 const referralPersonSchema = userSchema.pick({ uuid: true, name: true });
@@ -575,6 +605,11 @@ export const reportListItemSchema = z.object({
   follow_up: z.object({
     due_on: z.string().nullable(),
     overdue: z.boolean(),
+    round_number: z.number().int().nullable().optional(),
+    purpose: z.enum(["initial_validation", "advisory_follow_up", "field_check"]).nullable().optional(),
+    received: z.boolean().optional(),
+    outcome: followUpOutcomeSchema.nullable().optional(),
+    received_at: z.iso.datetime({ offset: true }).nullable().optional(),
   }).optional(),
   mismatch_reported: z.boolean().nullable(),
   scheduled_revisit: z.boolean().optional(),
@@ -706,6 +741,8 @@ export const reportDetailSchema = z.object({
   identification_gap: identificationGapSchema.optional(),
   advisory: advisorySchema.nullable().optional(),
   field_validation_assignment: fieldValidationAssignmentSchema.nullable().optional(),
+  field_validation_rounds: z.array(fieldValidationAssignmentSchema).optional(),
+  follow_up_cycle: followUpCycleSchema.optional(),
   referral: reportReferralSchema.nullable().optional(),
   consults: z.array(reportConsultSchema).optional(),
   review_events: z.array(reportReviewEventSchema).optional(),
@@ -761,3 +798,12 @@ export type PossibleRecentMatchDto = z.infer<typeof possibleRecentMatchSchema>;
 export type PossibleRecentMatchesResponseDto = z.infer<
   typeof possibleRecentMatchesResponseSchema
 >;
+
+/** Success body of the round sub-resource writes. */
+export const validationRoundResponseSchema = z.object({
+  data: fieldValidationAssignmentSchema,
+  meta: z.object({
+    report_version: z.number().int().nonnegative(),
+    report_updated_at: z.iso.datetime({ offset: true }),
+  }),
+});

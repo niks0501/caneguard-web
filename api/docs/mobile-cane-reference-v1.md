@@ -12,7 +12,7 @@ Same authority as `POST /api/v1/mobile/field-surveys`: a verified inspector sess
 
 - `version`: the reference set version (0 when none exists). The phone caches the whole object, shows
   "About X t of cane (≈ N truckloads) at Y t/ha" from it, and sends `version` back as
-  `cane_reference_version` on the survey (see [Mobile field surveys](mobile-field-surveys-v1.md)).
+  `cane_reference_version` on the survey (see [Mobile field surveys](mobile-field-surveys-v1.md)). The office converts with that exact version, never with a newer one.
 - `yield_t_per_ha`, `truckload_t`: positive numbers, or `null` when the office has not set a valid
   value. The phone hides the line while either is `null` or nothing is cached, and clears a cached
   copy when it receives nulls.

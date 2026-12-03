@@ -11,6 +11,7 @@ use App\Support\FarmerInquiryPresenter;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -65,7 +66,7 @@ class MobileFarmerInquiryController extends Controller
             'landmark' => ['nullable', 'string', 'max:120'],
             'concern' => ['nullable', 'string', Rule::in(FarmerInquiry::CONCERNS)],
             'note' => ['nullable', 'string', 'max:500'],
-            'ai_label' => ['nullable', 'string', Rule::in([Report::LABEL_HEALTHY, Report::LABEL_MOSAIC, Report::LABEL_RUST, Report::LABEL_SMUT, 'uncertain'])],
+            'ai_label' => ['nullable', 'string', Rule::in([Report::LABEL_HEALTHY, Report::LABEL_MOSAIC, Report::LABEL_RUST, Report::LABEL_SMUT, Report::LABEL_RSSI, 'uncertain'])],
             'ai_confidence_percent' => ['nullable', 'integer', 'between:0,100'],
             'photos' => ['required', 'array', 'min:1', 'max:'.FarmerInquiry::MAX_PHOTOS],
             'photos.*' => ['file'],
@@ -89,13 +90,27 @@ class MobileFarmerInquiryController extends Controller
             }
         }
 
-        $waiting = FarmerInquiry::query()->where('user_id', $farmer->id)->where('status', '!=', FarmerInquiry::STATUS_REPLIED)
-            ->where('created_at', '>=', now()->subDays(7))->count();
-        if ($waiting >= (int) config('caneguard.farmer.inquiry_open_cap')) {
+        $windowStart = now()->subDays(7);
+        $waitingQuery = FarmerInquiry::query()->where('user_id', $farmer->id)
+            ->where('status', '!=', FarmerInquiry::STATUS_REPLIED)
+            ->where('created_at', '>=', $windowStart);
+        $waiting = (clone $waitingQuery)->count();
+        $openCap = (int) config('caneguard.farmer.inquiry_open_cap');
+        if ($waiting >= $openCap) {
+            // The limit lifts when the oldest counted request leaves the rolling
+            // week (or sooner if the office replies); never advertise under 60 s.
+            $oldest = (clone $waitingQuery)->min('created_at');
+            $retryAfter = $oldest === null
+                ? 60
+                : max(60, (int) now()->diffInSeconds(Carbon::parse($oldest)->addDays(7), false));
+
             return response()->json([
                 'message' => 'You have several questions waiting for the office. Please wait for their reply first.',
                 'code' => 'INQUIRY_LIMIT',
-            ], 429);
+                'open_cap' => $openCap,
+                'waiting' => $waiting,
+                'retry_after_seconds' => $retryAfter,
+            ], 429, ['Retry-After' => (string) $retryAfter]);
         }
 
         $uuid = (string) Str::uuid();

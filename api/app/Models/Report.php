@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Actions\Reports\CloseOpenDetailRequests;
+use App\Actions\Reports\CloseOpenFollowUpAssignments;
 use App\Contracts\MobileReportUploadContract;
 use App\Contracts\MobileReportUploadV2Contract;
 use App\Contracts\ReportLifecycleContract;
@@ -119,6 +120,9 @@ class Report extends Model
     public const LABEL_RUST = 'rust';
 
     public const LABEL_SMUT = 'smut';
+
+    /** Model V2 label; accepted where an on-device result is carried (farmer inquiries). */
+    public const LABEL_RSSI = 'rssi';
 
     public const ORIGIN_MOBILE = 'mobile';
 
@@ -334,6 +338,45 @@ class Report extends Model
         ];
     }
 
+    /**
+     * Columns that make up a case's reportable evidence: the synchronized
+     * evidence plus the office decisions a weekly report states. Deliberately
+     * excludes review leases, read/claim timestamps and updated_at, which move
+     * when someone merely opens a case.
+     *
+     * @return array<int, string>
+     */
+    public static function weeklyReportEvidenceAttributes(): array
+    {
+        return [
+            ...self::immutableEvidenceAttributes(),
+            'district_id',
+            'barangay',
+            'municipality',
+            'province',
+            'farmer_or_farm_owner_name',
+            'plot_area_hectares',
+            'affected_area_hectares',
+            'affected_portion_percent',
+            'review_status',
+            'case_state',
+            'verification_outcome',
+            'field_validation_state',
+            'authority_classified_condition',
+            'action_taken',
+            'advisory_id',
+            'advisory_delivery_state',
+            'scheduled_revisit',
+            'reviewed_at',
+        ];
+    }
+
+    /**
+     * Set by a write that creates the new assignment itself, so reopening does
+     * not reconcile field_validation_state against the retired round first.
+     */
+    public bool $skipReopenReconciliation = false;
+
     protected static function booted(): void
     {
         static::creating(function (self $report): void {
@@ -352,6 +395,13 @@ class Report extends Model
         static::updated(function (self $report): void {
             if ($report->wasChanged('case_state') && $report->case_state === self::CASE_STATE_CLOSED) {
                 app(CloseOpenDetailRequests::class)->handle($report, now()->utc());
+                app(CloseOpenFollowUpAssignments::class)->handle($report, now()->utc());
+            }
+            if ($report->wasChanged('case_state')
+                && $report->case_state === self::CASE_STATE_OPEN
+                && ! $report->skipReopenReconciliation
+            ) {
+                app(CloseOpenFollowUpAssignments::class)->reconcileAfterReopen($report);
             }
         });
 
@@ -595,9 +645,11 @@ class Report extends Model
     }
 
     /**
-     * Reviewer-facing workflow status, mirroring deriveWorkflowStatus in
-     * src/domain/workflowStatus.ts. Precedence: resolved, field_validation,
-     * referred, follow_up, under_review, needs_review.
+     * Reviewer-facing workflow status. It follows deriveWorkflowStatus in
+     * src/domain/workflowStatus.ts except that a scheduled revisit outranks the
+     * generic field-validation state, so the server's follow_up filter is
+     * reachable (audit wave 2, BUG-03). Precedence: resolved, follow_up (scheduled
+     * revisit), field_validation, referred, under_review, needs_review.
      */
     public function workflowStatus(): string
     {
@@ -605,6 +657,12 @@ class Report extends Model
 
         if ($lifecycle['case_state'] === self::CASE_STATE_CLOSED) {
             return 'resolved';
+        }
+
+        // Scheduling a follow-up also assigns a visit, so a scheduled revisit
+        // must outrank the generic field-validation state to be reachable.
+        if ($this->scheduled_revisit === true) {
+            return 'follow_up';
         }
 
         if (in_array($lifecycle['field_validation_state'], [
@@ -619,10 +677,6 @@ class Report extends Model
             self::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED,
         ], true)) {
             return 'referred';
-        }
-
-        if ($this->scheduled_revisit === true) {
-            return 'follow_up';
         }
 
         return $this->first_reviewed_at !== null ? 'under_review' : 'needs_review';
@@ -839,11 +893,75 @@ class Report extends Model
     }
 
     /**
+     * The current round: the highest round number the office has not
+     * withdrawn. Kept under its original name so older readers see one visit.
+     *
      * @return HasOne<FieldValidationAssignment, $this>
      */
     public function fieldValidationAssignment(): HasOne
     {
-        return $this->hasOne(FieldValidationAssignment::class);
+        return $this->hasOne(FieldValidationAssignment::class)->ofMany(
+            ['round_number' => 'max'],
+            fn (Builder $query) => $query->notWithdrawn(),
+        );
+    }
+
+    /**
+     * The newest visit that was actually done, which stays the case's "latest
+     * validation" while a later round is still waiting for its inspector.
+     *
+     * @return HasOne<FieldValidationAssignment, $this>
+     */
+    public function latestCompletedFieldValidationAssignment(): HasOne
+    {
+        return $this->hasOne(FieldValidationAssignment::class)->ofMany(
+            ['round_number' => 'max'],
+            fn (Builder $query) => $query->whereHas('completion'),
+        );
+    }
+
+    /**
+     * Every round, oldest first, including withdrawn ones for the history.
+     *
+     * @return HasMany<FieldValidationAssignment, $this>
+     */
+    public function fieldValidationAssignments(): HasMany
+    {
+        return $this->hasMany(FieldValidationAssignment::class)->orderBy('round_number');
+    }
+
+    /** The round the office can still change, if one is in flight. */
+    public function activeFieldValidationAssignment(): ?FieldValidationAssignment
+    {
+        return $this->fieldValidationAssignments()->active()->first();
+    }
+
+    /**
+     * The latest completed visit the office has not reviewed yet: the
+     * "Follow-up received" signal. Cleared by the next saved review.
+     */
+    public function followUpReturn(): ?FieldValidationCompletion
+    {
+        if ($this->case_state === self::CASE_STATE_CLOSED
+            || $this->lifecycleSnapshot()['field_validation_state'] !== self::FIELD_VALIDATION_STATE_COMPLETED
+        ) {
+            return null;
+        }
+
+        $assignment = $this->relationLoaded('fieldValidationAssignment')
+            ? $this->fieldValidationAssignment
+            : $this->fieldValidationAssignment()->first();
+        $completion = $assignment === null
+            ? null
+            : ($assignment->relationLoaded('completion') ? $assignment->completion : $assignment->completion()->first());
+
+        if ($completion === null) {
+            return null;
+        }
+
+        return $this->reviewed_at === null || $completion->created_at->gt($this->reviewed_at)
+            ? $completion
+            : null;
     }
 
     /**

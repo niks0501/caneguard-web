@@ -2,11 +2,15 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { CheckCircle2, Mail } from "lucide-react";
 import { ApiError } from "../../api/ApiError";
+import { useAuth } from "../../auth/useAuth";
 import { Button } from "../../components/ui/Button";
 import { PasswordInput } from "../../components/ui/FormControls";
+import { SESSION_ENDED_REDIRECT_MS, notifySessionExpired } from "../../auth/authSession";
 import { changeEmail } from "../../services/account.api";
 
 export function EmailSettings() {
+  const { user } = useAuth();
+  const currentEmail = user?.email ?? null;
   const [emailPassword, setEmailPassword] = useState("");
   const [newEmail, setNewEmail] = useState("");
   const [emailError, setEmailError] = useState<string | null>(null);
@@ -27,6 +31,10 @@ export function EmailSettings() {
       setEmailError("Enter a valid new email address.");
       return;
     }
+    if (currentEmail && newEmail.trim().toLowerCase() === currentEmail.toLowerCase()) {
+      setEmailError("That is already your email address.");
+      return;
+    }
 
     setEmailSubmitting(true);
     try {
@@ -40,6 +48,8 @@ export function EmailSettings() {
       );
       setEmailPassword("");
       setNewEmail("");
+      // An address change signs everyone out until the new address is verified.
+      window.setTimeout(() => notifySessionExpired(), SESSION_ENDED_REDIRECT_MS);
     } catch (error) {
       setEmailError(
         error instanceof ApiError ? error.message : "Failed to update email address.",

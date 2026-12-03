@@ -41,6 +41,8 @@ export type NotificationBulkAction = "read" | "unread" | "archive" | "unarchive"
 export interface NotificationBulkResult {
   id: string;
   ok: boolean;
+  /** The call really changed this row; absent on older servers. */
+  changed?: boolean;
   reason?: string;
 }
 

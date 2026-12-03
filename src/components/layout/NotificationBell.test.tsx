@@ -125,18 +125,14 @@ describe("NotificationBell", () => {
     } as never);
   });
 
-  it("opens notification settings from the panel header and returns focus to the bell", async () => {
+  it("hides the mobile-push settings entry from the panel header", async () => {
     const user = userEvent.setup();
     renderBell();
-    const bell = screen.getByRole("button", { name: "Notifications, 1 unread" });
-    await user.click(bell);
+    await user.click(screen.getByRole("button", { name: "Notifications, 1 unread" }));
 
-    await user.click(screen.getByRole("button", { name: "Notification settings" }));
-    expect(screen.queryByRole("dialog", { name: "Notifications" })).not.toBeInTheDocument();
-    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "Close settings" }));
-    expect(bell).toHaveFocus();
+    expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
+    // Web accounts get no mobile push, so there is nothing to configure (audit TD-5A).
+    expect(screen.queryByRole("button", { name: "Notification settings" })).not.toBeInTheDocument();
   });
 
   it("shows unread count, marks an item read, and keeps the center explicit", async () => {
@@ -501,7 +497,7 @@ describe("NotificationBell usability extras", () => {
     await user.click(menuButton);
   };
 
-  it("reveals why a notification arrived and opens settings on its category", async () => {
+  it("reveals why a notification arrived without offering push settings", async () => {
     const user = userEvent.setup();
     renderBell();
     await openRowMenu(user);
@@ -509,24 +505,16 @@ describe("NotificationBell usability extras", () => {
     await user.click(screen.getByRole("menuitem", { name: "Why am I seeing this?" }));
     const note = screen.getByRole("note");
     expect(note).toHaveTextContent("You review new cases in your district.");
-
-    await user.click(within(note).getByRole("button", { name: "Notification settings" }));
-    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toHaveAttribute(
-      "data-initial-category",
-      "action_needed",
-    );
+    expect(within(note).queryByRole("button", { name: "Notification settings" })).not.toBeInTheDocument();
   });
 
-  it("offers per-category settings from the row menu", async () => {
+  it("does not offer per-category push settings from the row menu", async () => {
     const user = userEvent.setup();
     renderBell();
     await openRowMenu(user);
 
-    await user.click(screen.getByRole("menuitem", { name: "Settings for Action needed" }));
-    expect(screen.getByRole("dialog", { name: "Notification settings dialog" })).toHaveAttribute(
-      "data-initial-category",
-      "action_needed",
-    );
+    expect(screen.queryByRole("menuitem", { name: "Settings for Action needed" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Why am I seeing this?" })).toBeInTheDocument();
   });
 
   it("shows how fresh the feed is, refreshes the label while open and gives the exact time", () => {

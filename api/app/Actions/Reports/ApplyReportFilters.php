@@ -100,7 +100,7 @@ class ApplyReportFilters
             ->when(
                 $filters['follow_up_outcome'] ?? null,
                 fn (Builder $query, string $outcome) => $query->whereHas(
-                    'fieldValidationAssignment.completion',
+                    'latestCompletedFieldValidationAssignment.completion',
                     fn (Builder $completion) => $completion->where('follow_up_outcome', $outcome),
                 ),
             )
@@ -172,7 +172,7 @@ class ApplyReportFilters
 
     /**
      * Select one reviewer-queue workflow state using the ratified precedence:
-     * Resolved > Field Validation > Referred > Follow-Up > Under Review >
+     * Resolved > Follow-Up (scheduled revisit) > Field Validation > Referred > Under Review >
      * Needs Review. Each branch excludes every higher-precedence input so a
      * case belongs to exactly one state.
      */
@@ -190,6 +190,14 @@ class ApplyReportFilters
         }
 
         $this->excludeResolved($query);
+
+        if ($status === Report::WORKFLOW_STATUS_FOLLOW_UP) {
+            $query->where('scheduled_revisit', true);
+
+            return;
+        }
+
+        $this->excludeScheduledRevisit($query);
 
         if ($status === Report::WORKFLOW_STATUS_FIELD_VALIDATION) {
             $query->whereIn('field_validation_state', $activeValidation);
@@ -209,14 +217,6 @@ class ApplyReportFilters
         }
 
         $this->excludeReferred($query);
-
-        if ($status === Report::WORKFLOW_STATUS_FOLLOW_UP) {
-            $query->where('scheduled_revisit', true);
-
-            return;
-        }
-
-        $this->excludeScheduledRevisit($query);
 
         if ($status === Report::WORKFLOW_STATUS_UNDER_REVIEW) {
             $query->whereNotNull('first_reviewed_at');

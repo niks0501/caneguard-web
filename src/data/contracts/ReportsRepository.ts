@@ -12,6 +12,7 @@ import type {
   FarmerLinkResult,
   FarmerSearchInput,
   DiseaseReport,
+  FieldValidationAssignment,
   PaginatedReports,
   PossibleRecentMatches,
   ReportDetailRequest,
@@ -21,6 +22,8 @@ import type {
   DuplicateLinkInput,
   DuplicateUnlinkInput,
   ReportReviewInput,
+  ValidationRoundUpdateInput,
+  ValidationRoundWithdrawInput,
 } from "../../domain/review.types";
 
 export interface ReportsRepository {
@@ -52,6 +55,18 @@ export interface ReportsRepository {
     reportId: string,
     input: ReportReviewInput,
   ): Promise<DiseaseReport>;
+  /** Reassign or reschedule the active follow-up round; completed rounds never change. */
+  updateValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundUpdateInput,
+  ): Promise<FieldValidationAssignment>;
+  /** Cancel an uncompleted round; repeating the call is safe. */
+  withdrawValidationRound(
+    reportId: string,
+    roundUuid: string,
+    input: ValidationRoundWithdrawInput,
+  ): Promise<FieldValidationAssignment>;
   linkDuplicate(
     reportId: string,
     input: DuplicateLinkInput,
@@ -64,7 +79,10 @@ export interface ReportsRepository {
     reportId: string,
     input: UpdateAffectedFieldsInput,
   ): Promise<UpdateAffectedFieldsResult>;
-  /** Records a field's harvest, or corrects it when `correctCropYear` is set. Never reopens or edits the case. */
+  /**
+   * Records a field's harvest, or corrects it when `correctCropYear` is set. Never reopens or edits the case.
+   * Rejects with `HarvestConflictError` (carrying the current record) when it already exists or changed.
+   */
   recordHarvestOutcome(reportId: string, input: HarvestOutcomeInput): Promise<{ harvest: HarvestOutcome; created: boolean }>;
   /** Asks the field reporter for missing details; never bumps the review version. */
   createDetailRequest(reportId: string, input: DetailRequestInput): Promise<ReportDetailRequest>;

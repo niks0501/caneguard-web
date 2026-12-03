@@ -33,7 +33,7 @@ final class UpdateFarmerAccount
                 && Hash::check($input['current_password'], $manager->getAuthPassword()), 403);
             abort_if($farmer->access_version !== $input['expected_access_version'], 409);
 
-            $before = ['is_active' => $farmer->is_active, 'barangay' => $farmer->barangay];
+            $before = ['is_active' => $farmer->is_active, 'barangay' => $farmer->barangay, 'role' => $farmer->role];
             $changes = array_intersect_key($input, ['is_active' => true, 'barangay' => true]);
             $farmer->forceFill($changes);
             if (! $farmer->isDirty()) {

@@ -31,10 +31,10 @@ import { ResetPasswordPage } from "../pages/ResetPasswordPage";
 import { VerifyEmailPage } from "../pages/VerifyEmailPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { AppearanceSettings } from "../pages/settings/AppearanceSettings";
-import { DevicesSettings } from "../pages/settings/DevicesSettings";
 import { EmailSettings } from "../pages/settings/EmailSettings";
 import { PasswordSettings } from "../pages/settings/PasswordSettings";
 import { ProfileSettings } from "../pages/settings/ProfileSettings";
+import { FollowUpReminderSettings } from "../pages/settings/FollowUpReminderSettings";
 import { YieldReferenceSettings } from "../pages/settings/YieldReferenceSettings";
 import { AerialAnalysisSettings } from "../components/reports/AerialAnalysisSettings";
 import { WeeklyReportingSettings } from "../components/reports/WeeklyReportingSettings";
@@ -98,11 +98,11 @@ export const appRoutes: RouteObject[] = [
                       { path: "appearance", element: <AppearanceSettings /> },
                       { path: "password", element: <PasswordSettings /> },
                       { path: "email", element: <EmailSettings /> },
-                      { path: "devices", element: <DevicesSettings /> },
                       {
                         element: <RequireAdmin />,
                         children: [
                           { path: "weekly-reporting", element: <WeeklyReportingSettings /> },
+                          { path: "follow-up-reminders", element: <FollowUpReminderSettings /> },
                           { path: "aerial-analysis", element: <AerialAnalysisSettings /> },
                           { path: "yield-reference", element: <YieldReferenceSettings /> },
                           { path: "official-recipients", element: <Navigate replace to={routes.settingsSection("weekly-reporting")} /> },

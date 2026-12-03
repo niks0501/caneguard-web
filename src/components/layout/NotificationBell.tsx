@@ -17,6 +17,7 @@ import {
 } from "../../hooks/useNotifications";
 import { NOTIFICATION_FEED_LIMIT } from "../../hooks/notificationQueries";
 import { NotificationList } from "../notifications/NotificationList";
+import { WEB_MOBILE_PUSH_SETTINGS_ENABLED } from "../../domain/notificationFeatures";
 import { NotificationPreferencesDialog } from "../notifications/NotificationPreferencesDialog";
 import { useNotificationRowActions } from "../notifications/useNotificationRowActions";
 
@@ -87,7 +88,10 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
       !item.isRead && pendingReadIds.has(item.id) ? { ...item, isRead: true } : item,
     );
   }, [rawNotifications, pendingReadIds]);
-  const unreadCount = Math.max(0, rawUnreadCount - (pendingReadIds?.size ?? 0));
+  // Mark-all covers every unread item up to the watermark, not just the 50
+  // shown, so the optimistic count settles at zero rather than at
+  // total-minus-feed-size.
+  const unreadCount = pendingReadIds ? 0 : rawUnreadCount;
 
   const sendMarkAll = useCallback(() => {
     const pending = pendingRef.current;
@@ -290,7 +294,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
 
       {rowToast}
 
-      {prefsOpen ? (
+      {WEB_MOBILE_PUSH_SETTINGS_ENABLED && prefsOpen ? (
         <NotificationPreferencesDialog
           open
           initialCategory={prefsCategory}
@@ -342,14 +346,16 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
                   aria-hidden="true"
                 />
               </button>
-              <button
-                className="notification-panel__icon notification-panel__settings"
-                type="button"
-                aria-label="Notification settings"
-                onClick={() => openSettings()}
-              >
-                <Settings aria-hidden="true" />
-              </button>
+              {WEB_MOBILE_PUSH_SETTINGS_ENABLED ? (
+                <button
+                  className="notification-panel__icon notification-panel__settings"
+                  type="button"
+                  aria-label="Notification settings"
+                  onClick={() => openSettings()}
+                >
+                  <Settings aria-hidden="true" />
+                </button>
+              ) : null}
               <button
                 className="notification-panel__mark-all"
                 type="button"
@@ -422,7 +428,7 @@ export function NotificationBell({ enabled = true }: { enabled?: boolean }) {
                 items={visible}
                 now={now}
                 actions={rowActions}
-                onOpenSettings={openSettings}
+                onOpenSettings={WEB_MOBILE_PUSH_SETTINGS_ENABLED ? openSettings : undefined}
               />
             ) : null}
           </div>

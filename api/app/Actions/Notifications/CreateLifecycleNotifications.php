@@ -20,10 +20,12 @@ use App\Notifications\FieldValidationAssignmentChangedNotification;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
 use App\Notifications\FieldValidationCompletedNotification;
 use App\Notifications\FollowUpDueNotification;
+use App\Notifications\FollowUpReminderNotification;
 use App\Notifications\OfficeReviewCompletedNotification;
 use App\Security\DistrictAccess;
 use App\Security\FarmerCaseAccess;
 use App\Support\FarmerAccess;
+use App\Support\FollowUpReminderSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Notifications\DatabaseNotification;
@@ -49,6 +51,7 @@ class CreateLifecycleNotifications
                 $report->reference_code,
                 $assignment->uuid,
                 $targetVisitDate,
+                $assignment->purpose === FieldValidationAssignment::PURPOSE_ADVISORY_FOLLOW_UP,
             ),
         );
         $this->broadcast->handleOfficeUsers(FieldValidationAssignedNotification::EVENT_TYPE);
@@ -78,6 +81,7 @@ class CreateLifecycleNotifications
         FieldValidationAssignment $assignment,
         User $previousAssignee,
         string $changeKey,
+        bool $withdrawn = false,
     ): void {
         $assignment->loadMissing(['report']);
         $report = $assignment->report;
@@ -90,6 +94,7 @@ class CreateLifecycleNotifications
                 $report->reference_code,
                 $assignment->uuid,
                 $changeKey,
+                $withdrawn,
             ),
             // The previous inspector no longer has access to the case; the
             // notice carries only the reference code they already held.
@@ -217,8 +222,15 @@ class CreateLifecycleNotifications
 
     public function officeReviewCompleted(Report $report): void
     {
-        $report->loadMissing(['reporter', 'fieldValidationAssignment.assignee']);
-        $recipients = collect([$report->reporter, $report->fieldValidationAssignment?->assignee])
+        // The closure notice reaches the reporter and every inspector who held a
+        // round, so a completed Round 1 inspector hears the case was resolved.
+        $report->loadMissing(['reporter', 'fieldValidationAssignment', 'fieldValidationAssignments.assignee']);
+        // An inspector whose round was withdrawn no longer has case access, so
+        // the closure notice must not reach them.
+        $heldRounds = $report->fieldValidationAssignments->reject(
+            fn ($round): bool => $round->isWithdrawn(),
+        );
+        $recipients = collect([$report->reporter, ...$heldRounds->pluck('assignee')->all()])
             ->filter(fn (?User $user): bool => $user?->role === User::ROLE_FIELD_REPORTER)
             ->unique(fn (User $user): string => (string) $user->getKey());
 
@@ -278,6 +290,9 @@ class CreateLifecycleNotifications
         FieldValidationAssignment::query()
             ->whereNotNull('target_visit_date')
             ->whereDate('target_visit_date', '<', $today->toDateString())
+            // Only the round still in flight can be overdue; completed and
+            // withdrawn rounds are history.
+            ->active()
             ->whereHas('report', function ($query): void {
                 $query
                     ->where('case_state', Report::CASE_STATE_OPEN)
@@ -319,6 +334,62 @@ class CreateLifecycleNotifications
                         $created++;
                         $this->broadcast->handle($recipient, FollowUpDueNotification::EVENT_TYPE);
                     }
+                }
+            });
+
+        return $created;
+    }
+
+    /**
+     * Beat 2 of a follow-up round: remind the assigned inspector, one lead time
+     * before 8:00 AM Asia/Manila on the target date, to check whether the
+     * advisory worked. Derived from the current target date, so a rescheduled
+     * visit is reminded for its new date, and a completed, withdrawn or closed
+     * round never is. The deterministic key keeps retries from duplicating.
+     */
+    public function ensureFollowUpReminderNotifications(): int
+    {
+        $now = CarbonImmutable::now('Asia/Manila');
+        $today = $now->startOfDay();
+        $created = 0;
+        $leadHoursByDistrict = [];
+
+        FieldValidationAssignment::query()
+            ->where('purpose', FieldValidationAssignment::PURPOSE_ADVISORY_FOLLOW_UP)
+            ->whereNotNull('target_visit_date')
+            // Overdue visits belong to follow_up_due; the longest lead is 7 days
+            // before an 8:00 AM trigger, so nothing later than 8 days out is due yet.
+            ->whereDate('target_visit_date', '>=', $today->toDateString())
+            ->whereDate('target_visit_date', '<=', $today->addDays(8)->toDateString())
+            ->active()
+            ->whereHas('report', fn ($query) => $query->where('case_state', Report::CASE_STATE_OPEN))
+            ->with(['report', 'assignee'])
+            ->each(function (FieldValidationAssignment $assignment) use (&$created, &$leadHoursByDistrict, $now): void {
+                $report = $assignment->report;
+                $recipient = $assignment->assignee;
+                $targetVisitDate = $this->targetVisitDate($assignment);
+                if ($recipient === null || $targetVisitDate === null) {
+                    return;
+                }
+
+                $leadHours = $leadHoursByDistrict[$report->district_id] ??= FollowUpReminderSettings::leadHours($report->district_id);
+                $triggerAt = CarbonImmutable::parse($targetVisitDate.' 08:00:00', 'Asia/Manila')->subHours($leadHours);
+                if ($now->lt($triggerAt)) {
+                    return;
+                }
+
+                $notification = new FollowUpReminderNotification(
+                    $recipient->uuid,
+                    $report->uuid,
+                    $report->reference_code,
+                    $assignment->uuid,
+                    $targetVisitDate,
+                );
+                $before = DatabaseNotification::query()->whereKey($notification->id)->exists();
+                $this->send($recipient, $notification);
+                if (! $before) {
+                    $created++;
+                    $this->broadcast->handle($recipient, FollowUpReminderNotification::EVENT_TYPE);
                 }
             });
 

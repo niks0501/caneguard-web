@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Reports\BuildWeeklyReportContent;
 use App\Models\FieldHarvestOutcome;
 use App\Models\FieldSurvey;
 use App\Models\Report;
@@ -12,6 +13,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -90,15 +92,18 @@ class ReportHarvestOutcomeTest extends TestCase
         $this->assertStringNotContainsString('disease loss', strtolower((string) json_encode($loss)));
     }
 
-    public function test_ac_c11_two_cases_on_one_field_share_one_harvest_and_a_second_recording_corrects_it(): void
+    public function test_ac_c11_two_cases_on_one_field_share_one_harvest_and_a_second_case_corrects_it_by_version(): void
     {
         $survey = $this->survey();
         $first = $this->caseOn($survey);
         $second = $this->caseOn($survey);
         $this->as('reviewer');
-        $this->postJson($this->url($first), $this->body())->assertCreated();
+        $this->postJson($this->url($first), $this->body())->assertCreated()->assertJsonPath('data.harvest_outcome.version', 1);
+        // The second case sees the same row: a different create is refused, a correction is accepted.
         $this->postJson($this->url($second), $this->body(['amount' => 36.0, 'harvest_date' => '2026-04-02']))
-            ->assertOk()->assertJsonPath('data.created', false);
+            ->assertStatus(409)->assertJsonPath('code', 'HARVEST_EXISTS')->assertJsonPath('data.harvest_outcome.version', 1);
+        $this->putJson($this->url($second), $this->body(['amount' => 36.0, 'harvest_date' => '2026-04-02', 'crop_year' => 2025, 'expected_version' => 1]))
+            ->assertOk()->assertJsonPath('data.created', false)->assertJsonPath('data.harvest_outcome.version', 2);
 
         $this->assertSame(1, FieldHarvestOutcome::query()->count());
         $this->assertEquals(36.0, FieldHarvestOutcome::query()->first()->harvested_tonnes);
@@ -115,9 +120,111 @@ class ReportHarvestOutcomeTest extends TestCase
         $b = $this->caseOn($second);
         $this->as('reviewer');
         $this->postJson($this->url($a), $this->body())->assertCreated();
-        $this->postJson($this->url($b), $this->body(['amount' => 40]))->assertOk();
+        $this->postJson($this->url($b), $this->body(['amount' => 40]))->assertStatus(409);
+        $this->putJson($this->url($b), $this->body(['amount' => 40, 'crop_year' => 2025, 'expected_version' => 1]))->assertOk();
         $this->assertSame(1, FieldHarvestOutcome::query()->count());
         $this->assertSame($first->id, (int) FieldHarvestOutcome::query()->value('lineage_root_id'));
+    }
+
+    public function test_a_delayed_replay_of_the_original_post_cannot_undo_a_correction(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $create = $this->body(['amount' => 40, 'request_id' => 'create-aaaa-1111']);
+        $this->postJson($this->url($report), $create)->assertCreated();
+        $this->putJson($this->url($report), $this->body(['amount' => 36, 'crop_year' => 2025, 'expected_version' => 1, 'correction_reason' => 'Ticket re-read']))
+            ->assertOk()->assertJsonPath('data.harvest_outcome.version', 2);
+        $audits = ReportAudit::query()->where('field', 'harvest_outcome')->count();
+
+        // Same key: recognised as the create, answered with the current (corrected) record.
+        $this->postJson($this->url($report), $create)->assertOk()
+            ->assertJsonPath('data.created', false)->assertJsonPath('data.harvest_outcome.tonnes', 36)->assertJsonPath('data.harvest_outcome.version', 2);
+        // No key at all: the attributes no longer match the record, so it is a conflict.
+        $this->postJson($this->url($report), $this->body(['amount' => 40]))->assertStatus(409)->assertJsonPath('data.harvest_outcome.tonnes', 36);
+
+        $this->assertEquals(36.0, FieldHarvestOutcome::query()->first()->harvested_tonnes);
+        $this->assertSame($audits, ReportAudit::query()->where('field', 'harvest_outcome')->count());
+        $this->assertSame(2, $audits);
+    }
+
+    public function test_a_lost_response_retry_of_the_create_is_idempotent_with_or_without_a_key(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $keyed = $this->body(['request_id' => 'create-bbbb-2222']);
+        $this->postJson($this->url($report), $keyed)->assertCreated();
+        $this->postJson($this->url($report), $keyed)->assertOk()->assertJsonPath('data.created', false)->assertJsonPath('data.harvest_outcome.version', 1);
+        // A different key with different data is another writer, not a retry.
+        $this->postJson($this->url($report), $this->body(['amount' => 41, 'request_id' => 'create-cccc-3333']))->assertStatus(409);
+        $this->assertSame(1, ReportAudit::query()->where('field', 'harvest_outcome')->count());
+
+        $other = $this->caseOn($this->survey());
+        $this->postJson($this->url($other), $this->body())->assertCreated();
+        $this->postJson($this->url($other), $this->body())->assertOk()->assertJsonPath('data.created', false);
+        $this->assertSame(2, ReportAudit::query()->where('field', 'harvest_outcome')->count());
+        $this->assertSame(2, FieldHarvestOutcome::query()->count());
+    }
+
+    public function test_a_post_on_an_existing_row_with_different_data_is_409_with_the_current_record(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $this->postJson($this->url($report), $this->body())->assertCreated();
+        $this->postJson($this->url($report), $this->body(['amount' => 12, 'source' => 'farmer_reported']))
+            ->assertStatus(409)
+            ->assertJsonPath('code', 'HARVEST_EXISTS')
+            ->assertJsonPath('data.harvest_outcome.tonnes', 39.6)
+            ->assertJsonPath('data.harvest_outcome.version', 1);
+        $this->assertEquals(39.6, FieldHarvestOutcome::query()->first()->harvested_tonnes);
+        $this->assertSame(1, ReportAudit::query()->where('field', 'harvest_outcome')->count());
+    }
+
+    public function test_a_stale_put_is_409_and_a_current_one_bumps_the_version(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $this->postJson($this->url($report), $this->body())->assertCreated();
+        $this->putJson($this->url($report), $this->body(['amount' => 36, 'crop_year' => 2025, 'expected_version' => 1]))
+            ->assertOk()->assertJsonPath('data.harvest_outcome.version', 2);
+        $this->putJson($this->url($report), $this->body(['amount' => 50, 'crop_year' => 2025, 'expected_version' => 1]))
+            ->assertStatus(409)->assertJsonPath('code', 'HARVEST_VERSION_MISMATCH')
+            ->assertJsonPath('data.harvest_outcome.tonnes', 36)->assertJsonPath('data.harvest_outcome.version', 2);
+        $this->assertEquals(36.0, FieldHarvestOutcome::query()->first()->harvested_tonnes);
+        $this->assertSame(2, ReportAudit::query()->where('field', 'harvest_outcome')->count());
+        $this->putJson($this->url($report), $this->body(['amount' => 37, 'crop_year' => 2025, 'expected_version' => 2]))
+            ->assertOk()->assertJsonPath('data.harvest_outcome.version', 3);
+        $this->putJson($this->url($report), $this->body(['crop_year' => 2025, 'expected_version' => 0]))->assertUnprocessable();
+    }
+
+    public function test_put_without_expected_version_is_still_accepted_for_one_release_and_logged(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $this->postJson($this->url($report), $this->body())->assertCreated();
+        Log::shouldReceive('warning')->once()->withArgs(fn (string $m) => str_contains($m, 'expected_version is deprecated'));
+        $this->putJson($this->url($report), $this->body(['amount' => 41, 'crop_year' => 2025]))
+            ->assertOk()->assertJsonPath('data.harvest_outcome.version', 2);
+    }
+
+    public function test_existing_rows_start_at_version_one(): void
+    {
+        $report = $this->caseOn($this->survey());
+        $this->as('reviewer');
+        $this->postJson($this->url($report), $this->body())->assertCreated();
+        $this->assertSame(1, (int) FieldHarvestOutcome::query()->value('version'));
+    }
+
+    public function test_harvest_writes_leave_the_weekly_output_unchanged(): void
+    {
+        $district = $this->pilotDistrict();
+        $report = $this->caseOn($this->survey());
+        $before = app(BuildWeeklyReportContent::class)->handle($district, '2026-W12');
+        $lock = $report->fresh()->lock_version;
+        $this->as('reviewer');
+        $this->postJson($this->url($report), $this->body())->assertCreated();
+        $this->putJson($this->url($report), $this->body(['amount' => 36, 'crop_year' => 2025, 'expected_version' => 1]))->assertOk();
+        $this->assertSame($before, app(BuildWeeklyReportContent::class)->handle($district, '2026-W12'));
+        $this->assertSame($lock, $report->fresh()->lock_version);
     }
 
     public function test_ac_c12_truckloads_convert_with_the_stored_truckload_and_later_reference_changes_leave_it_alone(): void

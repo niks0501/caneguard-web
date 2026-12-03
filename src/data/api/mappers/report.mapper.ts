@@ -3,6 +3,7 @@ import type {
   AerialAnalysis,
   Advisory,
   DiseaseReport,
+  FieldValidationAssignment,
   FarmerCandidate,
   IdentificationGap,
   LinkedFarmer,
@@ -31,6 +32,7 @@ export function mapHarvestOutcome(dto: HarvestOutcomeDto): HarvestOutcome {
     id: dto.id,
     fieldSurveyId: dto.field_survey_id,
     lineageRootId: dto.lineage_root_id,
+    version: dto.version,
     cropYear: dto.crop_year,
     cropYearLabel: dto.crop_year_label,
     tonnes: dto.tonnes,
@@ -97,7 +99,8 @@ const SYMPTOM_KEY_LABELS: Record<string, string> = {
   "yellow-midrib":
     "Bright yellow midrib on lower or older leaves, or yellowing spreading outward from the midrib",
   smut: "Dark, whip-like growth emerging from the central shoot or stalk",
-  none: "No visible symptom from Mosaic, Rust, or Smut",
+  rssi: "Small red-striped scale insects clustered on the underside of lower leaves",
+  none: "None of the pictured signs are visible",
   "something-else": "Something else",
   "unable-to-tell": "Unable to tell",
 };
@@ -176,6 +179,48 @@ export function mapFarmerCandidate(dto: FarmerCandidateDto): FarmerCandidate {
     maskedEmail: dto.masked_email ?? null,
     barangayMatch: dto.barangay_match,
     ...(dto.linked === undefined ? {} : { linked: dto.linked }),
+  };
+}
+
+type ValidationRoundDto = NonNullable<ReportDetailDto["field_validation_assignment"]>;
+
+export function mapValidationRound(dto: ValidationRoundDto, apiBaseUrl: string): FieldValidationAssignment {
+  const completion = dto.completion;
+  return {
+    uuid: dto.uuid,
+    assignee: dto.assignee,
+    assignedBy: dto.assigned_by,
+    targetVisitDate: dto.target_visit_date ?? undefined,
+    activatedAt: dto.activated_at,
+    updatedAt: dto.updated_at,
+    roundNumber: dto.round_number,
+    purpose: dto.purpose,
+    status: dto.status,
+    closedAt: dto.closed_at,
+    closedReason: dto.closed_reason,
+    advisory: dto.advisory
+      ? {
+          actionTaken: dto.advisory.action_taken,
+          title: dto.advisory.title,
+          content: dto.advisory.content,
+          reviewerNotes: dto.advisory.reviewer_notes,
+          sentAt: dto.advisory.sent_at,
+        }
+      : dto.advisory,
+    completion: completion
+      ? {
+          fieldObservation: completion.field_observation,
+          fieldFinding: completion.field_finding,
+          actionTaken: completion.action_taken,
+          followUpOutcome: completion.follow_up_outcome,
+          visitedAt: completion.visited_at,
+          freshPhoto: {
+            available: completion.fresh_photo.available,
+            url: resolveApiUrl(completion.fresh_photo.url, apiBaseUrl) ?? completion.fresh_photo.url,
+            roundUrl: resolveApiUrl(completion.fresh_photo.round_url, apiBaseUrl) ?? completion.fresh_photo.round_url,
+          },
+        }
+      : undefined,
   };
 }
 
@@ -306,7 +351,15 @@ export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
     affectedAreaMeasurement: dto.affected_area_measurement ?? undefined,
     affectedPortionMeasurement: dto.affected_portion_measurement ?? undefined,
     followUp: dto.follow_up
-      ? { dueOn: dto.follow_up.due_on, overdue: dto.follow_up.overdue }
+      ? {
+          dueOn: dto.follow_up.due_on,
+          overdue: dto.follow_up.overdue,
+          roundNumber: dto.follow_up.round_number ?? null,
+          purpose: dto.follow_up.purpose ?? null,
+          received: dto.follow_up.received ?? false,
+          outcome: dto.follow_up.outcome ?? null,
+          receivedAt: dto.follow_up.received_at ?? null,
+        }
       : undefined,
   };
 }
@@ -471,33 +524,20 @@ export function mapReportDetail(
         }
       : dto.advisory,
     fieldValidationAssignment: dto.field_validation_assignment
-      ? {
-          uuid: dto.field_validation_assignment.uuid,
-          assignee: dto.field_validation_assignment.assignee,
-          assignedBy: dto.field_validation_assignment.assigned_by,
-          targetVisitDate: dto.field_validation_assignment.target_visit_date ?? undefined,
-          activatedAt: dto.field_validation_assignment.activated_at,
-          updatedAt: dto.field_validation_assignment.updated_at,
-          completion: dto.field_validation_assignment.completion
-            ? {
-                fieldObservation:
-                  dto.field_validation_assignment.completion.field_observation,
-                fieldFinding: dto.field_validation_assignment.completion.field_finding,
-                actionTaken: dto.field_validation_assignment.completion.action_taken,
-                followUpOutcome: dto.field_validation_assignment.completion.follow_up_outcome,
-                visitedAt: dto.field_validation_assignment.completion.visited_at,
-                freshPhoto: {
-                  available: dto.field_validation_assignment.completion.fresh_photo.available,
-                  url:
-                    resolveApiUrl(
-                      dto.field_validation_assignment.completion.fresh_photo.url,
-                      apiBaseUrl,
-                    ) ?? dto.field_validation_assignment.completion.fresh_photo.url,
-                },
-              }
-            : undefined,
-        }
+      ? mapValidationRound(dto.field_validation_assignment, apiBaseUrl)
       : dto.field_validation_assignment,
+    fieldValidationRounds: dto.field_validation_rounds?.map((round) => mapValidationRound(round, apiBaseUrl)),
+    followUpCycle: dto.follow_up_cycle
+      ? {
+          currentRound: dto.follow_up_cycle.current_round,
+          activeRoundUuid: dto.follow_up_cycle.active_round_uuid,
+          canScheduleFollowUp: dto.follow_up_cycle.can_schedule_follow_up,
+          followUpReceived: dto.follow_up_cycle.follow_up_received,
+          followUpOutcome: dto.follow_up_cycle.follow_up_outcome,
+          followUpReceivedAt: dto.follow_up_cycle.follow_up_received_at,
+          reminderLeadHours: dto.follow_up_cycle.reminder_lead_hours,
+        }
+      : undefined,
     referral: dto.referral
       ? {
           id: dto.referral.id,

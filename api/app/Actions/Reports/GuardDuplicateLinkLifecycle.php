@@ -24,7 +24,10 @@ final class GuardDuplicateLinkLifecycle
             return self::REASON_CLOSED;
         }
 
-        if ($lifecycle['field_validation_state'] === Report::FIELD_VALIDATION_STATE_COMPLETED) {
+        // A later round can reset the case to "assigned" while an earlier round's
+        // evidence is already on file, so any completed round blocks the change.
+        if ($lifecycle['field_validation_state'] === Report::FIELD_VALIDATION_STATE_COMPLETED
+            || $report->fieldValidationAssignments()->whereHas('completion')->exists()) {
             return self::REASON_VISIT_COMPLETED;
         }
 

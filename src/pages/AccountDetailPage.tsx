@@ -5,6 +5,7 @@ import { useAuth } from "../auth/useAuth";
 import { routes } from "../app/routes";
 import { BackLink } from "../components/layout/BackLink";
 import { PageContent, PageHeader } from "../components/layout/Page";
+import { InspectorPhoneSignOut } from "../components/accounts/InspectorPhoneSignOut";
 import { AccountAccessInline } from "../components/accounts/AccountAccessInline";
 import { ErrorState, LoadingState } from "../components/ui/States";
 import { formatDateTime } from "../lib/formatters";
@@ -28,6 +29,7 @@ export function AccountDetailPage() {
         {account.role === "farmer" ? <><dt>Home barangay</dt><dd>{account.barangay ?? "Not set"}</dd></> : null}
         <dt>Account</dt><dd>{account.is_active ? "Enabled" : "Disabled"}</dd>
       </dl> : <AccountAccessInline accounts={[{ ...account, role: account.role as Account["role"] }]} onSaved={async () => { await client.invalidateQueries({ queryKey: ["accounts"] }); }} />}
+      {account.role === "field_reporter" ? <InspectorPhoneSignOut uuid={account.uuid} name={account.name} /> : null}
       <AccountHistory key={uuid} uuid={uuid} />
     </> : null}
   </PageContent>;

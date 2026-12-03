@@ -1,6 +1,9 @@
 import { ApiError } from "../../api/ApiError";
 
 export function saveErrorMessage(error: unknown) {
+  if (error instanceof ApiError && error.status === 423) {
+    return "Another reviewer is reviewing this case right now. Nothing was saved; your draft is preserved. Try again when they finish.";
+  }
   if (error instanceof ApiError && error.status === 403) {
     return "Your account is not authorized to change this assignment. Nothing was saved.";
   }

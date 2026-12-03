@@ -9,11 +9,13 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewReportRequest;
 use App\Http\Resources\ReportResource;
 use App\Models\Advisory;
+use App\Models\FieldValidationAssignment;
 use App\Models\Report;
 use App\Models\ReportAudit;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use App\Support\AerialSwitch;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +33,7 @@ class ReviewReportController extends Controller
         Report $report,
         CreateLifecycleNotifications $notifications,
         RecordReportReviewEvent $recordReviewEvent,
-    ): ReportResource {
+    ): JsonResponse {
         $data = $request->validated();
 
         $advisoryForDelivery = null;
@@ -56,9 +58,20 @@ class ReviewReportController extends Controller
                 'field_validation_assignee_uuid',
                 'field_validation_target_date',
                 'action_taken',
+                'follow_up',
             ])->contains(
                 fn (string $key): bool => array_key_exists($key, $data),
             );
+
+            $followUp = is_array($data['follow_up'] ?? null) ? $data['follow_up'] : null;
+            $followUpRequested = $followUp !== null;
+            // Rounds are sequential: only one can be in flight, and completed
+            // rounds are permanent history the office never edits or removes.
+            $existingAssignment = $locked->activeFieldValidationAssignment();
+            // Re-pointing an advisory check-back round is not a new verification
+            // decision, so it must not reset the staff verdict either.
+            $preservesVerification = $followUpRequested
+                || $existingAssignment?->purpose === FieldValidationAssignment::PURPOSE_ADVISORY_FOLLOW_UP;
 
             if (array_key_exists('status', $data) && ! $hasIndependentLifecycle) {
                 $legacyLifecycle = Report::lifecycleForReviewStatus($data['status']);
@@ -81,10 +94,14 @@ class ReviewReportController extends Controller
 
                 $assignmentSelected = ($data['field_validation_state'] ?? null)
                     === Report::FIELD_VALIDATION_STATE_ASSIGNED
-                    || filled($data['field_validation_assignee_uuid'] ?? null);
+                    || filled($data['field_validation_assignee_uuid'] ?? null)
+                    || $followUpRequested;
                 if ($assignmentSelected) {
                     $lifecycle['field_validation_state'] = Report::FIELD_VALIDATION_STATE_ASSIGNED;
-                    $lifecycle['verification_outcome'] = Report::VERIFICATION_OUTCOME_NOT_DETERMINED;
+                    // A check-back after an advisory never rewrites the verification outcome.
+                    if (! $preservesVerification) {
+                        $lifecycle['verification_outcome'] = Report::VERIFICATION_OUTCOME_NOT_DETERMINED;
+                    }
                 } elseif (array_key_exists('field_validation_state', $data)) {
                     $lifecycle['field_validation_state'] = $data['field_validation_state'];
                 }
@@ -99,7 +116,8 @@ class ReviewReportController extends Controller
                     'field_validation_state',
                 ] as $dimension) {
                     if (array_key_exists($dimension, $data)
-                        || (in_array($dimension, ['field_validation_state', 'verification_outcome'], true) && $assignmentSelected)
+                        || ($dimension === 'field_validation_state' && $assignmentSelected)
+                        || ($dimension === 'verification_outcome' && $assignmentSelected && ! $preservesVerification)
                     ) {
                         $reviewUpdate[$dimension] = $lifecycle[$dimension];
                     }
@@ -120,21 +138,39 @@ class ReviewReportController extends Controller
                 === Report::FIELD_VALIDATION_STATE_UNASSIGNED
                 && array_key_exists('field_validation_state', $reviewUpdate);
             $assignmentForNotification = null;
-            $existingAssignment = $locked->fieldValidationAssignment()->first();
             $assignmentWasChanged = false;
             $targetVisitDateChanged = false;
             $previousTargetVisitDate = $existingAssignment?->target_visit_date?->format('Y-m-d');
+            $previousAssigneeId = $existingAssignment?->assignee_id;
 
-            if (($assignmentSelected || $assignmentRemoved)
-                && $existingAssignment?->completion()->exists()
+            if ($followUpRequested && $existingAssignment !== null) {
+                throw ValidationException::withMessages([
+                    'follow_up' => 'A visit is already in progress for this case. Reschedule or withdraw it before scheduling another.',
+                ]);
+            }
+            if ($assignmentRemoved
+                && $existingAssignment === null
+                && $locked->fieldValidationAssignments()->whereHas('completion')->exists()
             ) {
                 throw ValidationException::withMessages([
                     'field_validation_state' => 'Completed validation evidence cannot be reassigned or removed.',
                 ]);
             }
+            if ($followUpRequested) {
+                $reviewUpdate['scheduled_revisit'] = true;
+            } elseif ($assignmentRemoved) {
+                $reviewUpdate['scheduled_revisit'] = false;
+            }
+
+            // Notes are additive: a blank or null note leaves the saved one
+            // alone, and removing it takes the explicit clear flag.
+            if (filled($data['notes'] ?? null) && trim((string) $data['notes']) !== '') {
+                $reviewUpdate['review_notes'] = $data['notes'];
+            } elseif (($data['clear_review_notes'] ?? false) === true) {
+                $reviewUpdate['review_notes'] = null;
+            }
 
             foreach ([
-                'notes' => 'review_notes',
                 'authority_classified_condition' => 'authority_classified_condition',
                 'action_taken' => 'action_taken',
             ] as $input => $column) {
@@ -207,9 +243,19 @@ class ReviewReportController extends Controller
                 $reviewUpdate['reviewed_at'],
             );
 
-            $locked->update($reviewUpdate);
+            // The new round is inserted below, after this write. Reopening
+            // must not reconcile field_validation_state against the old,
+            // closed round first and overwrite the assignment being made.
+            $locked->skipReopenReconciliation = $assignmentSelected;
+            try {
+                $locked->update($reviewUpdate);
+            } finally {
+                $locked->skipReopenReconciliation = false;
+            }
 
-            $recordReviewEvent->handle($locked, [
+            $advisorySnapshot = $this->advisorySnapshot($locked, $data);
+            $reviewEvent = $recordReviewEvent->record($locked, [
+                ...$advisorySnapshot,
                 'actor_id' => $request->user()->getKey(),
                 'action_taken' => $reviewUpdate['action_taken'] ?? $locked->action_taken,
                 'authority_classified_condition' => $reviewUpdate['authority_classified_condition'] ?? $locked->authority_classified_condition,
@@ -221,26 +267,46 @@ class ReviewReportController extends Controller
 
             if ($assignmentSelected) {
                 $assignee = User::query()
-                    ->where('uuid', $data['field_validation_assignee_uuid'])
+                    ->where('uuid', $followUpRequested
+                        ? $followUp['assignee_uuid']
+                        : $data['field_validation_assignee_uuid'])
                     ->where('role', User::ROLE_FIELD_REPORTER)
                     ->firstOrFail();
                 abort_unless(app(DistrictAccess::class)->allows($assignee, $locked->district_id), 403);
-                $targetVisitDate = array_key_exists('field_validation_target_date', $data)
-                    ? $data['field_validation_target_date']
+                $targetInput = $followUpRequested
+                    ? array_key_exists('target_visit_date', $followUp)
+                    : array_key_exists('field_validation_target_date', $data);
+                $targetVisitDate = $targetInput
+                    ? ($followUpRequested ? $followUp['target_visit_date'] : $data['field_validation_target_date'])
                     : $existingAssignment?->target_visit_date?->format('Y-m-d');
-                $assignmentForNotification = $locked->fieldValidationAssignment()->updateOrCreate(
-                    [],
-                    [
+
+                if ($existingAssignment === null) {
+                    $roundNumber = ((int) $locked->fieldValidationAssignments()->max('round_number')) + 1;
+                    $assignmentForNotification = $locked->fieldValidationAssignments()->create([
+                        'round_number' => $roundNumber,
+                        'purpose' => match (true) {
+                            $followUpRequested => FieldValidationAssignment::PURPOSE_ADVISORY_FOLLOW_UP,
+                            $roundNumber === 1 => FieldValidationAssignment::PURPOSE_INITIAL_VALIDATION,
+                            default => FieldValidationAssignment::PURPOSE_FIELD_CHECK,
+                        },
+                        'assignee_id' => $assignee->getKey(),
+                        'assigned_by_id' => $request->user()->getKey(),
+                        'triggered_by_review_event_id' => $reviewEvent?->getKey(),
+                        'target_visit_date' => $targetVisitDate,
+                        'activated_at' => $reviewUpdate['reviewed_at'],
+                    ]);
+                } else {
+                    $existingAssignment->update([
                         'assignee_id' => $assignee->getKey(),
                         'assigned_by_id' => $request->user()->getKey(),
                         'target_visit_date' => $targetVisitDate,
-                        'activated_at' => $existingAssignment?->activated_at ?? $reviewUpdate['reviewed_at'],
-                    ],
-                );
+                    ]);
+                    $assignmentForNotification = $existingAssignment;
+                }
                 $targetVisitDateChanged = $existingAssignment !== null
                     && $previousTargetVisitDate !== $assignmentForNotification->target_visit_date?->format('Y-m-d');
                 $assignmentWasChanged = $existingAssignment === null
-                    || (string) $existingAssignment->assignee_id !== (string) $assignmentForNotification->assignee_id
+                    || (string) $previousAssigneeId !== (string) $assignmentForNotification->assignee_id
                     || $targetVisitDateChanged;
                 if ($targetVisitDateChanged) {
                     ReportAudit::query()->create([
@@ -255,7 +321,7 @@ class ReviewReportController extends Controller
                     ]);
                 }
             } elseif ($assignmentRemoved) {
-                $locked->fieldValidationAssignment()->delete();
+                $existingAssignment?->delete();
             }
 
             if ($assignmentForNotification && $assignmentWasChanged) {
@@ -264,8 +330,8 @@ class ReviewReportController extends Controller
                 } else {
                     $changeKey = $assignmentForNotification->updated_at?->utc()->toISOString() ?? (string) $locked->lock_version;
                     $notifications->assignmentChanged($assignmentForNotification, $changeKey);
-                    if ((string) $existingAssignment->assignee_id !== (string) $assignmentForNotification->assignee_id) {
-                        $previousAssignee = User::query()->find($existingAssignment->assignee_id);
+                    if ((string) $previousAssigneeId !== (string) $assignmentForNotification->assignee_id) {
+                        $previousAssignee = User::query()->find($previousAssigneeId);
                         if ($previousAssignee !== null) {
                             $notifications->assignmentReassignedAway(
                                 $assignmentForNotification,
@@ -292,13 +358,11 @@ class ReviewReportController extends Controller
             $updated->refresh();
         }
 
-        return new ReportResource($updated->load([
+        $resource = new ReportResource($updated->load([
             'reporter',
             'reviewer',
             'advisory',
             'canonicalReport',
-            'fieldValidationAssignment.assignee',
-            'fieldValidationAssignment.assignedBy',
             'affectedFieldSurveys.inspector',
             'attachedFieldSurvey.inspector',
             'activeFarmerLinks.farmer',
@@ -317,6 +381,31 @@ class ReviewReportController extends Controller
             ...$this->reviewEventRelations(),
             ...AerialSwitch::relations(),
         ]));
+
+        return $resource->response()->header('Cache-Control', 'private, no-store');
+    }
+
+    /**
+     * The advisory wording this decision sent, frozen on its review event so a
+     * later advisory never rewrites what an earlier round delivered.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function advisorySnapshot(Report $report, array $data): array
+    {
+        $sendsAdvisory = filled($data['advisory_uuid'] ?? null)
+            || filled($data['advisory_id'] ?? null)
+            || ($data['action_taken'] ?? null) === Report::ACTION_ADVISORY_PROVIDED;
+        if (! $sendsAdvisory || $report->advisory_id === null) {
+            return [];
+        }
+
+        return [
+            'advisory_id' => $report->advisory_id,
+            'advisory_title_snapshot' => $report->advisory_title_snapshot,
+            'advisory_content_snapshot' => $report->advisory_content_snapshot,
+        ];
     }
 
     /**

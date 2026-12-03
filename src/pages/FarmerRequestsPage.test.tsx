@@ -232,6 +232,18 @@ describe("Farmer requests", () => {
     expect(await screen.findByText("Reply sent.")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
+  it("previews the advisory text that will be sent, apart from the note", async () => {
+    renderPage();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByTestId("advisory-preview")).not.toBeInTheDocument();
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+    expect(within(dialog).getByTestId("advisory-preview")).toHaveTextContent("Cut and bag shoots.");
+    await user.type(within(dialog).getByLabelText("Note to the farmer"), "Own note");
+    expect(within(dialog).getByTestId("advisory-preview")).toHaveTextContent("Cut and bag shoots.");
+    expect(within(dialog).getByTestId("advisory-preview")).not.toHaveTextContent("Own note");
+  });
   it("keeps the draft when starting review moves the request out of the list", async () => {
     vi.mocked(api.startInquiryReview).mockResolvedValue({ ...base, status: "reviewing", lock_version: 2 });
     vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } }).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });

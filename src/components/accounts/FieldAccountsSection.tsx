@@ -41,7 +41,7 @@ export function FieldAccountsSection({ onCounts }: { onCounts?: (counts: Account
 const fieldActions = {
   admit: { verb: "Admit", done: "admitted", effect: "This admits the account to the area. The person signs in again." },
   revoke: { verb: "Disable", done: "disabled", effect: "This ends the account's area membership and signs the phone out." },
-  restore: { verb: "Re-enable", done: "re-enabled", effect: "This restores the account's area membership. The person signs in again." },
+  restore: { verb: "Re-enable", done: "re-enabled", effect: "This restores the account's area membership. The person signs in again. An account that never finished its invite then shows Resend link." },
 } as const;
 
 function FieldRow({ account, search, onSaved }: { account: FieldAccount; search: string; onSaved: () => Promise<unknown> }) {
@@ -122,7 +122,7 @@ function FieldRow({ account, search, onSaved }: { account: FieldAccount; search:
   return <tr>
     <td data-label="Name">{highlightMatch(account.name, search)}</td>
     <td data-label="Email">{highlightMatch(account.email, search)}</td>
-    <td data-label="Status">{!account.is_active ? "Disabled" : invitePending ? "Invite pending" : account.email_verified === false ? "Email unverified. Use Forgot Password." : account.membership_state === "not_issued" ? "Not admitted" : "Active"}</td>
+    <td data-label="Status">{!account.is_active ? (account.email_verified === false ? "Disabled. Invite not completed." : "Disabled") : invitePending ? "Invite pending" : account.email_verified === false ? "Email unverified. Use Forgot Password." : account.membership_state === "not_issued" ? "Not admitted" : "Active"}</td>
     <td data-label="Action">
       <div className="accounts-row-actions">
         {invitePending

@@ -8,6 +8,7 @@ use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -153,6 +154,25 @@ class FarmerInquiryTest extends TestCase
         $this->assertSame(0, FarmerInquiry::query()->count());
     }
 
+    public function test_the_rssi_model_label_is_accepted_and_unknown_labels_are_not(): void
+    {
+        [, $token] = $this->farmerToken();
+
+        $this->submit($token, ['ai_label' => 'rssi'])->assertCreated();
+        $this->assertDatabaseHas('farmer_inquiries', ['ai_label' => 'rssi']);
+        $this->submit($token, ['ai_label' => 'unheard_of'])->assertStatus(422)->assertJsonValidationErrors('ai_label');
+    }
+
+    public function test_the_limit_retry_after_is_at_least_a_minute_when_the_window_is_about_to_open(): void
+    {
+        config(['caneguard.farmer.inquiry_open_cap' => 1]);
+        [$farmer, $token] = $this->farmerToken();
+        $this->submit($token)->assertCreated();
+        FarmerInquiry::query()->where('user_id', $farmer->id)->update(['created_at' => now()->subDays(7)->addSeconds(5)]);
+
+        $this->submit($token)->assertStatus(429)->assertJsonPath('retry_after_seconds', 60)->assertHeader('Retry-After', '60');
+    }
+
     public function test_one_live_request_per_plant_and_a_gentle_weekly_cap(): void
     {
         config(['caneguard.farmer.inquiry_open_cap' => 2]);
@@ -164,7 +184,14 @@ class FarmerInquiryTest extends TestCase
             ->assertJsonPath('code', 'INQUIRY_ALREADY_OPEN')->assertJsonPath('inquiry_uuid', $first->json('data.uuid'));
 
         $this->submit($token)->assertCreated();
-        $this->submit($token)->assertStatus(429)->assertJsonPath('code', 'INQUIRY_LIMIT');
+        $limited = $this->submit($token)->assertStatus(429)->assertJsonPath('code', 'INQUIRY_LIMIT')
+            ->assertJsonPath('open_cap', 2)->assertJsonPath('waiting', 2);
+        $retryAfter = $limited->json('retry_after_seconds');
+        $this->assertIsInt($retryAfter);
+        // The oldest waiting request was just made, so the week-long window is nearly full.
+        $this->assertGreaterThan(6 * 86400, $retryAfter);
+        $this->assertLessThanOrEqual(7 * 86400, $retryAfter);
+        $limited->assertHeader('Retry-After', (string) $retryAfter);
 
         // Another farmer is unaffected, and a replied request frees the plant.
         [, $other] = $this->farmerToken(User::factory()->farmer()->create(['password' => self::PASSWORD]));
@@ -238,8 +265,45 @@ class FarmerInquiryTest extends TestCase
 
         $reply = $this->asToken($token)->getJson("/api/v1/mobile/farmer/inquiries/{$uuid}")->assertOk()
             ->assertJsonPath('data.status', 'replied')->assertJsonPath('data.replies.0.advisory_title', 'Smut care')
-            ->assertJsonPath('data.replies.0.body', 'Check the nearby plants too.')->json('data.replies.0');
+            // `body` stays the combined text older apps render; the structured fields are separate.
+            ->assertJsonPath('data.replies.0.body', "Cut and bag affected shoots.\n\nCheck the nearby plants too.")
+            ->assertJsonPath('data.replies.0.advisory_content_snapshot', 'Cut and bag affected shoots.')
+            ->assertJsonPath('data.replies.0.officer_note', 'Check the nearby plants too.')->json('data.replies.0');
         $this->assertArrayNotHasKey('author_name', $reply);
+    }
+
+    public function test_a_note_only_reply_stores_the_note_and_no_advisory_snapshot(): void
+    {
+        [, $token] = $this->farmerToken();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+        $reviewer = User::factory()->reviewer()->create();
+        $version = FarmerInquiry::query()->where('uuid', $uuid)->value('lock_version');
+        $this->asOffice($reviewer)->postJson("/api/v1/farmer-inquiries/{$uuid}/replies", [
+            'expected_lock_version' => $version, 'body' => '  Visit the barangay hall.  ',
+        ])->assertOk();
+
+        $this->asToken($token)->getJson("/api/v1/mobile/farmer/inquiries/{$uuid}")->assertOk()
+            ->assertJsonPath('data.replies.0.body', 'Visit the barangay hall.')
+            ->assertJsonPath('data.replies.0.officer_note', 'Visit the barangay hall.')
+            ->assertJsonPath('data.replies.0.advisory_content_snapshot', null)
+            ->assertJsonPath('data.replies.0.advisory_title', null);
+    }
+
+    public function test_a_reply_written_before_the_structured_fields_keeps_its_body(): void
+    {
+        [, $token] = $this->farmerToken();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+        $reviewer = User::factory()->reviewer()->create();
+        $version = FarmerInquiry::query()->where('uuid', $uuid)->value('lock_version');
+        $this->asOffice($reviewer)->postJson("/api/v1/farmer-inquiries/{$uuid}/replies", [
+            'expected_lock_version' => $version, 'body' => 'Old reply',
+        ])->assertOk();
+        DB::table('farmer_inquiry_replies')->update(['officer_note' => null, 'advisory_content_snapshot' => null, 'body' => 'Legacy combined text']);
+
+        $this->asToken($token)->getJson("/api/v1/mobile/farmer/inquiries/{$uuid}")->assertOk()
+            ->assertJsonPath('data.replies.0.body', 'Legacy combined text')
+            ->assertJsonPath('data.replies.0.officer_note', null)
+            ->assertJsonPath('data.replies.0.advisory_content_snapshot', null);
     }
 
     public function test_only_validated_advisories_and_real_replies_are_accepted(): void
@@ -274,7 +338,9 @@ class FarmerInquiryTest extends TestCase
 
         $this->asToken($token)->getJson("/api/v1/mobile/farmer/inquiries/{$uuid}")->assertOk()
             ->assertJsonPath('data.replies.0.advisory_title', 'Smut care')
-            ->assertJsonPath('data.replies.0.body', 'Cut and bag affected shoots.');
+            ->assertJsonPath('data.replies.0.body', 'Cut and bag affected shoots.')
+            ->assertJsonPath('data.replies.0.advisory_content_snapshot', 'Cut and bag affected shoots.')
+            ->assertJsonPath('data.replies.0.officer_note', null);
 
         [, $otherToken] = $this->farmerToken();
         $otherUuid = $this->submit($otherToken)->assertCreated()->json('data.uuid');

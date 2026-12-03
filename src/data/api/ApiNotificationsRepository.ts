@@ -98,6 +98,7 @@ export class ApiNotificationsRepository implements NotificationsRepository {
     return bulkNotificationsResponseSchema.parse(response.data).data.map((entry) => ({
       id: entry.id,
       ok: entry.status === "ok",
+      ...(entry.changed !== undefined ? { changed: entry.changed } : {}),
       ...(entry.reason ? { reason: entry.reason } : {}),
     }));
   }

@@ -1,7 +1,7 @@
 import { AlarmClock, ClipboardCheck, ClipboardList, RefreshCw, UserPlus, type LucideIcon } from "lucide-react";
 import { use, useEffect, useState } from "react";
 import { AuthContext } from "../auth/auth.context";
-import { isNewSinceLastLook, readTodoLastLook, saveTodoLastLook, waitingLabel } from "./todoLastLook";
+import { isNewSinceLastLook, latestActivityAt, readTodoLastLook, visitsFirstNewest, saveTodoLastLook, waitingLabel } from "./todoLastLook";
 import { ApiError, isApiConnectionError } from "../api/ApiError";
 import { Link, useLocation } from "react-router";
 import type { MouseEvent } from "react";
@@ -130,7 +130,7 @@ function TodoLaneSection({ lane, lastLook, onAssign }: { lane: TodoLaneData; las
               key={report.uuid}
               report={report}
               action={lane.action(report)}
-              isNew={isNewSinceLastLook(report.submittedAt, lastLook)}
+              isNew={isNewSinceLastLook(latestActivityAt(report), lastLook)}
               reassignTo={lane.key === "overdue" ? routes.fieldOperationsForReport(report.uuid) : undefined}
               onAssign={onAssign}
               queueContext={{
@@ -157,7 +157,7 @@ export function TodoPage() {
 
   // Canonical lifecycle predicates, never a new status: needs_review holds both
   // completed visits awaiting a decision and untouched unassigned observations.
-  const needsReview = awaitingQuery.data?.reports ?? [];
+  const needsReview = visitsFirstNewest(awaitingQuery.data?.reports ?? []);
   const completedVisits = needsReview.filter((report) => fieldValidationStateOf(report) === "completed");
   const overdue = overdueQuery.data?.reports ?? [];
   const noActiveWork = noActiveWorkQuery.data?.reports ?? [];

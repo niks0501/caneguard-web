@@ -29,6 +29,8 @@ class QueryReports
                 'fieldValidationAssignment.assignee',
                 'fieldValidationAssignment.assignedBy',
                 'fieldValidationAssignment.completion',
+                'latestCompletedFieldValidationAssignment.assignee',
+                'latestCompletedFieldValidationAssignment.completion',
                 'qualityWarnings',
                 'latestDetailRequest',
             ]);
@@ -82,7 +84,9 @@ class QueryReports
         }
 
         if ($sort === 'due_soonest') {
+            // The visit still to be made: finished and withdrawn rounds have no due date.
             $dueSubquery = FieldValidationAssignment::query()
+                ->active()
                 ->selectRaw('report_id, MIN(target_visit_date) as due_on')
                 ->whereNotNull('target_visit_date')
                 ->groupBy('report_id');
@@ -136,6 +140,7 @@ class QueryReports
                     or reports.mismatch_reported = 1
                     or reports.checklist_consistency in ('inconsistent', 'inconclusive')
                     or reports.reported_severity = 'high'
+                    or reports.location_source is null
                     or reports.location_source <> 'gps'
                     or reports.gps_accuracy is null
                     or reports.reporter_suspected_condition is not null
@@ -144,7 +149,7 @@ class QueryReports
                 when reports.confidence >= {$greenThresholdSql}
                     and reports.checklist_consistency = 'consistent'
                     and reports.mismatch_reported = 0
-                    and reports.reported_severity <> 'high'
+                    and (reports.reported_severity is null or reports.reported_severity <> 'high')
                     and reports.location_source = 'gps'
                     and reports.gps_accuracy is not null
                     and reports.reporter_suspected_condition is null

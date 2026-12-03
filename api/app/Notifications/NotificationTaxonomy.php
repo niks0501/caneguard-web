@@ -53,6 +53,7 @@ final class NotificationTaxonomy
         'field_validation_assignment_changed' => ['update', 'normal', 'open_assignment', 'assignment'],
         'field_validation_assignment_reassigned' => ['update', 'low', null, null],
         'details_request_withdrawn' => ['update', 'low', null, null],
+        'follow_up_reminder' => ['reminder', 'normal', 'open_assignment', 'assignment'],
         'weekly_report_reminder' => ['reminder', 'normal', 'open_weekly_report', 'report'],
     ];
 
@@ -66,6 +67,7 @@ final class NotificationTaxonomy
      */
     private const PUSH_COPY = [
         'follow_up_due' => ['Follow-up due', '%s: follow-up visit is overdue', '%d follow-ups are due'],
+        'follow_up_reminder' => ['Follow-up reminder', '%s: a follow-up visit is coming up', '%d follow-up visits are coming up'],
         'field_validation_assigned' => ['New field visit', '%s: a field visit was assigned to you', '%d new field visits assigned'],
         'details_requested' => ['Details requested', '%s: the office asked for more details', '%d requests for details'],
         'advisory_available' => ['New office advisory', '%s: office guidance is available', '%d new office advisories'],

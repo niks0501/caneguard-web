@@ -135,7 +135,8 @@ final class ManageAccounts
                 $detail = $this->directory->detail($target, $actor);
                 $operation = $input['operation'];
                 $desired = $input['desired'];
-                if ($operation !== 'revoke' && ! $target->hasVerifiedEmail()) {
+                if ($operation !== 'revoke' && ! $target->hasVerifiedEmail()
+                    && ! ($operation === 'restore' && $target->role === User::ROLE_FIELD_REPORTER)) {
                     AccountAccessFailure::reject('EMAIL_NOT_VERIFIED', 'Email must be verified before staff issuance.', 422);
                 }
                 if (! in_array($operation, $detail['allowed_actions'], true)

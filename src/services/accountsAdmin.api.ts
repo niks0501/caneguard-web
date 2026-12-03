@@ -7,6 +7,8 @@ export const accountSchema = z.object({
   uuid: z.uuid(), name: z.string(), email: z.email(),
   role: z.enum(["reviewer", "admin"]), is_active: z.boolean(),
   access_version: z.number().int().positive(),
+  // Web account rows say whether the set-password invite is still unused. Optional so an older server still parses.
+  invite_pending: z.boolean().optional(),
 });
 export type AccountCounts = NonNullable<z.infer<typeof listSchema>["meta"]["counts"]>;
 export type Account = z.infer<typeof accountSchema>;
@@ -112,4 +114,9 @@ export async function changeFarmerAccount(uuid: string, command: FarmerCommand, 
   return z.object({ data: farmerAccountSchema }).parse((await axiosClient.patch(`/api/v1/admin/accounts/farmers/${encodeURIComponent(uuid)}`, {
     ...command, current_password: password,
   })).data);
+}
+
+export async function revokeInspectorMobile(uuid: string, password: string) {
+  await initializeCsrf();
+  return z.object({ revoked: z.number().int() }).parse((await axiosClient.post(`/api/v1/admin/accounts/${encodeURIComponent(uuid)}/revoke-mobile`, { current_password: password })).data);
 }

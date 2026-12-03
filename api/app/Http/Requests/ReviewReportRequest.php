@@ -7,6 +7,7 @@ use App\Models\DistrictMembership;
 use App\Models\Report;
 use App\Models\User;
 use App\Security\DistrictAccess;
+use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Validation\Rule;
 
@@ -51,6 +52,8 @@ class ReviewReportRequest extends ApiFormRequest
                 'max:1000',
                 'required_if:status,'.Report::STATUS_UNABLE_TO_VERIFY,
             ],
+            // The only way to remove a saved note; blank or omitted `notes` never does.
+            'clear_review_notes' => ['sometimes', 'boolean'],
             'authority_classified_condition' => [
                 'sometimes',
                 'nullable',
@@ -82,6 +85,23 @@ class ReviewReportRequest extends ApiFormRequest
                 'sometimes',
                 'nullable',
                 Rule::in(Report::actionTakenValues()),
+            ],
+            // Schedule a check-back visit in the same decision as an advisory or
+            // technical assistance. Saved atomically with the review.
+            'follow_up' => [
+                'sometimes',
+                'nullable',
+                'array:assignee_uuid,target_visit_date',
+            ],
+            'follow_up.assignee_uuid' => [
+                'required_with:follow_up',
+                'uuid',
+                Rule::exists('users', 'uuid'),
+            ],
+            'follow_up.target_visit_date' => [
+                'sometimes',
+                'nullable',
+                'date_format:Y-m-d',
             ],
             'advisory_uuid' => [
                 'sometimes',
@@ -202,6 +222,7 @@ class ReviewReportRequest extends ApiFormRequest
             $decisionKeys = [
                 'status',
                 'notes',
+                'clear_review_notes',
                 'authority_classified_condition',
                 'verification_outcome',
                 'field_validation_state',
@@ -212,6 +233,7 @@ class ReviewReportRequest extends ApiFormRequest
                 'advisory_id',
                 'case_state',
                 'metadata_corrections',
+                'follow_up',
             ];
 
             $hasDecision = collect($decisionKeys)
@@ -224,9 +246,12 @@ class ReviewReportRequest extends ApiFormRequest
                 );
             }
 
+            $followUp = $this->input('follow_up');
+            $followUpRequested = is_array($followUp);
             $assignmentSelected = $this->input('field_validation_state') === Report::FIELD_VALIDATION_STATE_ASSIGNED
                 || $this->input('status') === Report::STATUS_FOR_FIELD_VALIDATION
-                || filled($this->input('field_validation_assignee_uuid'));
+                || filled($this->input('field_validation_assignee_uuid'))
+                || $followUpRequested;
 
             $requestedVerification = $this->input('verification_outcome');
             if ($requestedVerification === null && is_string($this->input('status'))
@@ -246,7 +271,7 @@ class ReviewReportRequest extends ApiFormRequest
             ) {
                 $validator->errors()->add('authority_classified_condition', 'Staff-Classified Condition is required for Verified.');
             }
-            if ($assignmentSelected && $requestedVerification !== null
+            if ($assignmentSelected && ! $followUpRequested && $requestedVerification !== null
                 && $requestedVerification !== Report::VERIFICATION_OUTCOME_NOT_DETERMINED
             ) {
                 $validator->errors()->add('verification_outcome', 'Field Validation must remain Not Determined.');
@@ -263,7 +288,11 @@ class ReviewReportRequest extends ApiFormRequest
                 $validator->errors()->add('notes', 'Meaningful Technical Assistance details are required.');
             }
 
-            if ($assignmentSelected && blank($this->input('field_validation_assignee_uuid'))) {
+            if ($followUpRequested) {
+                $this->validateFollowUp($validator, $followUp);
+            }
+
+            if ($assignmentSelected && ! $followUpRequested && blank($this->input('field_validation_assignee_uuid'))) {
                 $validator->errors()->add(
                     'field_validation_assignee_uuid',
                     'An eligible field reporter is required when field validation is selected.',
@@ -273,14 +302,7 @@ class ReviewReportRequest extends ApiFormRequest
             if (
                 $assignmentSelected
                 && filled($this->input('field_validation_assignee_uuid'))
-                && ! User::query()
-                    ->where('uuid', $this->input('field_validation_assignee_uuid'))
-                    ->where('role', User::ROLE_FIELD_REPORTER)
-                    ->whereNotNull('email_verified_at')
-                    ->whereIn('id', DistrictMembership::query()
-                        ->where('district_id', app(DistrictAccess::class)->pilotId())
-                        ->whereNull('revoked_at')->select('user_id'))
-                    ->exists()
+                && ! $this->assigneeIsEligible((string) $this->input('field_validation_assignee_uuid'))
             ) {
                 $validator->errors()->add(
                     'field_validation_assignee_uuid',
@@ -342,5 +364,67 @@ class ReviewReportRequest extends ApiFormRequest
                 $validator->errors()->add('action_taken', 'The in-system expert workflow was retired.');
             }
         });
+    }
+
+    /**
+     * @param  array<string, mixed>  $followUp
+     */
+    private function validateFollowUp(Validator $validator, array $followUp): void
+    {
+        $action = $this->input('action_taken');
+        if (! in_array($action, [
+            Report::ACTION_ADVISORY_PROVIDED,
+            Report::ACTION_TECHNICAL_ASSISTANCE_PROVIDED,
+        ], true)) {
+            $validator->errors()->add(
+                'follow_up',
+                'A follow-up visit can only be scheduled with an advisory or technical assistance.',
+            );
+        }
+
+        if ($this->has('status')
+            || $this->has('field_validation_state')
+            || filled($this->input('field_validation_assignee_uuid'))
+            || filled($this->input('field_validation_target_date'))
+        ) {
+            $validator->errors()->add(
+                'follow_up',
+                'Schedule the follow-up visit with follow_up only; do not combine it with the field validation fields.',
+            );
+        }
+
+        $assignee = $followUp['assignee_uuid'] ?? null;
+        if (is_string($assignee) && $assignee !== ''
+            && ! $this->assigneeIsEligible($assignee)
+        ) {
+            $validator->errors()->add(
+                'follow_up.assignee_uuid',
+                'The selected assignee must be a field reporter.',
+            );
+        }
+
+        $target = $followUp['target_visit_date'] ?? null;
+        if (is_string($target)
+            && preg_match('/^\d{4}-\d{2}-\d{2}$/', $target) === 1
+            && $target < CarbonImmutable::now('Asia/Manila')->toDateString()
+        ) {
+            $validator->errors()->add(
+                'follow_up.target_visit_date',
+                'The check-back date cannot be in the past.',
+            );
+        }
+    }
+
+    private function assigneeIsEligible(string $uuid): bool
+    {
+        return User::query()
+            ->where('uuid', $uuid)
+            ->where('role', User::ROLE_FIELD_REPORTER)
+            ->where('is_active', true)
+            ->whereNotNull('email_verified_at')
+            ->whereIn('id', DistrictMembership::query()
+                ->where('district_id', app(DistrictAccess::class)->pilotId())
+                ->whereNull('revoked_at')->select('user_id'))
+            ->exists();
     }
 }

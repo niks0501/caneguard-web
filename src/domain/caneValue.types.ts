@@ -29,6 +29,8 @@ export interface HarvestOutcome {
   id: number;
   fieldSurveyId: number;
   lineageRootId: number;
+  /** Counts writes to this record; a correction must name the version it saw. */
+  version: number;
   cropYear: number;
   cropYearLabel: string;
   tonnes: number;
@@ -55,7 +57,13 @@ export interface CaneField {
   fieldSurveyId: number;
   plotHectares: number | null;
   /** What the farmer told the inspector the plot usually fills. Stated, never weighed. */
-  farmerReported: { truckloads: number; tonnes: number | null } | null;
+  farmerReported: {
+    truckloads: number;
+    /** Null when the phone's reference version cannot be found: the count stands, the tonnes are withheld. */
+    tonnes: number | null;
+    /** approximate: an older phone sent no version, so today's truckload size was used. */
+    conversion: "captured" | "approximate" | "unavailable";
+  } | null;
 }
 
 /** "Shortfall against estimate", never a disease loss: other factors also affect harvest. */
@@ -87,4 +95,8 @@ export interface HarvestOutcomeInput {
   note?: string;
   /** Set to correct the existing harvest of that crop year; omit to record. */
   correctCropYear?: number;
+  /** Create only: one key per submission, reused on retry, so a replayed create changes nothing. */
+  requestId?: string;
+  /** Correction only: the record version the office was looking at. */
+  expectedVersion?: number;
 }

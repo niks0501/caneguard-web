@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'lineage_root_id',
     'crop_year',
+    'version',
     'harvested_tonnes',
     'entered_unit',
     'entered_amount',
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'affected_units',
     'recorded_by',
     'recorded_at',
+    'create_request_id',
 ])]
 class FieldHarvestOutcome extends Model
 {
@@ -44,6 +46,7 @@ class FieldHarvestOutcome extends Model
     {
         return [
             'crop_year' => 'integer',
+            'version' => 'integer',
             'harvested_tonnes' => 'float',
             'entered_amount' => 'float',
             'truckload_t' => 'float',

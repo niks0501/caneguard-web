@@ -2,6 +2,7 @@ import { LoaderCircle, Settings } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { WEB_MOBILE_PUSH_SETTINGS_ENABLED } from "../domain/notificationFeatures";
 import { NotificationPreferencesDialog } from "../components/notifications/NotificationPreferencesDialog";
 import { NotificationList, SELECT_ALL_ID } from "../components/notifications/NotificationList";
 import { useNotificationRowActions } from "../components/notifications/useNotificationRowActions";
@@ -37,7 +38,8 @@ const INBOX_VIEWS = ["inbox", "unread", "archived"] as const;
 const notificationsListSchema = z.object({
   view: z.enum(INBOX_VIEWS).default("inbox"),
   category: z.enum(categoryTabs).default("all"),
-  q: z.string().max(160).default(""),
+  // Matches ListNotificationsRequest's `case` limit (max:32).
+  q: z.string().max(32).default(""),
 });
 
 /** The API takes at most 50 ids per bulk call. */
@@ -150,6 +152,16 @@ export function NotificationsPage() {
       return;
     }
     const okIds = results.filter((entry) => entry.ok).map((entry) => entry.id);
+    // Undo reverses only rows this call really changed: a row that was already
+    // read (or archived) must never be flipped back by Undo.
+    const wasUnread = new Set(items.filter((item) => !item.isRead).map((item) => item.id));
+    const wasActive = new Set(items.filter((item) => !item.archivedAt).map((item) => item.id));
+    const changedIds = results
+      .filter((entry) => entry.ok && entry.changed !== false)
+      .map((entry) => entry.id)
+      .filter((id) =>
+        action === "read" ? wasUnread.has(id) : action === "archive" ? wasActive.has(id) : true,
+      );
     const failed = results.length - okIds.length;
     const verb = bulkVerb[action];
     const message =
@@ -162,12 +174,12 @@ export function NotificationsPage() {
       message,
       // Undo covers only what succeeded, so a failed row is never touched.
       action:
-        okIds.length > 0 && (action === "read" || action === "archive")
+        changedIds.length > 0 && (action === "read" || action === "archive")
           ? {
               label: "Undo",
               onAction: () => {
                 void bulk
-                  .mutateAsync({ ids: okIds, action: bulkInverse[action] })
+                  .mutateAsync({ ids: changedIds, action: bulkInverse[action] })
                   .then((undone) => {
                     if (undone.some((entry) => !entry.ok)) {
                       toaster.show({ message: "Some notifications could not be restored." });
@@ -208,17 +220,19 @@ export function NotificationsPage() {
         title="Notifications"
         description="Unread counts exclude archived items. Search by case reference code."
         actions={
-          <Button
-            type="button"
-            variant="secondary"
-            icon={<Settings aria-hidden="true" />}
-            onClick={() => {
-              setPrefsCategory(undefined);
-              setPrefsOpen(true);
-            }}
-          >
-            Notification settings
-          </Button>
+          WEB_MOBILE_PUSH_SETTINGS_ENABLED ? (
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<Settings aria-hidden="true" />}
+              onClick={() => {
+                setPrefsCategory(undefined);
+                setPrefsOpen(true);
+              }}
+            >
+              Notification settings
+            </Button>
+          ) : undefined
         }
       />
 
@@ -349,10 +363,10 @@ export function NotificationsPage() {
               onToggle: toggleSelected,
               onSelectMany: selectMany,
             }}
-            onOpenSettings={(category) => {
+            onOpenSettings={WEB_MOBILE_PUSH_SETTINGS_ENABLED ? (category) => {
               setPrefsCategory(category);
               setPrefsOpen(true);
-            }}
+            } : undefined}
           />
         ) : null}
         {query.hasNextPage ? (
@@ -375,7 +389,7 @@ export function NotificationsPage() {
         ) : null}
       </div>
       {toast}
-      {prefsOpen ? (
+      {WEB_MOBILE_PUSH_SETTINGS_ENABLED && prefsOpen ? (
         <NotificationPreferencesDialog
           open
           initialCategory={prefsCategory}

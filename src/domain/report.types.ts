@@ -276,6 +276,8 @@ export interface FieldValidationCompletion {
   freshPhoto?: {
     available: boolean;
     url?: string | null;
+    /** This round's own photo; `url` always serves the latest completed visit. */
+    roundUrl?: string | null;
   };
 }
 
@@ -292,6 +294,18 @@ export interface LatestValidationSummary {
   };
 }
 
+export type ValidationRoundPurpose = "initial_validation" | "advisory_follow_up" | "field_check";
+export type ValidationRoundStatus = "active" | "completed" | "withdrawn" | "closed_with_case";
+
+/** The advisory or assistance a round was sent to check, frozen when it was sent. */
+export interface ValidationRoundAdvisory {
+  actionTaken: string | null;
+  title: string | null;
+  content: string | null;
+  reviewerNotes: string | null;
+  sentAt: string | null;
+}
+
 export interface FieldValidationAssignment {
   uuid: string;
   assignee: { uuid: string; name: string };
@@ -300,6 +314,32 @@ export interface FieldValidationAssignment {
   activatedAt: string;
   updatedAt: string;
   completion?: FieldValidationCompletion;
+  roundNumber?: number;
+  purpose?: ValidationRoundPurpose;
+  status?: ValidationRoundStatus;
+  closedAt?: string | null;
+  closedReason?: string | null;
+  advisory?: ValidationRoundAdvisory | null;
+}
+
+/** Where the case stands in the advisory and follow-up loop. */
+export interface FollowUpCycle {
+  currentRound: number | null;
+  activeRoundUuid: string | null;
+  canScheduleFollowUp: boolean;
+  followUpReceived: boolean;
+  followUpOutcome: FollowUpOutcome | null;
+  followUpReceivedAt: string | null;
+  reminderLeadHours: number;
+}
+
+/** Queue-row view of the round a case is on. */
+export interface FollowUpRowSummary {
+  roundNumber: number | null;
+  purpose: ValidationRoundPurpose | null;
+  received: boolean;
+  outcome: FollowUpOutcome | null;
+  receivedAt: string | null;
 }
 
 export interface ReportLifecycle {
@@ -446,7 +486,7 @@ export interface DiseaseReport {
   affectedPortionMeasurement?: MeasurementProvenance;
   locationUnavailable?: boolean;
   locationUnavailableReason?: string | null;
-  followUp?: { dueOn: string | null; overdue: boolean };
+  followUp?: { dueOn: string | null; overdue: boolean } & Partial<FollowUpRowSummary>;
   reviewStatus: ReviewStatus;
   mismatchReported?: boolean | null;
   reporterSuspectedCondition?: string | null;
@@ -454,6 +494,9 @@ export interface DiseaseReport {
   authorityClassifiedCondition?: AuthorityClassifiedCondition | null;
   actionTaken?: ActionTaken | null;
   fieldValidationAssignment?: FieldValidationAssignment | null;
+  /** Every visit round, oldest first. */
+  fieldValidationRounds?: FieldValidationAssignment[];
+  followUpCycle?: FollowUpCycle;
   latestValidation?: LatestValidationSummary | null;
   fieldValidationCompleted?: boolean;
   referral?: ReportReferral | null;

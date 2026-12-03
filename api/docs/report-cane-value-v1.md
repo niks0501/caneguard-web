@@ -47,8 +47,11 @@ percent affected, and it never infers loss: `actual_loss` is `not_recorded` unti
 - `fields`: one entry per confirmed plot lineage (`lineage_root_id`, `field_survey_id`,
   `plot_hectares`) and `farmer_reported`: `null`, or `{truckloads, tonnes, field_survey_id}` when an
   inspector recorded what the farmer says the plot usually fills (newest survey of the lineage that
-  has one). `tonnes` converts with the truckload size of the reference version the phone showed (the
-  current one for older phones) and is `null` if no size is known. It is a stated figure, never
+  has one). `tonnes` converts with the truckload size of the reference version the phone showed
+  (`cane_reference_version`). `conversion` says how: `captured` (that version resolved),
+  `approximate` (an older phone sent no version, so the current size was used) or `unavailable`
+  (the version cannot be found, or has no valid size: `tonnes` is `null`, `truckloads` stays, and the
+  current size is never substituted). It is a stated figure, never
   weighed, and is not an input to the estimate. See [harvest outcome](report-harvest-outcome-v1.md).
 - `actual_loss`: `not_recorded`, or the recorded shortfall against estimate from
   [harvest outcome](report-harvest-outcome-v1.md).

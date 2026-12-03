@@ -100,6 +100,7 @@ class AdvisoryController extends Controller
             }
 
             $referenced = DB::table('reports')->where('advisory_id', $locked->getKey())->exists()
+                || DB::table('report_review_events')->where('advisory_id', $locked->getKey())->exists()
                 || DB::table('farmer_inquiry_replies')->where('advisory_id', $locked->getKey())->exists()
                 || DB::table('farmer_advisory_broadcasts')->where('advisory_id', $locked->getKey())->exists();
             if ($referenced) {

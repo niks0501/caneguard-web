@@ -182,6 +182,10 @@ plot. Payloads without them stay valid, so older phones keep working:
 - `cane_reference_version`: the `version` of the [cane reference](mobile-cane-reference-v1.md) the
   phone showed when it asked, so the office converts the farmer's truckloads with the truckload size
   the farmer was shown. Whole number, or `null`.
+  A version the server does not know is still **accepted and stored** (an offline survey may carry a
+  version later pruned, and rejecting it would drop the survey): the office then shows the truckload
+  count with the tonnes withheld. `null` (older phones) is converted with the current size and shown as
+  approximate.
 
 Both are stored on the survey and follow the replay rule above: a replay keeps the original values.
 The office shows the figure beside the estimate; it never reaches a farmer.

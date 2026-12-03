@@ -48,6 +48,18 @@ class MobileReportUploadV3Test extends TestCase
         $this->assertNull(Report::query()->where('client_uuid', $empty)->sole()->field_survey_client_uuid);
     }
 
+    public function test_v3_accepts_rssi_and_historical_yellow_midrib_observations(): void
+    {
+        Storage::fake('local');
+
+        foreach (['rssi', 'yellow-midrib'] as $symptom) {
+            $this->submit(fake()->uuid(), ['symptom_keys' => [$symptom], 'checklist_consistency' => 'inconsistent'])
+                ->assertCreated()
+                ->assertJsonPath('data.observations.symptom_keys', [$symptom])
+                ->assertJsonPath('data.model.predicted_label', Report::LABEL_SMUT);
+        }
+    }
+
     public function test_v3_rejects_a_non_uuid_link(): void
     {
         Storage::fake('local');

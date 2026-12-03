@@ -102,7 +102,14 @@ final class DistrictAccess
         return $this->allows($user, $report->district_id)
             && ($user->isOfficeUser() || ($user->role === User::ROLE_FIELD_REPORTER
                 && ((int) $report->reporter_id === (int) $user->getKey()
-                    || ($assigned && $report->fieldValidationAssignment?->assignee_id === $user->getKey()))));
+                    // Any round the user holds keeps its history readable; write
+                    // authority stays with the assignee of the round itself.
+                    // A withdrawn round grants nothing: the inspector lost access
+                    // the moment the office pulled the visit.
+                    || ($assigned && $report->fieldValidationAssignments()
+                        ->notWithdrawn()
+                        ->where('assignee_id', $user->getKey())
+                        ->exists()))));
     }
 
     public function hasMobileCapability(?User $user, string $ability): bool

@@ -64,6 +64,7 @@ export const bulkNotificationsResponseSchema = z.object({
       id: z.string(),
       status: z.enum(["ok", "failed"]),
       reason: z.string().optional(),
+      changed: z.boolean().optional(),
     }),
   ),
 });

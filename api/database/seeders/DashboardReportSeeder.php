@@ -564,7 +564,13 @@ class DashboardReportSeeder extends Seeder
         $now = CarbonImmutable::now('UTC');
         $anchorMonth = $now->startOfMonth();
         $labels = Report::v2Labels();
-        $usedReferences = array_fill_keys(self::REPORT_REFERENCES, true);
+        // The volume plan is derived from today's date, so it must never mint a
+        // reference another demo seeder owns: updateOrCreate would take that
+        // report over and repoint its image to the shared volume file.
+        $usedReferences = array_fill_keys([
+            ...self::REPORT_REFERENCES,
+            ...AdvisorDemoSeeder::reportReferences(),
+        ], true);
         $definitions = [];
         $ordinal = 0;
 
