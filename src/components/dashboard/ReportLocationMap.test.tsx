@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): the shared-location list and marker assertions fail under happy-dom (observed: text and marker props not found).
 import { createElement, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, within } from "@testing-library/react";

@@ -1,6 +1,9 @@
 <?php
 
-/** Loopback SMTP relay that refuses EHLO and accepts only HELO, so clients take the plaintext fallback; it logs every command the client sends. */
+/**
+ * Loopback SMTP relay that refuses EHLO and accepts only HELO, so clients take the plaintext fallback; it logs every command the client sends.
+ * Pass port 0 to bind an ephemeral port; the bound port is announced as "listening <port>", so parallel workers never collide.
+ */
 [, $port, $log] = $argv;
 
 $server = stream_socket_server("tcp://127.0.0.1:{$port}", $errno, $errstr);
@@ -8,7 +11,7 @@ if ($server === false) {
     fwrite(STDERR, "cannot listen: {$errstr}\n");
     exit(1);
 }
-fwrite(STDOUT, "listening\n");
+fwrite(STDOUT, 'listening '.substr(strrchr((string) stream_socket_get_name($server, false), ':'), 1)."\n");
 
 while ($connection = @stream_socket_accept($server, 60)) {
     fwrite($connection, "220 plain relay ready\r\n");

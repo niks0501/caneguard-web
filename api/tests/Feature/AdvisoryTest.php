@@ -6,18 +6,22 @@ use App\Models\Advisory;
 use App\Models\Report;
 use App\Models\User;
 use App\Notifications\AdvisoryAvailableNotification;
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\AdvisorDemoSeeder;
+use Database\Seeders\OfficeAdvisorySeeder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\SeedsDemoAccounts;
 use Tests\TestCase;
 
 class AdvisoryTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsDemoAccounts;
 
     protected function setUp(): void
     {
@@ -289,7 +293,9 @@ class AdvisoryTest extends TestCase
             'caneguard.demo_users.admin_password' => 'admin-test-password',
             'caneguard.demo_users.expert_password' => 'expert-test-password',
         ]);
-        $this->seed(DatabaseSeeder::class);
+        // The library claim needs only the advisory seeders; the demo case and PNG volume stays out.
+        Storage::fake('local');
+        $this->seedDemoAccounts([OfficeAdvisorySeeder::class, AdvisorDemoSeeder::class]);
         $this->approveSeededPilotFixtures();
 
         $reviewer = User::query()->where('email', 'mao@caneguard.test')->firstOrFail();

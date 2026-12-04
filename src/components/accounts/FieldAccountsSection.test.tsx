@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): happy-dom matches both the field and its show/hide toggle for a wrapping label (getByLabelText finds two elements).
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -27,7 +29,7 @@ async function pick(user: ReturnType<typeof userEvent.setup>, name: string, item
   await user.click(within(screen.getByRole("list", { name: `Actions for ${name}` })).getByRole("button", { name: item }));
 }
 async function confirm(label: string, password = "synthetic-password") {
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
   if (label.startsWith("Admit")) await user.click(await screen.findByRole("button", { name: label }));
   else await pick(user, label.replace(/^(Disable|Re-enable) /, ""), label.startsWith("Disable") ? "Disable account" : "Re-enable account");
   const dialog = await screen.findByRole("dialog");
@@ -45,7 +47,7 @@ describe("Field accounts", () => {
   it("searches field accounts by name or email and resets to page one", async () => {
     renderSection();
     await screen.findByText("Field Sample");
-    await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "field@");
+    await userEvent.setup({ delay: null }).type(screen.getByLabelText("Search field accounts"), "field@");
     await waitFor(() => expect(api.listFieldAccounts).toHaveBeenLastCalledWith({ page: 1, search: "field@", sort: "name" }, expect.anything()));
   });
   // Proposal; proves P10 "per-row history link reusing /events" (the detail page reads /events).
@@ -53,14 +55,14 @@ describe("Field accounts", () => {
     renderSection();
     await screen.findByText("Field Sample");
     expect(screen.queryByRole("link", { name: "History for Field Sample" })).not.toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "More actions for Field Sample" }));
+    await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "More actions for Field Sample" }));
     const menu = screen.getByRole("list", { name: "Actions for Field Sample" });
     expect(within(menu).getAllByRole("button").map(node => node.textContent)).toEqual(["History", "Disable account"]);
   });
   it("highlights the search match in the name and email", async () => {
     renderSection();
     await screen.findByText("Field Sample");
-    await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "field");
+    await userEvent.setup({ delay: null }).type(screen.getByLabelText("Search field accounts"), "field");
     await waitFor(() => expect(screen.getAllByText(/^field$/i, { selector: "mark" }).length).toBeGreaterThanOrEqual(2));
   });
   it("shows a first-load skeleton, then keeps rows while the next search loads", async () => {
@@ -68,14 +70,14 @@ describe("Field accounts", () => {
     expect(document.querySelector(".skeleton-rows")).not.toBeNull();
     await screen.findByText("Field Sample");
     vi.mocked(api.listFieldAccounts).mockReturnValue(new Promise(() => {}));
-    await userEvent.setup().type(screen.getByLabelText("Search field accounts"), "x");
+    await userEvent.setup({ delay: null }).type(screen.getByLabelText("Search field accounts"), "x");
     expect(await screen.findByText("Updating…")).toBeInTheDocument();
     expect(screen.getByText("Field Sample")).toBeInTheDocument();
     expect(document.querySelector(".skeleton-rows")).toBeNull();
   });
   it("gives the office reference a placeholder and hint", async () => {
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await pick(user, "Field Sample", "Disable account");
     const field = within(await screen.findByRole("dialog")).getByLabelText("Office reference");
     expect(field).toHaveAttribute("placeholder", "e.g. SRA-2026-114");
@@ -129,7 +131,7 @@ describe("Field accounts", () => {
     expect(await screen.findByText("Legacy or unsupported identity requires controlled operator reconciliation.")).toBeInTheDocument();
     expect(screen.getByText("Email not verified. Staff issuance is unavailable.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Admit Unassigned Sample" })).not.toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "More actions for Unassigned Sample" }));
+    await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "More actions for Unassigned Sample" }));
     expect(within(screen.getByRole("list", { name: "Actions for Unassigned Sample" })).queryByRole("button", { name: /Disable|Re-enable/ })).not.toBeInTheDocument();
   });
   it("shows Invite pending instead of Active for an unverified inspector and resends the link", async () => {
@@ -138,7 +140,7 @@ describe("Field accounts", () => {
     renderSection();
     expect(await screen.findByText("Invite pending")).toBeInTheDocument();
     expect(screen.queryByText("Active")).not.toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "Resend set-password link to Pending Sample" }));
+    await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "Resend set-password link to Pending Sample" }));
     await waitFor(() => expect(api.resendFieldInvite).toHaveBeenCalledWith(pending.uuid));
     expect(await screen.findByText("Set-password link sent.")).toBeInTheDocument();
   });
@@ -146,7 +148,7 @@ describe("Field accounts", () => {
     vi.mocked(api.listFieldAccounts).mockResolvedValue({ data: [pending, active], meta: { ...meta, total: 2 } });
     vi.mocked(api.resendFieldInvite).mockRejectedValue(new ApiError("slow down", { status: 429 }));
     renderSection();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Resend set-password link to Pending Sample" }));
+    await userEvent.setup({ delay: null }).click(await screen.findByRole("button", { name: "Resend set-password link to Pending Sample" }));
     expect(await screen.findByText(/Wait a minute before sending another/)).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: /Resend set-password link/ })).toHaveLength(1);
   });

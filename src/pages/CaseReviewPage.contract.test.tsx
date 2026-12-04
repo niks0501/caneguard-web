@@ -167,7 +167,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-01 exposes one progressive Evidence -> Action -> Finding -> Summary -> Confirm flow without a normal-review modal", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     // UX-03 step 1: action first.
@@ -210,7 +210,7 @@ describe("Report Evidence Review protected contract", () => {
     expect(within(evidence).getByText(/42.75%/)).toBeInTheDocument();
     expect(within(evidence).getByText(/Balaytigui/)).toBeInTheDocument();
     expect(screen.getByText("Record details")).toBeInTheDocument();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await clickChoice(user, "No Further Action");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -218,7 +218,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-03 blocks Verified when the condition is empty", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Provide Advisory or Assistance");
@@ -231,7 +231,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-04 disallows sending a Verified case for Field Validation", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Provide Advisory or Assistance");
@@ -257,7 +257,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-06 requires a validated advisory and maps Advisory Guidance correctly", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Provide Advisory or Assistance");
@@ -286,7 +286,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-07 requires meaningful Technical Assistance details and preserves case state", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Provide Advisory or Assistance");
@@ -313,7 +313,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-08 makes No Further Action non-destructive until explicit close confirmation and Confirm Review", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "No Further Action");
@@ -336,7 +336,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-09 expands Field Validation inline, requires an inspector, and keeps verification Not Determined", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Send someone");
@@ -363,7 +363,7 @@ describe("Report Evidence Review protected contract", () => {
   });
 
   it("CT-10 shows an inline decision summary and stays on the case after successful review", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await loadCase();
 
     await clickChoice(user, "Provide Advisory or Assistance");

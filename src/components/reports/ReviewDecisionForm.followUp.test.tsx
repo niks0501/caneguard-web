@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe("Schedule a follow-up visit", () => {
   it("stays hidden until toggled", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await toDetails(user);
     expect(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" })).not.toBeChecked();
@@ -59,7 +59,7 @@ describe("Schedule a follow-up visit", () => {
   });
 
   it("pre-selects the original reporter and saves the follow-up with the advisory in one request", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
@@ -83,7 +83,7 @@ describe("Schedule a follow-up visit", () => {
   });
 
   it("lets the reviewer switch inspector and omits follow-up when untoggled", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
@@ -95,7 +95,7 @@ describe("Schedule a follow-up visit", () => {
   });
 
   it("refuses a past custom date before saving", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
@@ -110,7 +110,7 @@ describe("Schedule a follow-up visit", () => {
 
   it("explains a locked claim and keeps the draft when the save is refused with 423", async () => {
     vi.mocked(useUpdateReportReview).mockReturnValue(mutation(new ApiError("Locked", { status: 423, code: "REVIEW_CLAIMED" })));
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
@@ -119,7 +119,7 @@ describe("Schedule a follow-up visit", () => {
   });
 
   it("is replaced by a note while a round is already out", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm({
       ...base,
       lifecycle: { ...base.lifecycle!, fieldValidationState: "assigned" },
@@ -153,7 +153,7 @@ describe("Follow-up fields in a concurrent-edit conflict", () => {
   const row = (table: HTMLElement, name: string) => within(table).getByRole("row", { name: new RegExp(name) });
 
   it("compares the follow-up toggle, inspector and date, and keeps them when the reviewer keeps mine", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const table = await draftFollowUpThenConflict(user, latest);
 
     expect(row(table, "Follow-up visit")).toHaveTextContent("None scheduled");
@@ -176,7 +176,7 @@ describe("Follow-up fields in a concurrent-edit conflict", () => {
   });
 
   it("drops the follow-up only when the reviewer takes the latest value for it", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const table = await draftFollowUpThenConflict(user, latest);
     await user.click(within(row(table, "Next action")).getByRole("radio", { name: "Mine" }));
     for (const name of ["Follow-up visit", "Follow-up inspector", "Follow-up check-back date"]) {
@@ -190,7 +190,7 @@ describe("Follow-up fields in a concurrent-edit conflict", () => {
   });
 
   it("lists the follow-up before the draft is discarded and clears it afterwards", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const table = await draftFollowUpThenConflict(user, latest);
     expect(row(table, "Follow-up visit")).toHaveTextContent("Scheduled with this review");
 
@@ -203,7 +203,7 @@ describe("Follow-up fields in a concurrent-edit conflict", () => {
   });
 
   it("shows a follow-up another reviewer already sent and cannot keep a second one on top", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const sent: DiseaseReport = {
       ...latest,
       lifecycle: { ...latest.lifecycle!, fieldValidationState: "assigned" },
@@ -243,7 +243,7 @@ describe("Send someone after a completed visit", () => {
   });
 
   it("dispatches the next round through the original assignment path", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm(completed(true));
     const send = screen.getByRole("radio", { name: "Send someone" });
     expect(send).toBeEnabled();

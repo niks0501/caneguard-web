@@ -4,6 +4,7 @@
 
 Run only the narrowest check that covers the changed claim and stop at the first failure; reserve the full gates below for one pass after edits settle:
 
+- pure frontend unit tier (Node, no DOM/MSW): `npm run test:unit`; DOM tier (happy-dom, jsdom per file where needed): `npm run test:ui`
 - focused frontend test, fail-fast: `npm run test:fast -- <test-file>` (Vitest `--bail=1`; plain `npm test -- --run <test-file>` also works)
 - pure backend unit suite (`api/tests/Unit`, PHPUnit `Unit` testsuite): `npm run api:test:unit`
 - focused backend test, fail-fast: `cd api && php artisan test --stop-on-failure --filter=<TestName>`
@@ -12,7 +13,7 @@ Run only the narrowest check that covers the changed claim and stop at the first
 
 - lint (ESLint with a cache under `node_modules/.cache/eslint/`; ignores `.qa-staging/`, `graphify-out/`, `.lavish/`): `npm run lint`
 - typecheck/static analysis (`tsc -b --noEmit` over the app and node projects): `npm run typecheck`
-- frontend full Vitest suite: `npm test`; fail-fast variant: `npm run test:fast`
+- frontend full Vitest suite (unit + ui projects, slow-test threshold 300 ms): `npm test`; fail-fast variant: `npm run test:fast`
 - auth/RBAC documentation consistency: `npm run test:auth-doc-consistency`
 - agent-facing fast gate: `npm run verify:fast`
 
@@ -22,7 +23,7 @@ Iteration loop: run the focused test for the changed claim while iterating; warm
 
 ## Backend/API checks
 
-- Laravel PHPUnit suite (Unit + Feature, SQLite in-memory) and parallel Pint formatting check (`pint --test --parallel`): `npm run check:api`
+- Laravel PHPUnit suite (Unit + Feature, SQLite in-memory, run in parallel with ParaTest via `php artisan test --parallel`; `npm run api:test:serial` and `cd api && php artisan test --filter=<Test>` stay serial for targeted runs and the consumer-contract scripts) and parallel Pint formatting check (`pint --test --parallel`): `npm run check:api`
 - `api/phpunit.xml` forces a deterministic environment (SQLite `:memory:`, bcrypt cost 4, array mail, fixed `APP_URL`/`FRONTEND_URL`/`CORS_ALLOWED_ORIGINS`, empty pilot district) and a slim dashboard seeder volume (one month, one report per barangay and condition) so local `api/.env` values cannot change results. Tests that need the full volume set `caneguard.seeders.dashboard.*` via `config()`; the `seeder-volume` group (`cd api && php artisan test --group=seeder-volume`) selects the dedicated volume test. `api/tests/bootstrap.php` (the bootstrap of `phpunit.xml` only) mirrors every `force="true"` entry of `phpunit.xml` into `$_SERVER` and `$_ENV`, because PHPUnit forces only `getenv()`/`$_ENV` while Laravel's `env()` reads `$_SERVER` first; exported shell values such as `DB_CONNECTION` or `MAIL_MAILER` therefore cannot override a pinned value, under both `npm run api:test` and direct `vendor/bin/phpunit`. Variables that `phpunit.xml` does not pin (for example `DB_HOST`) are still inherited from the shell, and `phpunit.mysql.xml` keeps its own bootstrap and deliberate overrides.
 - MySQL integration suite: `npm run api:test:mysql`
 - agent-facing backend gate: `npm run verify:backend`

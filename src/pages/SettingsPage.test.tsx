@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): happy-dom matches both the field and its show/hide toggle for a wrapping label (getByLabelText finds two elements).
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -118,7 +120,7 @@ describe("SettingsPage", () => {
   });
 
   it("switches the workspace appearance from the Settings page and remembers it", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSettingsPage("appearance");
 
     expect(screen.getByRole("heading", { name: "Appearance" })).toBeInTheDocument();
@@ -140,7 +142,7 @@ describe("SettingsPage", () => {
   });
 
   it("validates and submits password change", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(accountApi.changePassword).mockResolvedValue({
       message: "Password updated successfully.",
     });
@@ -180,7 +182,7 @@ describe("SettingsPage", () => {
   });
 
   it("holds new passwords to the server minimum of 15 characters", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSettingsPage("password");
 
     const newPwdInput = screen.getByLabelText("New password");
@@ -196,7 +198,7 @@ describe("SettingsPage", () => {
   });
 
   it("counts new passwords in characters, not UTF-16 units, against the 15 minimum", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSettingsPage("password");
 
     const fourteenEmoji = "😀".repeat(14);
@@ -225,7 +227,7 @@ describe("SettingsPage", () => {
   });
 
   it("disables credential submits while a request is in flight", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let resolvePassword!: (value: { message: string }) => void;
     vi.mocked(accountApi.changePassword).mockReturnValue(
       new Promise((resolve) => {
@@ -256,7 +258,7 @@ describe("SettingsPage", () => {
   });
 
   it("validates and submits email change", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(accountApi.changeEmail).mockResolvedValue({
       message: "Email updated. Verify the new address before signing in again.",
     });
@@ -284,7 +286,7 @@ describe("SettingsPage", () => {
   });
 
   it("shows only the opened section and switches pages from the rail", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderSettingsPage("password");
 
     expect(screen.getByRole("heading", { name: "Change password" })).toBeInTheDocument();
@@ -314,7 +316,7 @@ describe("SettingsPage", () => {
 
   it("calls an Admin an Administrator, as the sidebar does, and confirms a copied user ID", async () => {
     adminAs();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     renderSettingsPage();
     expect(screen.getByText("Administrator")).toBeInTheDocument();
@@ -325,7 +327,7 @@ describe("SettingsPage", () => {
   });
 
   it("says when the user ID could not be copied", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("denied"));
     renderSettingsPage();
     await user.click(screen.getByRole("button", { name: "Copy user ID" }));

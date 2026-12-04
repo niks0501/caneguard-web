@@ -48,7 +48,7 @@ describe("Farmer requests", () => {
   it("filters with status pills and a barangay select, saves them in the URL and returns to page one", async () => {
     renderPage("/farmer-requests?page=3");
     await screen.findByText("Marites Dalisay");
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const pills = screen.getByRole("group", { name: "Filter requests by status" });
     await user.click(within(pills).getByRole("button", { name: "New" }));
     expect(within(pills).getByRole("button", { name: "New" })).toHaveAttribute("aria-pressed", "true");
@@ -66,7 +66,7 @@ describe("Farmer requests", () => {
     vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });
     renderPage("/farmer-requests?status=reviewing&barangay=Aga");
     expect(await screen.findByText("No farmer requests match these filters")).toBeInTheDocument();
-    await userEvent.setup().click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
+    await userEvent.setup({ delay: null }).click(screen.getAllByRole("button", { name: "Clear filters" })[0]);
     await waitFor(() => expect(search()).toBe(""));
   });
   it("sends the sort from the URL, or the remembered one when the URL has none", async () => {
@@ -76,7 +76,7 @@ describe("Farmer requests", () => {
     expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "-created_at" }), expect.anything());
   });
   it("changes the sort from the select, saves it in the URL, returns to page 1 and sends it to the API", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage("/farmer-requests?page=3");
     await screen.findByText("Marites Dalisay");
     const sort = screen.getByLabelText("Sort by");
@@ -89,7 +89,7 @@ describe("Farmer requests", () => {
     await waitFor(() => expect(api.listFarmerInquiries).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "waiting" }), expect.anything()));
   });
   it("searches farmer and landmark through the URL, sends it as search and shows a removable chip", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage("/farmer-requests?page=2");
     await screen.findByText("Marites Dalisay");
     await user.type(screen.getByRole("searchbox", { name: "Search farmer or landmark" }), "tabing");
@@ -138,7 +138,7 @@ describe("Farmer requests", () => {
   });
   it("opens a request from anywhere on its row, saves it as ?request= and removes it on close", async () => {
     renderPage("/farmer-requests?status=new");
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByText("Marites Dalisay"));
     const dialog = await screen.findByRole("dialog");
     expect(search()).toBe(`?status=new&request=${base.uuid}`);
@@ -171,7 +171,7 @@ describe("Farmer requests", () => {
   });
   it("closes a clean reply dialog without asking", async () => {
     renderPage(`/farmer-requests?request=${base.uuid}`);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -182,7 +182,7 @@ describe("Farmer requests", () => {
     ["the backdrop", async (user: ReturnType<typeof userEvent.setup>) => { await user.click(document.querySelector(".modal-backdrop") as HTMLElement); }],
   ])("warns before %s discards a typed note, focusing Keep editing first", async (_name, leave) => {
     renderPage(`/farmer-requests?request=${base.uuid}`);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Note to the farmer"), "Draft note");
     await leave(user, dialog);
@@ -198,7 +198,7 @@ describe("Farmer requests", () => {
   });
   it("also warns for a chosen advisory with no note", async () => {
     renderPage(`/farmer-requests?request=${base.uuid}`);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -207,7 +207,7 @@ describe("Farmer requests", () => {
   it("blocks the browser Back button while a reply is typed, and lets it through once discarded", async () => {
     const router = createMemoryRouter([{ path: "/farmer-requests", element: <UnsavedWorkProvider><FarmerRequestsPage /></UnsavedWorkProvider> }], { initialEntries: ["/farmer-requests", `/farmer-requests?request=${base.uuid}`], initialIndex: 1 });
     render(<QueryClientProvider client={new QueryClient()}><ToastProvider><RouterProvider router={router} /></ToastProvider></QueryClientProvider>);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const dialog = await screen.findByRole("dialog", { name: /Request from/ });
     await user.type(within(dialog).getByLabelText("Note to the farmer"), "Draft note");
     await router.navigate(-1);
@@ -220,7 +220,7 @@ describe("Farmer requests", () => {
   it("replies with a validated advisory and a note using the loaded version", async () => {
     vi.mocked(api.replyToInquiry).mockResolvedValue({ ...base, status: "replied", lock_version: 2 });
     renderPage();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("img", { name: "Farmer photo 1" })).toBeInTheDocument();
@@ -234,7 +234,7 @@ describe("Farmer requests", () => {
   });
   it("previews the advisory text that will be sent, apart from the note", async () => {
     renderPage();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).queryByTestId("advisory-preview")).not.toBeInTheDocument();
@@ -248,7 +248,7 @@ describe("Farmer requests", () => {
     vi.mocked(api.startInquiryReview).mockResolvedValue({ ...base, status: "reviewing", lock_version: 2 });
     vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } }).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });
     renderPage();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
     const dialog = await screen.findByRole("dialog");
     await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
@@ -265,7 +265,7 @@ describe("Farmer requests", () => {
       .mockResolvedValueOnce({ ...base, status: "replied", lock_version: 3 });
     vi.mocked(api.getFarmerInquiry).mockResolvedValue({ ...base, status: "reviewing", lock_version: 2 });
     renderPage();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Note to the farmer"), "Hello");
@@ -279,7 +279,7 @@ describe("Farmer requests", () => {
   });
   it("shows a replied request read-only with the reply", async () => {
     renderPage();
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Open request from Danilo Cruz" }));
+    await userEvent.setup({ delay: null }).click(await screen.findByRole("button", { name: "Open request from Danilo Cruz" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText(/Looks fine/)).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "Send reply" })).not.toBeInTheDocument();

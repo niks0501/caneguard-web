@@ -22,7 +22,7 @@ Here, behavior means a user-visible or cross-boundary claim stated before the te
 
 Start at the lowest rung that can prove the acceptance claim and stop when the acceptance criteria are met. A lower rung that cannot state and exercise the claim is not evidence for it.
 Do not run a higher rung merely for extra confidence when lower evidence is sufficient.
-During active implementation edits, run the narrowest scoped, fail-fast command that exercises the claim (`npm run test:fast -- <test-file>`, `npm run api:test:unit`, or `cd api && php artisan test --stop-on-failure --filter=<Test>`), and reserve the full gates (`npm run verify:fast`, `npm run check:api`, `npm run verify:backend`) for a single pass after edits settle.
+During active implementation edits, run the narrowest scoped, fail-fast command that exercises the claim (`npm run test:unit`, `npm run test:fast -- <test-file>`, `npm run api:test:unit`, or `cd api && php artisan test --stop-on-failure --filter=<Test>`), and reserve the full gates (`npm run verify:fast`, `npm run check:api`, `npm run verify:backend`) for a single pass after edits settle.
 
 The target workflow is:
 

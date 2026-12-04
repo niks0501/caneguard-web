@@ -63,6 +63,13 @@ async function openModal(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Correct case information" }));
 }
 
+// The claim in these tests is the value that is saved, not keystroke handling,
+// so each field takes one paste instead of a render per character.
+async function fill(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
+  await user.click(field);
+  await user.paste(text);
+}
+
 describe("Metadata correction lost-update guard", () => {
   beforeEach(() => {
     payloads = [];
@@ -70,11 +77,11 @@ describe("Metadata correction lost-update guard", () => {
   });
 
   it("sends only the edited field against the version pinned on open, and clears the draft after success", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await openModal(user);
     const barangay = await screen.findByLabelText("Barangay");
     await user.clear(barangay);
-    await user.type(barangay, "Wawa");
+    await fill(user, barangay, "Wawa");
 
     // Another reviewer saves a newer province while the pop-up is open.
     current = withFields(1, { province: "Laguna" });
@@ -85,7 +92,7 @@ describe("Metadata correction lost-update guard", () => {
 
     await user.click(screen.getByRole("button", { name: "Review latest values" }));
     expect(screen.getByLabelText("Province")).toHaveValue("Laguna");
-    await user.type(screen.getByRole("textbox", { name: /Correction reason/ }), "Verified on site");
+    await fill(user, screen.getByRole("textbox", { name: /Correction reason/ }), "Verified on site");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await waitFor(() => expect(payloads).toHaveLength(1));
@@ -102,16 +109,16 @@ describe("Metadata correction lost-update guard", () => {
   });
 
   it("drops a field the reviewer restored to the value it showed before the report changed", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await openModal(user);
     const province = await screen.findByLabelText("Province");
     await user.clear(province);
-    await user.type(province, "Laguna");
+    await fill(user, province, "Laguna");
     await user.clear(province);
-    await user.type(province, "Batangas");
+    await fill(user, province, "Batangas");
     const barangay = screen.getByLabelText("Barangay");
     await user.clear(barangay);
-    await user.type(barangay, "Wawa");
+    await fill(user, barangay, "Wawa");
 
     // Another reviewer saves the province this reviewer just restored.
     current = withFields(1, { province: "Laguna" });
@@ -120,7 +127,7 @@ describe("Metadata correction lost-update guard", () => {
 
     await user.click(screen.getByRole("button", { name: "Review latest values" }));
     expect(screen.getByLabelText("Province")).toHaveValue("Laguna");
-    await user.type(screen.getByRole("textbox", { name: /Correction reason/ }), "Barangay confirmed on site");
+    await fill(user, screen.getByRole("textbox", { name: /Correction reason/ }), "Barangay confirmed on site");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await waitFor(() => expect(payloads).toHaveLength(1));
@@ -130,13 +137,13 @@ describe("Metadata correction lost-update guard", () => {
   });
 
   it("discards the draft on a confirmed cancel so reopening cannot overwrite a newer value", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const discard = vi.spyOn(window, "confirm").mockReturnValue(true);
     try {
       await openModal(user);
       const barangay = await screen.findByLabelText("Barangay");
       await user.clear(barangay);
-      await user.type(barangay, "Wawa");
+      await fill(user, barangay, "Wawa");
 
       // Another reviewer corrects the same field while the pop-up is open.
       current = withFields(1, { barangay: "Malaya" });
@@ -149,7 +156,7 @@ describe("Metadata correction lost-update guard", () => {
 
       expect(screen.getByLabelText("Barangay")).toHaveValue("Malaya");
       expect(screen.getByRole("textbox", { name: /Correction reason/ })).toHaveValue("");
-      await user.type(screen.getByRole("textbox", { name: /Correction reason/ }), "Barangay confirmed on site");
+      await fill(user, screen.getByRole("textbox", { name: /Correction reason/ }), "Barangay confirmed on site");
       await user.click(screen.getByRole("button", { name: "Save correction" }));
       await waitFor(() =>
         expect(screen.queryByRole("textbox", { name: /Correction reason/ })).not.toBeInTheDocument(),
@@ -161,25 +168,25 @@ describe("Metadata correction lost-update guard", () => {
   });
 
   it("displays and syncs plot area, affected ground area, and affected portion measurement states", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await openModal(user);
 
     expect(screen.getByLabelText("Total plot area status")).toHaveValue("not_measured");
     expect(screen.getByLabelText("Affected ground area status")).toHaveValue("measured");
     expect(screen.getByLabelText("Affected portion status")).toHaveValue("measured");
 
-    await user.type(screen.getByLabelText("Total plot area (ha)"), "1.2");
+    await fill(user, screen.getByLabelText("Total plot area (ha)"), "1.2");
     expect(screen.getByLabelText("Total plot area status")).toHaveValue("measured");
 
     const affectedArea = screen.getByLabelText("Affected ground area (ha)");
     await user.clear(affectedArea);
-    await user.type(affectedArea, "0");
+    await fill(user, affectedArea, "0");
     expect(screen.getByLabelText("Affected ground area status")).toHaveValue("measured");
 
     await user.selectOptions(screen.getByLabelText("Affected portion status"), "not_measured");
     expect(screen.getByLabelText("Affected portion (%)")).toHaveValue(null);
 
-    await user.type(screen.getByRole("textbox", { name: /Correction reason/ }), "Confirmed plot area and zero affected ground.");
+    await fill(user, screen.getByRole("textbox", { name: /Correction reason/ }), "Confirmed plot area and zero affected ground.");
     await user.click(screen.getByRole("button", { name: "Save correction" }));
 
     await waitFor(() => expect(payloads).toHaveLength(1));

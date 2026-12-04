@@ -118,7 +118,7 @@ describe("NotificationsPage", () => {
       item(3, { eventType: "weekly_report_reminder", caseUuid: null, referenceCode: null, groupKey: "event:weekly" }),
       item(4, { isRead: true }),
     ]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
 
     await screen.findByRole("button", { name: /Title n-01:/ });
@@ -134,7 +134,7 @@ describe("NotificationsPage", () => {
 
   it("switches between the Unread and Archived views", async () => {
     bind([item(1), item(2, { isRead: true }), item(3, { archivedAt: "2026-11-28T00:00:00.000Z" })]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02"]));
 
@@ -149,7 +149,7 @@ describe("NotificationsPage", () => {
     bind([item(1), item(2)]);
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(2));
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     await user.type(screen.getByLabelText("Reference code"), "CG-2026-0002");
     expect(notificationsRepository.listNotificationsPage).not.toHaveBeenCalledWith(
@@ -168,7 +168,7 @@ describe("NotificationsPage", () => {
 
   it("loads more with the cursor", async () => {
     bind(Array.from({ length: 25 }, (_, index) => item(index + 1)));
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(20));
 
@@ -182,7 +182,7 @@ describe("NotificationsPage", () => {
 
   it("shows empty, no-result and error states", async () => {
     bind([]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const view = renderPage();
     // First load draws placeholder rows, not a spinner panel.
     expect(screen.getByRole("status")).toHaveAttribute("data-state", "loading");
@@ -200,7 +200,7 @@ describe("NotificationsPage", () => {
 
   it("archives with an Undo toast and restores on Undo", async () => {
     bind([item(1), item(2), item(3)]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(3));
 
@@ -219,7 +219,7 @@ describe("NotificationsPage", () => {
 
   it("rolls an archive back and says so when the server refuses", async () => {
     bind([item(1), item(2)]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(2));
     vi.mocked(notificationsRepository.updateNotification).mockRejectedValue(new Error("nope"));
@@ -235,7 +235,7 @@ describe("NotificationsPage", () => {
 
   it("marks an item read optimistically from the menu and updates the counts", async () => {
     bind([item(1), item(2)]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(2));
 
@@ -288,7 +288,7 @@ describe("NotificationsPage", () => {
 
     it("writes the view, category and search to the URL and drops defaults", async () => {
       bind(seed());
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage();
       await waitFor(() => expect(rowIds()).toHaveLength(2));
       expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
@@ -307,7 +307,7 @@ describe("NotificationsPage", () => {
 
     it("restores the search from ?q= and clears it from the no-results state", async () => {
       bind(seed());
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications?view=unread&q=CG-9");
       expect(screen.getByLabelText("Reference code")).toHaveValue("CG-9");
       await screen.findByText(/Nothing in All notifications/);
@@ -321,7 +321,7 @@ describe("NotificationsPage", () => {
 
   it("keeps the list on screen while a new tab loads", async () => {
     bind([item(1), item(2, { eventType: "advisory_available" })]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toEqual(["n-01", "n-02"]));
 
@@ -348,7 +348,7 @@ describe("NotificationsPage", () => {
 
   it("keeps the list on screen while the search refetches", async () => {
     bind([item(1), item(2)]);
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await waitFor(() => expect(rowIds()).toHaveLength(2));
 
@@ -374,7 +374,7 @@ describe("NotificationsPage", () => {
 
     it("selects only the rows shown and replaces the toolbar with the bar", async () => {
       bind(Array.from({ length: 25 }, (_, index) => item(index + 1)));
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications", { toasts: true });
       await waitFor(() => expect(rowIds()).toHaveLength(20));
       expect(screen.getByRole("search", { name: "Notifications" })).toBeInTheDocument();
@@ -399,7 +399,7 @@ describe("NotificationsPage", () => {
 
     it("Undo of mark-read leaves rows that were already read alone", async () => {
       bind([item(1), item(2, { isRead: true, readAt: "2026-11-28T09:00:00.000Z" }), item(3)]);
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications", { toasts: true });
       await waitFor(() => expect(rowIds()).toHaveLength(3));
 
@@ -413,7 +413,7 @@ describe("NotificationsPage", () => {
 
     it("archives the batch with one Undo toast that restores only what succeeded", async () => {
       bind([item(1), item(2), item(3)]);
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications", { toasts: true });
       await waitFor(() => expect(rowIds()).toHaveLength(3));
 
@@ -445,7 +445,7 @@ describe("NotificationsPage", () => {
         { id: "n-02", ok: false, reason: "not_found" },
         { id: "n-03", ok: true },
       ]);
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications", { toasts: true });
       await waitFor(() => expect(rowIds()).toHaveLength(3));
 
@@ -466,7 +466,7 @@ describe("NotificationsPage", () => {
 
     it("clears the selection when the view, category or search changes", async () => {
       bind([item(1), item(2, { eventType: "advisory_available" })]);
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/notifications", { toasts: true });
       await waitFor(() => expect(rowIds()).toHaveLength(2));
 
