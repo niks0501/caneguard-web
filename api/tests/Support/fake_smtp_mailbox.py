@@ -2,6 +2,8 @@
 """Local fake mailbox for proving CaneGuard mail delivery. Never relays anything.
 
 Usage: fake_smtp_mailbox.py PORT CERT KEY OUTDIR
+Pass PORT 0 to bind an ephemeral port; the bound port is announced as
+"listening <port>" on stdout, so parallel workers can never collide.
 Speaks ESMTP with mandatory STARTTLS on 127.0.0.1 and stores each accepted
 message as OUTDIR/<n>.eml. Credentials offered via AUTH are accepted and discarded.
 """
@@ -99,7 +101,7 @@ srv = socket.socket()
 srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 srv.bind(("127.0.0.1", port))
 srv.listen(5)
-print("listening", flush=True)
+print(f"listening {srv.getsockname()[1]}", flush=True)
 while True:
     c, _ = srv.accept()
     threading.Thread(target=serve, args=(c,), daemon=True).start()

@@ -24,6 +24,30 @@ const qaApiProxy = qaApiProxyTarget
 // `?raw` stylesheet imports keep working through `test.css.include` below.
 const isVitest = Boolean(process.env.VITEST);
 
+// `.ts` tests that need a DOM (window, storage, timers bound to a document) or
+// MSW. They run in the `ui` project; every other `src/**/*.test.ts` is pure Node
+// and runs in `unit` with no setup file. A DOM-dependent test misrouted into
+// `unit` fails with a ReferenceError, so the split cannot silently weaken it.
+const domTsTests = [
+  "src/api/apiHealth.test.ts",
+  "src/api/axiosClient.test.ts",
+  "src/auth/auth.api.test.ts",
+  "src/auth/authSession.test.ts",
+  "src/components/dashboard/dashboardPreferences.test.ts",
+  "src/components/public/useAutoTour.test.ts",
+  "src/components/ui/listPreferences.test.ts",
+  "src/data/api/ApiDashboardRepository.test.ts",
+  "src/data/api/ApiFieldSurveysRepository.test.ts",
+  "src/data/api/ApiFieldValidationRepository.test.ts",
+  "src/data/api/ApiNotificationsRepository.test.ts",
+  "src/data/api/ApiReportsRepository.test.ts",
+  "src/hooks/queryRefresh.test.ts",
+  "src/hooks/useDebouncedValue.test.ts",
+  "src/pages/todoLastLook.test.ts",
+  "src/theme/publicThemePreference.test.ts",
+  "src/theme/themePreference.test.ts",
+];
+
 export default defineConfig({
   plugins: [react(), ...(isVitest ? [] : [tailwindcss()])],
   build: {
@@ -65,9 +89,40 @@ export default defineConfig({
     // Vite `?raw` imports. Vitest replaces CSS imports with empty strings unless
     // the file is listed here, so only those two sheets are processed.
     css: { include: [/src\/(?:index|styles\/tokens)\.css/] },
-    environment: "jsdom",
-    setupFiles: "./src/test/setup.ts",
-    include: ["src/**/*.{test,spec}.{ts,tsx}"],
     exclude: ["caneguard-mobile/**"],
+    // Surface slow tests loudly in the run log (plan Phase 4 budget).
+    slowTestThreshold: 300,
+    projects: [
+      {
+        // Pure Node tier: no DOM, no MSW, no setup file.
+        extends: true,
+        test: {
+          name: "unit",
+          environment: "node",
+          // Same default the ui setup file stubs; keeps a developer's ignored
+          // .env.local out of the pure tier without a setup file.
+          env: { VITE_DATA_SOURCE: "api" },
+          include: ["src/**/*.test.ts"],
+          exclude: ["caneguard-mobile/**", ...domTsTests],
+          pool: "threads",
+          // Not `isolate: false`: the mock repositories mutate shared module data, so
+          // a shuffled file order made mockOperationalQueues.test.ts fail. Per-file
+          // isolation on threads keeps the tier deterministic and still ~2 s.
+          isolate: true,
+        },
+      },
+      {
+        // DOM tier: every .tsx test plus the .ts tests that need `window`,
+        // storage, MSW or timers bound to a document.
+        extends: true,
+        test: {
+          name: "ui",
+          environment: "happy-dom",
+          setupFiles: "./src/test/setup.ts",
+          include: ["src/**/*.test.tsx", ...domTsTests],
+          exclude: ["caneguard-mobile/**"],
+        },
+      },
+    ],
   },
 });

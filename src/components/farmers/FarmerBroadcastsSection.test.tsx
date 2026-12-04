@@ -110,7 +110,7 @@ describe("Barangay broadcasts", () => {
       retired_at: "2026-11-26T03:00:00.000Z",
     });
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Withdraw Smut reminder" }));
 
     expect(api.retireFarmerBroadcast).not.toHaveBeenCalled();
@@ -132,7 +132,7 @@ describe("Barangay broadcasts", () => {
   it("filters broadcasts by status and search and opens the full bilingual message modal", async () => {
     vi.mocked(api.listFarmerBroadcasts).mockResolvedValue({ items: [live, withdrawn], meta: reachMeta });
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     await screen.findByRole("table", { name: "Barangay broadcasts" });
     expect(screen.getByText("Smut reminder")).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe("Barangay broadcasts", () => {
   it("restores the status pill and search from the URL and resets them from the empty state", async () => {
     vi.mocked(api.listFarmerBroadcasts).mockResolvedValue({ items: [live], meta: reachMeta });
     renderSection("/farmer-broadcasts?status=withdrawn&q=zzz");
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     expect(await screen.findByText("No broadcasts match the current filter.")).toBeInTheDocument();
     expect(screen.getByRole("searchbox", { name: "Search broadcasts" })).toHaveValue("zzz");
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
@@ -173,7 +173,7 @@ describe("Barangay broadcasts", () => {
       .mockRejectedValueOnce(new Error("Offline"))
       .mockResolvedValueOnce([advisory]);
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
@@ -192,7 +192,7 @@ describe("Barangay broadcasts", () => {
   it("publishes to selected barangays with live reach estimate, searchable picker, phone preview, and missing-field hints", async () => {
     vi.mocked(api.publishFarmerBroadcast).mockResolvedValue(live);
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
     const publish = within(dialog).getByRole("button", { name: "Publish" });
@@ -259,7 +259,7 @@ describe("Barangay broadcasts", () => {
 
   it("warns that unhomed farmers are missed by selected barangays", async () => {
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
     expect(within(dialog).queryByText(/have no home barangay/)).not.toBeInTheDocument();
@@ -271,7 +271,7 @@ describe("Barangay broadcasts", () => {
     const other = { ...advisory, uuid: "00000000-0000-4000-8000-000000000812", code: "ADV-RUST-01", title: "Rust care", content: "Remove rusty leaves." };
     vi.mocked(api.listValidatedAdvisories).mockResolvedValue([advisory, other]);
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
     await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
@@ -290,7 +290,7 @@ describe("Barangay broadcasts", () => {
   it("blocks Publish when the advisory text pre-filled into English is over the 2,000 cap", async () => {
     vi.mocked(api.listValidatedAdvisories).mockResolvedValue([{ ...advisory, content: "x".repeat(2001) }]);
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
     const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
     await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
@@ -302,7 +302,7 @@ describe("Barangay broadcasts", () => {
 
   it("does not bring typed search back after Reset filters is clicked before the debounce", async () => {
     renderSection();
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     await screen.findByRole("table", { name: "Barangay broadcasts" });
     await user.type(screen.getByRole("searchbox", { name: "Search broadcasts" }), "zzz");
     await user.click(await screen.findByRole("button", { name: "Reset filters" }));

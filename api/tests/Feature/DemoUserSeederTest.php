@@ -6,15 +6,16 @@ use App\Models\District;
 use App\Models\DistrictMembership;
 use App\Models\User;
 use App\Security\DistrictAccess;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use LogicException;
+use Tests\Support\SeedsDemoAccounts;
 use Tests\TestCase;
 
 class DemoUserSeederTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsDemoAccounts;
 
     public function test_fresh_demo_seed_restores_office_login_with_the_field_reporter_as_a_pilot_inspector_only(): void
     {
@@ -24,7 +25,7 @@ class DemoUserSeederTest extends TestCase
             'caneguard.demo_users.admin_password' => 'admin-test-password',
             'caneguard.pilot_district_code' => ' nasugbu-issuing ',
         ]);
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
 
         $district = District::query()->where('code', 'nasugbu-issuing')->sole();
         $access = app(DistrictAccess::class);
@@ -79,9 +80,9 @@ class DemoUserSeederTest extends TestCase
         ]);
         $district = District::query()->create(['code' => 'demo-pilot', 'name' => 'Existing pilot district']);
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
         $memberships = DistrictMembership::query()->orderBy('id')->get()->toArray();
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
 
         $this->assertSame($memberships, DistrictMembership::query()->orderBy('id')->get()->toArray());
         $this->assertSame('Existing pilot district', $district->fresh()->name);
@@ -95,11 +96,11 @@ class DemoUserSeederTest extends TestCase
             'caneguard.demo_users.admin_password' => 'admin-test-password',
             'caneguard.pilot_district_code' => 'demo-pilot',
         ]);
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
         DistrictMembership::query()->update(['revoked_at' => now()]);
         $memberships = DistrictMembership::query()->orderBy('id')->get()->toArray();
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
 
         $this->assertSame($memberships, DistrictMembership::query()->orderBy('id')->get()->toArray());
         foreach (User::query()->whereIn('role', User::officeRoles())->get() as $user) {
@@ -119,7 +120,7 @@ class DemoUserSeederTest extends TestCase
         ]);
 
         try {
-            $this->seed(DatabaseSeeder::class);
+            $this->seedDemoAccounts();
             $this->fail('The seeder should reject a blank pilot district code.');
         } catch (LogicException $exception) {
             $this->assertSame(
@@ -144,7 +145,7 @@ class DemoUserSeederTest extends TestCase
         $this->expectException(LogicException::class);
         $this->expectExceptionMessage('Set all CANEGUARD_*_PASSWORD values');
 
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
     }
 
     public function test_demo_user_validation_happens_before_any_users_are_written(): void
@@ -157,7 +158,7 @@ class DemoUserSeederTest extends TestCase
         ]);
 
         try {
-            $this->seed(DatabaseSeeder::class);
+            $this->seedDemoAccounts();
             $this->fail('The seeder should reject incomplete demo credentials.');
         } catch (LogicException $exception) {
             $this->assertSame(

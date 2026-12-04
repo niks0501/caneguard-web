@@ -5,13 +5,15 @@ namespace Tests\Feature;
 use App\Models\District;
 use App\Models\DistrictGrant;
 use App\Models\DistrictMembership;
+use App\Models\FieldValidationAssignment;
+use App\Models\Report;
 use App\Models\User;
 use App\Security\DistrictAccess;
 use Database\Seeders\AccountsSeeder;
-use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\SeedsDemoAccounts;
 use Tests\TestCase;
 
 /**
@@ -21,6 +23,7 @@ use Tests\TestCase;
 class FieldInspectorAdmissionTest extends TestCase
 {
     use RefreshDatabase;
+    use SeedsDemoAccounts;
 
     private const LEGACY = 'Legacy or unsupported identity requires controlled operator reconciliation.';
 
@@ -57,8 +60,8 @@ class FieldInspectorAdmissionTest extends TestCase
         User::factory()->reviewer()->create(['email' => 'mao@caneguard.test', 'registration_origin' => 'public_signup']);
         User::factory()->admin()->create(['email' => 'admin@caneguard.test', 'registration_origin' => 'unknown']);
 
-        foreach ([AccountsSeeder::class, DatabaseSeeder::class] as $seeder) {
-            $this->seed($seeder);
+        foreach ([fn () => $this->seed(AccountsSeeder::class), fn () => $this->seedDemoAccounts()] as $seed) {
+            $seed();
             $this->assertSame('office_certified', User::query()->where('email', 'field@caneguard.test')->sole()->registration_origin);
             $this->assertSame('public_signup', User::query()->where('email', 'mao@caneguard.test')->sole()->registration_origin);
             $this->assertSame('unknown', User::query()->where('email', 'admin@caneguard.test')->sole()->registration_origin);
@@ -69,9 +72,18 @@ class FieldInspectorAdmissionTest extends TestCase
     public function test_office_admits_the_seeded_field_inspector_and_the_phone_can_refresh_visits(): void
     {
         $district = $this->pilotDistrict();
-        $this->seed(DatabaseSeeder::class);
+        $this->seedDemoAccounts();
         $field = User::query()->where('email', 'field@caneguard.test')->sole();
         $admin = User::query()->where('email', 'admin@caneguard.test')->sole();
+        // One open assigned case replaces the demo report volume: the claim is that the feed opens after admission.
+        FieldValidationAssignment::factory()->create([
+            'report_id' => Report::factory()->inDistrict($district)->create([
+                'review_status' => Report::STATUS_FOR_FIELD_VALIDATION,
+                'field_validation_state' => Report::FIELD_VALIDATION_STATE_ASSIGNED,
+            ])->getKey(),
+            'assignee_id' => $field->getKey(),
+            'assigned_by_id' => $admin->getKey(),
+        ]);
         // The demo seed pre-admits the field reporter; start from the production state
         // (certified account, no membership) to exercise the office admission flow.
         DistrictMembership::query()->where('user_id', $field->id)->delete();

@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): the "no hint or CSRF cookie" case fails under happy-dom (observed: reports a session where none exists).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { hasAuthSessionHint, setAuthSessionHint } from "./authSession";
 

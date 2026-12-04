@@ -4,11 +4,35 @@ namespace Tests\Unit;
 
 use App\Actions\Reports\GroupReportLocations;
 use App\Models\Report;
+use Illuminate\Config\Repository;
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Collection;
-use Tests\TestCase;
+use PHPUnit\Framework\TestCase;
 
 class GroupReportLocationsTest extends TestCase
 {
+    private ?Container $previousContainer = null;
+
+    /**
+     * The action reads one config value through `config()`. A bare container with an
+     * empty config repository supplies it (the action's own 25 m default applies), so
+     * the unit tier never boots the framework, a database or the disk.
+     */
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->previousContainer = Container::getInstance();
+        $container = new Container;
+        $container->instance('config', new Repository);
+        Container::setInstance($container);
+    }
+
+    protected function tearDown(): void
+    {
+        Container::setInstance($this->previousContainer);
+        parent::tearDown();
+    }
+
     public function test_groups_are_transitive_order_independent_and_anchored_on_lowest_id(): void
     {
         $reports = new Collection([

@@ -105,7 +105,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
   });
 
   it("asserts that a report whose reporterObservationText exceeds 3 lines renders a Show full text control and full text is in DOM before and after toggle", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const longObservation =
       "First sentence is clearly stated and fully visible. Second sentence provides extended narrative explaining the symptom spread. Third sentence details that the farmer observed this over multiple cane rows and requested an inspection.";
     const reportWithLongText = {
@@ -231,7 +231,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("exposes the case history filter as a pressed-state button group, not a tablist", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
 
     await user.click(screen.getByRole("tab", { name: /History/ }));
@@ -250,7 +250,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("filters the history list with the pressed chip and restores it with All", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const report = {
       ...baseReport,
       caseHistory: {
@@ -328,7 +328,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("lays evidence out as Photo, Aerial, Field map and History tabs with count badges", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage({ ...baseReport, aerialAnalyses: [] });
 
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
@@ -346,7 +346,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("shows zero history counts when the history source is unavailable", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const report = {
       ...baseReport,
       caseHistory: {
@@ -375,7 +375,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("hides the Aerial tab when the server feature is off", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage({ ...baseReport, aerialAnalyses: undefined });
 
     const tabs = screen.getAllByRole("tab");
@@ -388,7 +388,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("moves selection back to Photo when a refresh turns Aerial off", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const reportWithAerial = { ...baseReport, aerialAnalyses: [] };
     const view = renderPage(reportWithAerial);
 
@@ -417,7 +417,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("shows pending inspector attachments in the Field map tab", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage({
       ...baseReport,
       affectedFields: [],
@@ -431,7 +431,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
   });
 
   it("collapses empty boundary tools to one line and opens Aerial directly in one click", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage({ ...baseReport, affectedFields: [], aerialAnalyses: [] });
 
     await user.click(screen.getByRole("tab", { name: /Field map/ }));

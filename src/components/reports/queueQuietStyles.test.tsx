@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): getComputedStyle must resolve the real stylesheet cascade, which happy-dom does not.
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";

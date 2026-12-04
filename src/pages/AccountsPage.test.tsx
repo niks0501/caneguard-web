@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): happy-dom matches both the field and its show/hide toggle for a wrapping label (getByLabelText finds two elements).
 import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -41,7 +43,7 @@ describe("User Management", () => {
     expect(screen.getAllByRole("columnheader").map(node => node.textContent)).toEqual(["Name", "Email", "Role", "Status", "Action"]);
   });
   it("keeps History in the row's more-actions menu", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
     expect(screen.queryByRole("button", { name: "History" })).not.toBeInTheDocument();
@@ -51,7 +53,7 @@ describe("User Management", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("offers Add account, submits once with step-up, and Cancel sends nothing", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createAccount).mockResolvedValue({ data: { uuid: webAccount.uuid, name: "New Person", email: "new@example.test", role: "field_reporter" }, invite_sent: true });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
@@ -77,7 +79,7 @@ describe("User Management", () => {
   });
 
   it("directs web-role users to the web sign-in and workspace", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createAccount).mockResolvedValue({ data: { uuid: webAccount.uuid, name: "Web Person", email: "web@example.test", role: "reviewer" }, invite_sent: true });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
@@ -93,7 +95,7 @@ describe("User Management", () => {
   });
 
   it.each([true, false])("tells the office a Farmer signs in on mobile and keeps scans on their phone (invite sent: %s)", async inviteSent => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createAccount).mockResolvedValue({ data: { uuid: webAccount.uuid, name: "Farm Person", email: "farm@example.test", role: "farmer" }, invite_sent: inviteSent });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
@@ -113,7 +115,7 @@ describe("User Management", () => {
   });
 
   it("keeps the invite fallback and mobile direction when delivery fails", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createAccount).mockResolvedValue({ data: { uuid: webAccount.uuid, name: "Field Person", email: "field@example.test", role: "field_reporter" }, invite_sent: false });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
@@ -132,7 +134,7 @@ describe("User Management", () => {
   });
 
   it("shows server validation errors in the dialog and keeps it open", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createAccount).mockRejectedValue(new ApiError("Invalid", { status: 422, errors: { email: ["The email has already been taken."] } }));
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
@@ -147,7 +149,7 @@ describe("User Management", () => {
   });
 
   it("debounces search into the URL, resets to page one and highlights the match", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage("/accounts?page=3&grants=anything");
     await screen.findByRole("link", { name: "Alex Sample" });
     expect(api.listAccounts).toHaveBeenCalledWith({ page: 3, search: "", sort: "name" }, expect.any(AbortSignal));
@@ -158,14 +160,14 @@ describe("User Management", () => {
     expect(screen.getAllByText(/^alex$/i, { selector: "mark" })).toHaveLength(2);
   });
   it("offers Clear filters when a search matches nobody", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.listAccounts).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0 } });
     renderPage("/accounts?q=zzz");
     await user.click(await screen.findByRole("button", { name: "Clear filters" }));
     await waitFor(() => expect(screen.getByLabelText("Location")).toHaveTextContent(/^$/));
   });
   it("keeps the rows on screen with an Updating marker while the next page loads", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage();
     await screen.findByRole("link", { name: "Alex Sample" });
     vi.mocked(api.listAccounts).mockReturnValue(new Promise(() => {}));
@@ -205,7 +207,7 @@ describe("User Management", () => {
       expect(api.listFarmerAccounts).not.toHaveBeenCalled();
     });
     it("shows one list and one search per tab, and writes the tab to the URL", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage("/accounts?q=old");
       await screen.findByRole("link", { name: "Alex Sample" });
       expect(screen.getAllByRole("searchbox")).toHaveLength(1);
@@ -220,7 +222,7 @@ describe("User Management", () => {
       expect(screen.getByLabelText("Location")).toHaveTextContent("?tab=field");
     });
     it("remembers the last tab for a bare /accounts and never lets it override the URL", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const first = renderPage();
       await screen.findByRole("link", { name: "Alex Sample" });
       await user.click(screen.getByRole("tab", { name: "Field" }));
@@ -250,7 +252,7 @@ describe("User Management", () => {
 
   describe("Edit access dialog", () => {
     async function openEditor(name = "Alex Sample") {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage();
       await screen.findByRole("link", { name: "Alex Sample" });
       await user.click(screen.getByRole("button", { name: `Edit access for ${name}` }));
@@ -304,7 +306,7 @@ describe("User Management", () => {
     beforeEach(() => { confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(false); });
     afterEach(() => confirmSpy.mockRestore());
     async function openChanged() {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage();
       await screen.findByRole("link", { name: "Alex Sample" });
       await user.click(screen.getByRole("button", { name: "Edit access for Alex Sample" }));
@@ -313,7 +315,7 @@ describe("User Management", () => {
       return { user, dialog };
     }
     it("closes without asking when nothing changed", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       renderPage();
       await screen.findByRole("link", { name: "Alex Sample" });
       for (const close of ["cancel", "escape", "backdrop"] as const) {
@@ -342,7 +344,7 @@ describe("User Management", () => {
       expect(api.changeAccount).not.toHaveBeenCalled();
     });
     it("blocks the browser's Back button behind the shared Stay or Discard prompt", async () => {
-      const user = userEvent.setup();
+      const user = userEvent.setup({ delay: null });
       const router = createMemoryRouter([{
         element: <UnsavedWorkProvider><ToastProvider><Outlet /></ToastProvider></UnsavedWorkProvider>,
         children: [{ path: "/start", element: <p>Start</p> }, { path: "/accounts", element: <AccountsPage /> }],
@@ -363,7 +365,7 @@ describe("User Management", () => {
     });
   });
   it("offers each tab's sort in the URL and the API call, returns to page 1 and remembers it", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage("/accounts?page=2");
     await screen.findByRole("link", { name: "Alex Sample" });
     const sort = screen.getByLabelText("Sort by");
@@ -377,7 +379,7 @@ describe("User Management", () => {
     await waitFor(() => expect(api.listAccounts).toHaveBeenLastCalledWith(expect.objectContaining({ sort: "name" }), expect.anything()));
   });
   it("passes the farmer tab's sort to its own endpoint", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderPage("/accounts?tab=farmers");
     await waitFor(() => expect(api.listFarmerAccounts).toHaveBeenCalled());
     await user.selectOptions(screen.getByLabelText("Sort by"), "status");

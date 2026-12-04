@@ -101,12 +101,9 @@ class MobileSyncContractTest extends TestCase
 
     public function test_seeded_cases_are_office_born_with_valid_identities_and_assignments_pass_the_contract(): void
     {
-        // This claim needs the full demo volume (feeds spanning more than one page);
-        // phpunit.xml pins a slim default, so restore the production defaults here.
-        config([
-            'caneguard.seeders.dashboard.months_back' => 8,
-            'caneguard.seeders.dashboard.reports_per_barangay_per_condition' => 2,
-        ]);
+        // The slim demo seed from phpunit.xml is enough: the claim is that feeds span
+        // more than one page, so the page size below is smaller than the seeded
+        // rows instead of seeding the full eight-month volume to exceed 100.
         $this->seed(DatabaseSeeder::class);
         $this->approveSeededPilotFixtures();
 
@@ -128,7 +125,7 @@ class MobileSyncContractTest extends TestCase
         $assignee = User::query()->where('email', 'field@caneguard.test')->firstOrFail();
         Sanctum::actingAs($assignee, ['assignment:read', 'notification:read']);
 
-        $perPage = 100;
+        $perPage = 10;
         $assignments = $this->feedRows('/api/v1/mobile/assignments?per_page='.$perPage);
         $seededAssignments = FieldValidationAssignment::query()
             ->where('assignee_id', $assignee->getKey())

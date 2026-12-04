@@ -6,6 +6,7 @@ use App\Models\District;
 use App\Models\DistrictMembership;
 use App\Models\Report;
 use App\Models\User;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
@@ -45,12 +46,19 @@ abstract class TestCase extends BaseTestCase
 
     public function createApplication(): Application
     {
+        // ParaTest workers are separate processes: the worker token plus the PID keeps
+        // compiled views and fake disks collision-free, and the directory is removed
+        // when the process exits so parallel runs do not litter the temp directory.
         $storagePath = self::$testStoragePath ??= sprintf(
-            '%s/caneguard-web-tests-%s-%d',
+            '%s/caneguard-web-tests-%s-%s-%d',
             sys_get_temp_dir(),
             function_exists('posix_geteuid') ? posix_geteuid() : get_current_user(),
+            $_SERVER['TEST_TOKEN'] ?? getenv('TEST_TOKEN') ?: '0',
             getmypid(),
         );
+        if (! is_dir($storagePath)) {
+            register_shutdown_function(static fn () => (new Filesystem)->deleteDirectory($storagePath));
+        }
 
         $_ENV['LARAVEL_STORAGE_PATH'] = $storagePath;
         $_SERVER['LARAVEL_STORAGE_PATH'] = $storagePath;

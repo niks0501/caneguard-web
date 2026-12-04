@@ -70,7 +70,7 @@ beforeEach(() => {
 
 describe("Advisory library inside the case decision", () => {
   it("lets a reviewer add the first advisory from an empty library, send it and confirm the decision", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     library = [];
     renderForm();
     await openAdvisoryStep(user);
@@ -95,7 +95,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("keeps the selection when the advisory is reworded", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await openAdvisoryStep(user);
     await user.click(await screen.findByRole("radio", { name: /Document and monitor rows/ }));
@@ -112,7 +112,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("clears the picked advisory when it is deleted and then asks for another before moving on", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm();
     await openAdvisoryStep(user);
     await user.click(await screen.findByRole("radio", { name: /Document and monitor rows/ }));
@@ -128,7 +128,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("tells the reviewer a used advisory was archived", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     used.add("adv-2");
     renderForm();
     await openAdvisoryStep(user);
@@ -139,7 +139,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("pre-selects the advisory a revisited case already carries and sends it without re-picking", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderForm({ ...base, actionTaken: "advisory_provided", advisory: { ...other, selectedAt: "2026-10-01T02:00:00.000Z", deliveryState: "pending" } });
     await openAdvisoryStep(user);
     expect(await screen.findByRole("radio", { name: /Manage rust early/ })).toBeChecked();
@@ -152,7 +152,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("shows the removed-from-library refusal on the picker, reloads the list and clears the stale pick", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const message = "This advisory was removed from the office library. Pick another one.";
     renderForm();
     await openAdvisoryStep(user);
@@ -183,7 +183,7 @@ describe("Advisory library inside the case decision", () => {
   });
 
   it("keeps the library error and its retry inside the picker", async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(reportsRepository.listAdvisories).mockRejectedValueOnce(new Error("offline"));
     renderForm();
     await openAdvisoryStep(user);

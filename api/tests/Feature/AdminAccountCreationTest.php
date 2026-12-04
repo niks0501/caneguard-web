@@ -940,12 +940,13 @@ class AdminAccountCreationTest extends TestCase
     {
         $this->productionMail();
         $this->pilotDistrict();
-        $port = $this->unusedPort();
         $log = sys_get_temp_dir().'/caneguard-plain-relay-'.bin2hex(random_bytes(4)).'.log';
-        $relay = proc_open([PHP_BINARY, base_path('tests/Support/plain_smtp_relay.php'), (string) $port, $log], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $relay = proc_open([PHP_BINARY, base_path('tests/Support/plain_smtp_relay.php'), '0', $log], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 
         try {
-            $this->assertSame("listening\n", fgets($pipes[1]));
+            $announcement = (string) fgets($pipes[1]);
+            $this->assertMatchesRegularExpression('/^listening \d+\n$/', $announcement);
+            $port = (int) substr($announcement, strlen('listening '));
             config([
                 'mail.mailers.smtp.scheme' => 'smtp',
                 'mail.mailers.smtp.host' => '127.0.0.1',

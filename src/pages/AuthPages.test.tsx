@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+// jsdom fallback (D1): happy-dom matches both the field and its show/hide toggle for a wrapping label (getByLabelText finds two elements).
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
@@ -21,7 +23,7 @@ async function renderAuthPage(path: string) {
     import("../app/AppProviders"),
     import("../App"),
   ]);
-  const user = userEvent.setup();
+  const user = userEvent.setup({ delay: null });
 
   render(
     <AppProviders>
