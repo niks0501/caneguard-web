@@ -22,7 +22,6 @@ import "./SubmittedReportsPage.css";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import { AppliedFilterChips, type AppliedFilterChip } from "../components/ui/AppliedFilterChips";
 import { ExportMenu } from "../components/reports/ExportMenu";
-import { MonitoringScheduleSummary } from "../components/reports/MonitoringScheduleSummary";
 import { QueueFiltersPanel } from "../components/reports/QueueFiltersPanel";
 import { QueueTabs, type QueueTabOption } from "../components/reports/QueueTabs";
 import { ReportTable } from "../components/reports/ReportTable";
@@ -206,14 +205,7 @@ function caseExportFilename(filters: ReportFilters): string {
   return `${parts.filter(Boolean).join("-")}.csv`;
 }
 
-export function SubmittedReportsPage({
-  workspace = "reports",
-  embedded = false,
-}: {
-  workspace?: "reports" | "monitoring";
-  embedded?: boolean;
-}) {
-  const isMonitoring = workspace === "monitoring";
+export function SubmittedReportsPage() {
   const [csvConfirmOpen, setCsvConfirmOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -322,7 +314,7 @@ export function SubmittedReportsPage({
   };
 
   const clearFilters = () => {
-    setSearchParams(isMonitoring ? new URLSearchParams("view=register") : new URLSearchParams());
+    setSearchParams(new URLSearchParams());
   };
 
   const handleExport = async () => {
@@ -400,10 +392,10 @@ export function SubmittedReportsPage({
               : "unavailable";
 
   return (
-    <PageContent className={embedded ? "page-content--embedded" : undefined}>
-      {!embedded && !isMonitoring && urlState.hasActiveFilters ? <BackLink /> : null}
-      {!embedded ? <PageHeader
-        title={isMonitoring ? "Field visits" : "Cases"}
+    <PageContent>
+      {urlState.hasActiveFilters ? <BackLink /> : null}
+      <PageHeader
+        title="Cases"
         actions={(
           <>
           <ExportMenu
@@ -446,20 +438,9 @@ export function SubmittedReportsPage({
           </Button>
           </>
         )}
-      /> : null}
+      />
 
-      {isMonitoring ? (
-        <nav className="monitoring-quick-views" aria-label="Monitoring quick views">
-          <span className="monitoring-quick-views__label">Quick views</span>
-          <Link to={`${routes.reports}`} className={!urlState.hasActiveFilters ? "is-active" : undefined}>All cases</Link>
-          <Link to={`${routes.reports}?concern=rssi`} className={urlState.filters.reportedConcern === "rssi" ? "is-active" : undefined}>RSSI</Link>
-          <Link to={`${routes.reports}?queue=follow_up_due`} className={urlState.filters.queue === "follow_up_due" ? "is-active" : undefined}>Follow-up due</Link>
-          <Link to={`${routes.reports}?queue=upcoming`} className={urlState.filters.queue === "upcoming" ? "is-active" : undefined}>Upcoming visits</Link>
-          {urlState.hasActiveFilters ? (
-            <span className="monitoring-saved-views__active" aria-current="page">Filtered view</span>
-          ) : null}
-        </nav>
-      ) : urlState.hasActiveFilters ? (
+      {urlState.hasActiveFilters ? (
         <nav className="monitoring-saved-views" aria-label="Report saved views">
           <span className="monitoring-saved-views__label">Saved views</span>
           <Link to={routes.reports}>All cases</Link>
@@ -487,12 +468,12 @@ export function SubmittedReportsPage({
       ) : null}
 
       <section
-        className={`report-workspace${!isMonitoring && !embedded ? " recent-cases-workspace" : ""}`}
+        className="report-workspace recent-cases-workspace"
         aria-labelledby="report-table-heading"
       >
         <div className="workspace-heading">
           <div>
-            <h2 id="report-table-heading">{activeQueueLabel ?? (isMonitoring ? "List" : "Recent cases")}</h2>
+            <h2 id="report-table-heading">{activeQueueLabel ?? "Recent cases"}</h2>
           </div>
           <span>
             {urlState.filters.farmerLink === "none" && meta && hasDisplayableData
@@ -519,7 +500,7 @@ export function SubmittedReportsPage({
             <SearchInput
               value={urlState.filters.search ?? ""}
               maxLength={120}
-              placeholder={isMonitoring ? "Search ID or farm" : "Search ID or name"}
+              placeholder="Search ID or name"
               onChange={(event) =>
                 updateFilter("search", event.target.value, { replace: true })
               }
@@ -776,7 +757,6 @@ export function SubmittedReportsPage({
             <>
               <ReportTable
                 reports={reports}
-                variant={isMonitoring ? "monitoring" : "default"}
                 isStale={showingPlaceholderData}
               />
               <Pagination
@@ -787,7 +767,6 @@ export function SubmittedReportsPage({
               />
             </>
           ) : null}
-          {isMonitoring && !urlState.invalid ? <MonitoringScheduleSummary /> : null}
         </div>
       </section>
       <Modal

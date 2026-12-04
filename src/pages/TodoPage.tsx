@@ -40,7 +40,9 @@ function daysOverdue(targetDate: string | null | undefined, officeDate: string) 
 function assignmentLine(report: DiseaseReport, officeDate: string) {
   const assignment = report.fieldValidationAssignment;
   if (!assignment?.assignee) return null;
-  const late = daysOverdue(assignment.targetVisitDate, officeDate);
+  // A visit that came back is done, so its target date is no longer "overdue".
+  const returned = report.lifecycle?.fieldValidationState === "completed" || Boolean(report.latestValidation);
+  const late = returned ? 0 : daysOverdue(assignment.targetVisitDate, officeDate);
   const when = assignment.targetVisitDate ? `visit by ${formatCalendarDate(assignment.targetVisitDate)}` : "visit not scheduled";
   const lateText = late > 0 ? ` · ${late} ${late === 1 ? "day" : "days"} overdue` : "";
   return `With ${assignment.assignee.name} · ${when}${lateText}`;

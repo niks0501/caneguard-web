@@ -8,7 +8,6 @@ import { createQueryClient } from "../app/queryClient";
 import { env } from "../config/env";
 import { reportListItemDto } from "../test/fixtures";
 import { server } from "../test/server";
-import { MonitoringScheduleSummary } from "../components/reports/MonitoringScheduleSummary";
 import { MonitoringWorkspacePage } from "./MonitoringWorkspacePage";
 
 vi.mock("./FieldValidationMapPage", () => ({ FieldValidationMapPage: () => <p>Map view</p> }));
@@ -167,16 +166,6 @@ function LocationProbe() {
   return <output data-testid="location">{location.pathname}{location.search}</output>;
 }
 
-function renderSummary() {
-  return render(
-    <QueryClientProvider client={createQueryClient()}>
-      <MemoryRouter>
-        <MonitoringScheduleSummary />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
-}
-
 function renderWorkspace(initialEntry = "/monitoring?view=calendar") {
   return render(
     <QueryClientProvider client={createQueryClient()}>
@@ -186,13 +175,6 @@ function renderWorkspace(initialEntry = "/monitoring?view=calendar") {
       </MemoryRouter>
     </QueryClientProvider>,
   );
-}
-
-function summaryRegion(): HTMLElement {
-  const heading = screen.getByText(/schedule summary/i);
-  const region = heading.closest("section, aside, article, div");
-  if (!region) throw new Error("Schedule summary must have a containing region");
-  return region as HTMLElement;
 }
 
 beforeEach(() => {
@@ -238,66 +220,6 @@ describe("Field visits workspace contract (TD-2: the case list lives in Cases)",
     expect(screen.queryByRole("link", { name: "Inspector schedule" })).not.toBeInTheDocument();
   });
 
-  it("SUMMARY: shows Overdue, Today, Next 7 days, and Unscheduled without counting later future work", async () => {
-    queueItems = [
-      scheduleItem(1, "2026-10-06"),
-      scheduleItem(2, "2026-10-07"),
-      scheduleItem(3, "2026-10-08"),
-      scheduleItem(4, "2026-10-14"),
-      scheduleItem(5, "2026-10-15"),
-      scheduleItem(6, null),
-    ];
-
-    renderSummary();
-    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Overdue\s*1/i));
-
-    const summary = summaryRegion();
-    expect(summary).toHaveTextContent(/Today\s*1/i);
-    expect(summary).toHaveTextContent(/Next 7 days\s*2/i);
-    expect(summary).toHaveTextContent(/Unscheduled\s*1/i);
-    expect(within(summary).getByRole("link", { name: /open calendar/i })).toHaveAttribute(
-      "href",
-      "/monitoring?view=calendar",
-    );
-  });
-
-  it("SUMMARY: counts every active visit, whatever barangay it is in", async () => {
-    queueItems = [
-      scheduleItem(1, "2026-10-06", { barangay: "Balaytigui" }),
-      scheduleItem(2, "2026-10-07", { barangay: "Wawa" }),
-      scheduleItem(3, "2026-10-08", { barangay: "Balaytigui" }),
-      scheduleItem(4, null, { barangay: "Wawa" }),
-    ];
-
-    renderSummary();
-    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Overdue\s*1/i));
-
-    const summary = summaryRegion();
-    expect(summary).toHaveTextContent(/Today\s*1/i);
-    expect(summary).toHaveTextContent(/Next 7 days\s*1/i);
-    expect(summary).toHaveTextContent(/Unscheduled\s*1/i);
-  });
-
-  it("SUMMARY: metric labels are informational and Open Calendar is the only schedule navigation action", async () => {
-    queueItems = [scheduleItem(1, "2026-10-07")];
-    renderSummary();
-    await waitFor(() => expect(summaryRegion()).toHaveTextContent(/Today\s*1/i));
-
-    const summary = summaryRegion();
-    for (const label of [/overdue/i, /today/i, /next 7 days/i, /unscheduled/i]) {
-      expect(within(summary).queryByRole("link", { name: label })).not.toBeInTheDocument();
-      expect(within(summary).queryByRole("button", { name: label })).not.toBeInTheDocument();
-    }
-    expect(within(summary).getAllByRole("link", { name: /open calendar/i })).toHaveLength(1);
-  });
-
-  it("FAILURE: a schedule-data failure marks the schedule summary unavailable", async () => {
-    queueFailureStatus = 503;
-
-    renderSummary();
-
-    expect(await screen.findByText(/schedule.*(unavailable|could not|failed)/i)).toBeInTheDocument();
-  });
 });
 
 describe("Workspace default view contract", () => {

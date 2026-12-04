@@ -86,46 +86,6 @@ export function scheduleMonthLabel(monthKey: string): string {
   return monthFormatter.format(new Date(`${monthKey}-01T00:00:00.000Z`));
 }
 
-export interface ScheduleSummaryCounts {
-  overdue: number;
-  today: number;
-  next7Days: number;
-  unscheduled: number;
-}
-
-/**
- * Global active-work counts. The population is the complete active visit
- * workload, so List filters can never change these numbers.
- */
-export function summarizeActiveWorkload(
-  items: readonly FieldValidationQueueItem[],
-  officeDate: string,
-): ScheduleSummaryCounts {
-  const windowStart = addScheduleDays(officeDate, 1);
-  const windowEnd = addScheduleDays(officeDate, 7);
-  const counts: ScheduleSummaryCounts = {
-    overdue: 0,
-    today: 0,
-    next7Days: 0,
-    unscheduled: 0,
-  };
-
-  for (const item of items) {
-    const target = item.targetVisitDate ?? null;
-    if (!target) {
-      counts.unscheduled += 1;
-    } else if (target < officeDate) {
-      counts.overdue += 1;
-    } else if (target === officeDate) {
-      counts.today += 1;
-    } else if (target >= windowStart && target <= windowEnd) {
-      counts.next7Days += 1;
-    }
-  }
-
-  return counts;
-}
-
 /** Frozen same-date ordering: observed_at, null observations last, submitted_at, identity. */
 export function compareDayAgenda(
   left: FieldValidationQueueItem,

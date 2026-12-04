@@ -11,7 +11,6 @@ import {
   scheduleMonthLabel,
   scheduleMonthOf,
   shiftScheduleMonth,
-  summarizeActiveWorkload,
 } from "./monitoringSchedule";
 
 function visit(overrides: Partial<FieldValidationQueueItem> & { uuid: string }): FieldValidationQueueItem {
@@ -66,41 +65,6 @@ describe("monitoring schedule keys", () => {
     expect(grid[3]).toMatchObject({ key: "2026-10-01", dayNumber: 1, inMonth: true });
     expect(grid[grid.length - 1]).toMatchObject({ key: "2026-11-01", inMonth: false });
     expect(grid.filter((day) => day.inMonth)).toHaveLength(31);
-  });
-});
-
-describe("global active-work summary", () => {
-  const officeDate = "2026-10-07";
-
-  it("splits active work into Overdue, Today, Next 7 days, and Unscheduled", () => {
-    const items = [
-      visit({ uuid: "overdue", targetVisitDate: "2026-10-06" }),
-      visit({ uuid: "today", targetVisitDate: "2026-10-07" }),
-      visit({ uuid: "tomorrow", targetVisitDate: "2026-10-08" }),
-      visit({ uuid: "last-of-window", targetVisitDate: "2026-10-14" }),
-      visit({ uuid: "beyond-window", targetVisitDate: "2026-10-15" }),
-      visit({ uuid: "undated", targetVisitDate: null }),
-    ];
-
-    expect(summarizeActiveWorkload(items, officeDate)).toEqual({
-      overdue: 1,
-      today: 1,
-      next7Days: 2,
-      unscheduled: 1,
-    });
-  });
-
-  it("never counts Today as Overdue and never counts beyond the window", () => {
-    const counts = summarizeActiveWorkload(
-      [
-        visit({ uuid: "today", targetVisitDate: officeDate }),
-        visit({ uuid: "far", targetVisitDate: "2026-11-01" }),
-      ],
-      officeDate,
-    );
-    expect(counts.overdue).toBe(0);
-    expect(counts.today).toBe(1);
-    expect(counts.next7Days).toBe(0);
   });
 });
 

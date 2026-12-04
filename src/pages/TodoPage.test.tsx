@@ -379,4 +379,21 @@ describe("TodoPage", () => {
     expect(screen.getByText("This list could not be loaded. Please try again.")).toBeInTheDocument();
     expect(screen.queryByText(/triage/i)).not.toBeInTheDocument();
   });
+  // Proves: an overdue open visit says how late it is, but a visit that has come back never reads as overdue.
+  it("shows the assigned inspector and date, with 'overdue' only on visits not yet done", () => {
+    const assignment = { assignee: { uuid: "a1", name: "Ana Reyes" }, targetVisitDate: "2000-01-01" };
+    const open = { ...report("open", null, "unassigned"), lifecycle: { ...report("x", null, "unassigned").lifecycle, fieldValidationState: "assigned" }, fieldValidationAssignment: assignment } as unknown as DiseaseReport;
+    const returned = { ...report("back", "improved", "completed"), fieldValidationAssignment: assignment } as unknown as DiseaseReport;
+    vi.mocked(useReportsQueue).mockImplementation((filters) => {
+      if (filters?.queue === "follow_up_due") return result([open]);
+      if (filters?.queue === "needs_review") return result([returned]);
+      return result([]);
+    });
+    render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
+
+    expect(within(screen.getByRole("region", { name: "Overdue Visits" })).getByText(/With Ana Reyes · visit by Jan 1, 2000 · \d+ days overdue/)).toBeInTheDocument();
+    const decide = within(screen.getByRole("region", { name: "Visit Returned — Decide" }));
+    expect(decide.getByText("With Ana Reyes · visit by Jan 1, 2000")).toBeInTheDocument();
+    expect(decide.queryByText(/overdue/)).not.toBeInTheDocument();
+  });
 });

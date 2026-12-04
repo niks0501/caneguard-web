@@ -66,15 +66,12 @@ function LocationProbe() {
   );
 }
 
-function renderPage(
-  initialEntry = "/reports",
-  workspace: "reports" | "monitoring" = "reports",
-) {
+function renderPage(initialEntry = "/reports") {
   const queryClient = createQueryClient();
   const view = render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <SubmittedReportsPage workspace={workspace} />
+        <SubmittedReportsPage />
         <LocationProbe />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -156,22 +153,6 @@ describe("SubmittedReportsPage", () => {
     expect(
       screen.getAllByRole("link", { name: /Open CG-/ })[0],
     ).toHaveTextContent("Open");
-  });
-
-  it("renders the monitoring workspace with shared Quick views and register columns", () => {
-    renderPage("/monitoring?concern=rssi", "monitoring");
-
-    expect(screen.getByRole("heading", { name: "Field visits" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "RSSI" })).toHaveAttribute(
-      "href",
-      "/reports?concern=rssi",
-    );
-    expect(screen.getByRole("columnheader", { name: "Case" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Affected Area" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Reported concern" })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Machine facts|GPS ±|Image quality:|Signature:|Attention band/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Schedule summary" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Visit calendar" })).not.toBeInTheDocument();
   });
 
   it("opens an operational queue as a filtered report workspace", () => {
@@ -355,15 +336,6 @@ describe("SubmittedReportsPage", () => {
 
     expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
     expect(screen.getByLabelText("Sort by")).toHaveValue("due_soonest");
-  });
-
-  it("clears monitoring filters back to the List view instead of ejecting to the map", async () => {
-    const user = userEvent.setup();
-    renderPage("/monitoring?view=register&queue=follow_up_due&barangay=Mabini", "monitoring");
-
-    await user.click(screen.getByRole("button", { name: "Clear filters" }));
-
-    expect(screen.getByTestId("location")).toHaveTextContent("?view=register");
   });
 
   it("stamps queue freshness in 12-hour Manila time and marks stale data", async () => {

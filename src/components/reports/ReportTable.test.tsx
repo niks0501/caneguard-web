@@ -45,15 +45,12 @@ function report(overrides: Partial<QueueReport> = {}): DiseaseReport {
   };
 }
 
-function renderTable(
-  reports: DiseaseReport[],
-  variant: "default" | "monitoring" = "default",
-) {
+function renderTable(reports: DiseaseReport[]) {
   return render(
     <MemoryRouter
       initialEntries={["/reports?queue=needs_review&sort=oldest&barangay=Balaytigui"]}
     >
-      <ReportTable reports={reports} variant={variant} />
+      <ReportTable reports={reports} />
     </MemoryRouter>,
   );
 }
@@ -63,10 +60,10 @@ function rowFor(reference: string) {
 }
 
 describe("ReportTable - six queue columns", () => {
-  it.each(["default", "monitoring"] as const)(
-    "renders exactly the six queue columns for the %s register",
-    (variant) => {
-      renderTable([report()], variant);
+  it(
+    "renders exactly the six queue columns",
+    () => {
+      renderTable([report()]);
 
       const headers = screen
         .getAllByRole("columnheader")
