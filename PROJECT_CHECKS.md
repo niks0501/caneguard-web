@@ -1,20 +1,29 @@
 # Project Verification Commands
 
+## Inner loop (during active edits)
+
+Run only the narrowest check that covers the changed claim and stop at the first failure; reserve the full gates below for one pass after edits settle:
+
+- focused frontend test, fail-fast: `npm run test:fast -- <test-file>` (Vitest `--bail=1`; plain `npm test -- --run <test-file>` also works)
+- pure backend unit suite (`api/tests/Unit`, PHPUnit `Unit` testsuite): `npm run api:test:unit`
+- focused backend test, fail-fast: `cd api && php artisan test --stop-on-failure --filter=<TestName>`
+
 ## Fast checks
 
-- lint: `npm run lint`
-- typecheck/static analysis: `npm run typecheck`
-- focused frontend test: `npm test -- --run <test-file>`
+- lint (ESLint with a cache under `node_modules/.cache/eslint/`; ignores `.qa-staging/`, `graphify-out/`, `.lavish/`): `npm run lint`
+- typecheck/static analysis (`tsc -b --noEmit` over the app and node projects): `npm run typecheck`
+- frontend full Vitest suite: `npm test`; fail-fast variant: `npm run test:fast`
 - auth/RBAC documentation consistency: `npm run test:auth-doc-consistency`
 - agent-facing fast gate: `npm run verify:fast`
 
-`verify:fast` delegates to `npm run check:web`, which runs ESLint, TypeScript, Vitest with React Testing Library and MSW coverage, the Vite source-safety test, the security dependency checks, and the production build. It is the deterministic gate; live browser verification is a separate required step under the live browser verification section below.
+`verify:fast` delegates to `npm run check:web`, which runs cached ESLint, `tsc -b --noEmit`, Vitest with React Testing Library and MSW coverage, the Vite source-safety and design-spine tests, the security dependency checks, and the production bundle (`vite build`; type checking is already done by the preceding `typecheck` step, so `tsc -b` is not repeated). `npm run build` still runs `tsc -b && vite build` for standalone use. Vitest skips the Tailwind Vite plugin; the production build and dev server still use it. It is the deterministic gate; live browser verification is a separate required step under the live browser verification section below.
 
-Iteration loop: run the focused test for the changed claim while iterating; warm-up runs are not evidence requirements.
+Iteration loop: run the focused test for the changed claim while iterating; warm-up runs are not evidence requirements. Run `npm run verify:fast` once after edits settle rather than on every intermediate edit.
 
 ## Backend/API checks
 
-- Laravel PHPUnit/Feature suite and formatting: `npm run check:api`
+- Laravel PHPUnit suite (Unit + Feature, SQLite in-memory) and parallel Pint formatting check (`pint --test --parallel`): `npm run check:api`
+- `api/phpunit.xml` forces a deterministic environment (SQLite `:memory:`, bcrypt cost 4, array mail, fixed `APP_URL`/`FRONTEND_URL`/`CORS_ALLOWED_ORIGINS`, empty pilot district) and a slim dashboard seeder volume (one month, one report per barangay and condition) so local `api/.env` values cannot change results. Tests that need the full volume set `caneguard.seeders.dashboard.*` via `config()`; the `seeder-volume` group (`cd api && php artisan test --group=seeder-volume`) selects the dedicated volume test. `api/tests/bootstrap.php` (the bootstrap of `phpunit.xml` only) mirrors every `force="true"` entry of `phpunit.xml` into `$_SERVER` and `$_ENV`, because PHPUnit forces only `getenv()`/`$_ENV` while Laravel's `env()` reads `$_SERVER` first; exported shell values such as `DB_CONNECTION` or `MAIL_MAILER` therefore cannot override a pinned value, under both `npm run api:test` and direct `vendor/bin/phpunit`. Variables that `phpunit.xml` does not pin (for example `DB_HOST`) are still inherited from the shell, and `phpunit.mysql.xml` keeps its own bootstrap and deliberate overrides.
 - MySQL integration suite: `npm run api:test:mysql`
 - agent-facing backend gate: `npm run verify:backend`
 

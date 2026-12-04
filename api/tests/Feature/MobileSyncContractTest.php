@@ -101,6 +101,12 @@ class MobileSyncContractTest extends TestCase
 
     public function test_seeded_cases_are_office_born_with_valid_identities_and_assignments_pass_the_contract(): void
     {
+        // This claim needs the full demo volume (feeds spanning more than one page);
+        // phpunit.xml pins a slim default, so restore the production defaults here.
+        config([
+            'caneguard.seeders.dashboard.months_back' => 8,
+            'caneguard.seeders.dashboard.reports_per_barangay_per_condition' => 2,
+        ]);
         $this->seed(DatabaseSeeder::class);
         $this->approveSeededPilotFixtures();
 

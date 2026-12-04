@@ -20,8 +20,12 @@ const qaApiProxy = qaApiProxyTarget
     )
   : undefined;
 
+// Vitest never renders CSS output; the Tailwind plugin is build/dev-only.
+// `?raw` stylesheet imports keep working through `test.css.include` below.
+const isVitest = Boolean(process.env.VITEST);
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), ...(isVitest ? [] : [tailwindcss()])],
   build: {
     rollupOptions: {
       output: {
