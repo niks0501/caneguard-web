@@ -157,12 +157,18 @@ class MobileFarmerInquiryController extends Controller
     /** Adds the Check Again photo to a request that is still open; a request holds at most two photos. */
     public function addPhoto(Request $request, string $inquiry, StoreFarmerInquiryPhoto $photos): JsonResponse
     {
-        $request->validate(['photo' => ['required', 'file']]);
+        $input = $request->validate(['photo' => ['required', 'file'], 'client_uuid' => ['nullable', 'uuid']]);
+        $clientUuid = $input['client_uuid'] ?? null;
         $stored = null;
         try {
-            $result = DB::transaction(function () use ($request, $inquiry, $photos, &$stored) {
+            $result = DB::transaction(function () use ($request, $inquiry, $photos, $clientUuid, &$stored) {
                 $locked = $this->owned($request, $inquiry);
                 $locked = FarmerInquiry::query()->whereKey($locked->id)->lockForUpdate()->firstOrFail();
+                // A resend of a photo that was already saved answers with what the office holds,
+                // before the closed and two-photo checks, and changes nothing.
+                if ($clientUuid !== null && $locked->photos()->where('client_uuid', $clientUuid)->exists()) {
+                    return $this->respond($locked);
+                }
                 if ($locked->status === FarmerInquiry::STATUS_REPLIED) {
                     return response()->json(['message' => 'The office has already replied.', 'code' => 'INQUIRY_CLOSED'], 409);
                 }
@@ -171,11 +177,19 @@ class MobileFarmerInquiryController extends Controller
                     return response()->json(['message' => 'This request already has two photos.', 'code' => 'PHOTO_LIMIT'], 409);
                 }
                 $stored = $photos->handle($request->file('photo'), $locked->uuid, $count + 1) + ['position' => $count + 1];
-                $locked->photos()->create($stored);
+                $locked->photos()->create($stored + ['client_uuid' => $clientUuid]);
                 $locked->increment('lock_version');
 
                 return $this->respond($locked);
             });
+        } catch (UniqueConstraintViolationException $exception) {
+            // Lost a race on the same key: the other send already stored the photo.
+            $this->discard($stored === null ? [] : [$stored]);
+            $existing = $clientUuid === null ? null : $this->owned($request, $inquiry);
+            if ($existing !== null && $existing->photos()->where('client_uuid', $clientUuid)->exists()) {
+                return $this->respond($existing);
+            }
+            throw $exception;
         } catch (\Throwable $exception) {
             $this->discard($stored === null ? [] : [$stored]);
             throw $exception;

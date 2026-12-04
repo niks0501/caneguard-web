@@ -13,7 +13,7 @@ A farmer may ask the office to look at a plant. This is an opt-in early look, ne
 | Method | Path | Notes |
 | --- | --- | --- |
 | POST | `/api/v1/mobile/farmer/inquiries` | multipart: `client_uuid` (idempotency key), `barangay`, optional `landmark` (120), `concern` (`spreading`, `changed_since_last`, `new_leaves`, `want_to_be_sure`), `note` (500), `scan_chain_uuid`, `ai_label` (`healthy`, `mosaic`, `rust`, `smut`, `rssi`, `uncertain`), `ai_confidence_percent`, `photos[]` (1 to 2). `201` created; `200` for a replay of the same `client_uuid`; `409 INQUIRY_ALREADY_OPEN` when that plant already has a live request; `429 INQUIRY_LIMIT` (body below). |
-| POST | `/api/v1/mobile/farmer/inquiries/{uuid}/photos` | `photo`: the Check Again photo. At most two photos in total (`409 PHOTO_LIMIT`); `409 INQUIRY_CLOSED` once replied. |
+| POST | `/api/v1/mobile/farmer/inquiries/{uuid}/photos` | `photo`: the Check Again photo; optional `client_uuid` (UUID idempotency key, `422` if malformed). At most two photos in total (`409 PHOTO_LIMIT`); `409 INQUIRY_CLOSED` once replied. A resend of a `client_uuid` already saved on this request returns `200` with the same body, stores no new file and leaves `lock_version` unchanged; this check runs before the `INQUIRY_CLOSED` and `PHOTO_LIMIT` checks, so a replay still succeeds after the office replied or the request holds two photos. Keys are per request and per farmer. |
 | GET | `/api/v1/mobile/farmer/inquiries`, `/{uuid}` | Own requests only; another farmer's uuid answers `404`. Replies come from "the office": no reviewer identity is exposed. |
 | GET | `/api/v1/mobile/farmer/inquiries/{uuid}/photos/{n}` | Own photo, `nosniff`, private cache. |
 
