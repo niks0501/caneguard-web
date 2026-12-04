@@ -215,6 +215,69 @@ class FarmerInquiryTest extends TestCase
             ->assertStatus(409);
     }
 
+    private function addKeyed(string $token, string $uuid, ?string $key)
+    {
+        $body = ['photo' => $this->photo()] + ($key === null ? [] : ['client_uuid' => $key]);
+
+        return $this->asToken($token)->post("/api/v1/mobile/farmer/inquiries/{$uuid}/photos", $body, ['Accept' => 'application/json']);
+    }
+
+    public function test_a_replayed_check_again_photo_returns_200_without_a_duplicate(): void
+    {
+        [, $token] = $this->farmerToken();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+        $key = (string) Str::uuid();
+
+        $this->addKeyed($token, $uuid, $key)->assertOk()->assertJsonCount(2, 'data.photos');
+        $version = FarmerInquiry::query()->where('uuid', $uuid)->value('lock_version');
+        $this->addKeyed($token, $uuid, $key)->assertOk()->assertJsonCount(2, 'data.photos');
+
+        $inquiry = FarmerInquiry::query()->where('uuid', $uuid)->firstOrFail();
+        $this->assertSame(2, $inquiry->photos()->count());
+        $this->assertSame($version, $inquiry->lock_version);
+        $this->assertCount(2, Storage::disk('local')->allFiles('farmer-inquiries'));
+    }
+
+    public function test_a_replay_still_succeeds_at_the_photo_limit_and_after_the_office_replied(): void
+    {
+        [, $token] = $this->farmerToken();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+        $key = (string) Str::uuid();
+        $this->addKeyed($token, $uuid, $key)->assertOk();
+
+        // The request now holds two photos; a different key is refused, the saved one is not.
+        $this->addKeyed($token, $uuid, (string) Str::uuid())->assertStatus(409)->assertJsonPath('code', 'PHOTO_LIMIT');
+        $this->addKeyed($token, $uuid, $key)->assertOk()->assertJsonCount(2, 'data.photos');
+
+        FarmerInquiry::query()->update(['status' => 'replied']);
+        $this->addKeyed($token, $uuid, $key)->assertOk()->assertJsonCount(2, 'data.photos');
+        $this->addKeyed($token, $uuid, (string) Str::uuid())->assertStatus(409)->assertJsonPath('code', 'INQUIRY_CLOSED');
+        $this->assertCount(2, Storage::disk('local')->allFiles('farmer-inquiries'));
+    }
+
+    public function test_a_photo_without_a_key_keeps_the_old_behaviour(): void
+    {
+        [, $token] = $this->farmerToken();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+
+        $this->addKeyed($token, $uuid, null)->assertOk()->assertJsonCount(2, 'data.photos');
+        $this->addKeyed($token, $uuid, null)->assertStatus(409)->assertJsonPath('code', 'PHOTO_LIMIT');
+        $this->assertNull(FarmerInquiry::query()->firstOrFail()->photos()->where('position', 2)->firstOrFail()->client_uuid);
+    }
+
+    public function test_another_farmers_key_cannot_replay_and_a_bad_key_is_rejected(): void
+    {
+        [, $mine] = $this->farmerToken();
+        [, $theirs] = $this->farmerToken(User::factory()->farmer()->create(['password' => self::PASSWORD]));
+        $uuid = $this->submit($mine)->assertCreated()->json('data.uuid');
+        $key = (string) Str::uuid();
+        $this->addKeyed($mine, $uuid, $key)->assertOk();
+
+        $this->addKeyed($theirs, $uuid, $key)->assertNotFound();
+        $this->addKeyed($mine, $uuid, 'not-a-uuid')->assertUnprocessable()->assertJsonValidationErrors('client_uuid');
+        $this->assertSame(2, FarmerInquiry::query()->firstOrFail()->photos()->count());
+    }
+
     public function test_farmers_only_see_their_own_requests_and_photos(): void
     {
         [, $mine] = $this->farmerToken();
