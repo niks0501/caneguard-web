@@ -331,7 +331,7 @@ export function AnatomyExplorer() {
 
         <div
           className="pub-card pub-glass--strong pub-anatomy__inspector"
-          aria-live="polite"
+          aria-live={isPaused || reducedMotion ? "polite" : "off"}
         >
           <h3>{selected.name}</h3>
           <p className="pub-anatomy__desc">{selected.text}</p>

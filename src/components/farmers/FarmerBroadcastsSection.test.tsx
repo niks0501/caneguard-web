@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router";
 import { ToastProvider } from "../ui/ToastRegion";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../api/ApiError";
 import { useAuth } from "../../auth/useAuth";
 import * as api from "../../services/farmerBroadcasts.api";
 import { adminAccount } from "../../test/accountFixtures";
@@ -54,6 +55,7 @@ const withdrawn: api.FarmerBroadcast = {
 
 const reachMeta: api.BroadcastReachMeta = {
   total_verified_farmers: 42,
+  unhomed_farmers: 3,
   barangay_counts: {
     Aga: 12,
     Banilad: 7,
@@ -238,5 +240,86 @@ describe("Barangay broadcasts", () => {
       }),
     );
     expect(await screen.findByText("Broadcast published.")).toBeInTheDocument();
+  });
+
+  it("says broadcasts are paused, and disables Publish, when the list answers 503", async () => {
+    vi.mocked(api.listFarmerBroadcasts).mockRejectedValue(new ApiError("paused", { status: 503, code: "FEATURE_PAUSED" }));
+    renderSection();
+    expect(await screen.findByText(api.BROADCASTS_PAUSED)).toBeInTheDocument();
+    expect(screen.queryByText("Broadcasts could not be loaded.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Publish broadcast" })).toBeDisabled();
+  });
+
+  it("says when the list is capped at the latest 50", async () => {
+    const many = Array.from({ length: api.BROADCAST_HISTORY_CAP }, (_, index) => ({ ...live, uuid: `00000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}` }));
+    vi.mocked(api.listFarmerBroadcasts).mockResolvedValue({ items: many, meta: reachMeta });
+    renderSection();
+    expect(await screen.findByText(/Showing the latest 50 broadcasts/)).toBeInTheDocument();
+  });
+
+  it("warns that unhomed farmers are missed by selected barangays", async () => {
+    renderSection();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
+    expect(within(dialog).queryByText(/have no home barangay/)).not.toBeInTheDocument();
+    await user.click(within(dialog).getByLabelText("Selected barangays"));
+    expect(within(dialog).getByText(/3 verified farmers have no home barangay/)).toBeInTheDocument();
+  });
+
+  it("holds Publish when the advisory changes after Tagalog was written, until the Tagalog is checked", async () => {
+    const other = { ...advisory, uuid: "00000000-0000-4000-8000-000000000812", code: "ADV-RUST-01", title: "Rust care", content: "Remove rusty leaves." };
+    vi.mocked(api.listValidatedAdvisories).mockResolvedValue([advisory, other]);
+    renderSection();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+    await user.type(within(dialog).getByLabelText("Headline (Tagalog)"), "Paalala");
+    await user.type(within(dialog).getByLabelText("Message (Tagalog)"), "Putulin");
+    expect(within(dialog).getByRole("button", { name: "Publish" })).toBeEnabled();
+
+    await user.selectOptions(within(dialog).getByLabelText("Validated advisory"), other.uuid);
+    expect(within(dialog).getByText(/This Tagalog may describe the previous one/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Publish" })).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("button", { name: "Tagalog still fits" }));
+    expect(within(dialog).getByRole("button", { name: "Publish" })).toBeEnabled();
+  });
+
+  it("blocks Publish when the advisory text pre-filled into English is over the 2,000 cap", async () => {
+    vi.mocked(api.listValidatedAdvisories).mockResolvedValue([{ ...advisory, content: "x".repeat(2001) }]);
+    renderSection();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+    await user.type(within(dialog).getByLabelText("Headline (Tagalog)"), "Paalala");
+    await user.type(within(dialog).getByLabelText("Message (Tagalog)"), "Putulin");
+    expect(within(dialog).getByRole("button", { name: "Publish" })).toBeDisabled();
+    expect(within(dialog).getByText(/an English message under 2,000 characters/)).toBeInTheDocument();
+  });
+
+  it("does not bring typed search back after Reset filters is clicked before the debounce", async () => {
+    renderSection();
+    const user = userEvent.setup();
+    await screen.findByRole("table", { name: "Barangay broadcasts" });
+    await user.type(screen.getByRole("searchbox", { name: "Search broadcasts" }), "zzz");
+    await user.click(await screen.findByRole("button", { name: "Reset filters" }));
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
+    expect(screen.getByRole("searchbox", { name: "Search broadcasts" })).toHaveValue("");
+    expect(await screen.findByRole("table", { name: "Barangay broadcasts" })).toBeInTheDocument();
+  });
+
+  it("labels a broadcast stopped by a retired advisory as paused, not ended, while its dates are still open", async () => {
+    const stopped = { ...live, uuid: "00000000-0000-4000-8000-000000000903", headline_en: "Stopped alert", live: false, retired_at: null, expires_at: "2999-01-01T00:00:00.000Z" };
+    const expired = { ...live, uuid: "00000000-0000-4000-8000-000000000904", headline_en: "Old alert", live: false, retired_at: null, expires_at: "2020-01-01T00:00:00.000Z" };
+    vi.mocked(api.listFarmerBroadcasts).mockResolvedValue({ items: [stopped, expired], meta: reachMeta });
+    renderSection();
+    const table = await screen.findByRole("table", { name: "Barangay broadcasts" });
+    const rows = within(table).getAllByRole("row");
+    expect(within(rows[1]).getByText("Paused — advisory retired")).toBeInTheDocument();
+    expect(within(rows[2]).getByText("Ended")).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\FarmerInquiry;
+use App\Models\FarmerInquiryReply;
 use App\Models\SecurityAudit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
@@ -65,7 +66,9 @@ class FarmerInquiryExportTest extends TestCase
         $this->inquiry('Maria Santos');
         $rows = $this->rows();
 
-        $this->assertSame(['submitted_at', 'farmer_name', 'barangay', 'landmark', 'concern', 'status', 'notes', 'replied_at'], $rows[0]);
+        $this->assertSame(['submitted_at', 'farmer_name', 'barangay', 'landmark', 'concern', 'status', 'notes', 'replied_at', 'reply_summary'], $rows[0]);
+        $this->assertSame('Spreading to other leaves', $rows[1][4]);
+        $this->assertSame('', $rows[1][8]);
         $this->assertSame('Maria Santos', $rows[1][1]);
         $this->assertSame('Leaves look spotted', $rows[1][6]);
         $this->assertStringNotContainsString('@', implode(',', $rows[1]));
@@ -121,6 +124,29 @@ class FarmerInquiryExportTest extends TestCase
 
         $this->assertSame('2026-03-04 02:05 PM', $row[0]);
         $this->assertSame('2026-03-05 12:30 AM', $row[7]);
+    }
+
+    public function test_reply_summary_carries_the_advisory_title_and_note_but_not_the_long_text(): void
+    {
+        $inquiry = $this->inquiry('Replied', ['status' => FarmerInquiry::STATUS_REPLIED]);
+        FarmerInquiryReply::query()->create([
+            'farmer_inquiry_id' => $inquiry->id,
+            'author_id' => User::factory()->reviewer()->create()->id,
+            'kind' => FarmerInquiryReply::KIND_ADVICE,
+            'advisory_title' => 'Check the lower leaves',
+            'advisory_content_snapshot' => 'A long advisory paragraph that must not be exported.',
+            'officer_note' => 'We will visit Friday.',
+            'body' => 'A long advisory paragraph that must not be exported.',
+        ]);
+        $this->inquiry('Unreplied', ['concern' => 'something_new']);
+
+        $rows = collect($this->rows())->skip(1)->keyBy(fn ($row) => $row[1]);
+
+        $this->assertSame('Check the lower leaves - We will visit Friday.', $rows['Replied'][8]);
+        $this->assertStringNotContainsString('long advisory', $rows['Replied'][8]);
+        $this->assertSame('', $rows['Unreplied'][8]);
+        // An unknown concern keeps its stored value instead of disappearing.
+        $this->assertSame('something_new', $rows['Unreplied'][4]);
     }
 
     public function test_each_export_writes_an_audit_event_without_the_search_text(): void

@@ -53,6 +53,7 @@ describe("parseReportListUrl", () => {
       },
       hasActiveFilters: true,
       invalid: false,
+      datesSwapped: false,
     });
   });
 
@@ -113,11 +114,19 @@ describe("parseReportListUrl", () => {
     ["page=not-a-number"],
     ["status=confirmed"],
     ["queue=not-a-queue"],
-    ["date_from=2026-07-31&date_to=2026-07-01"],
     ["date_from=2026-02-30"],
     ["sort=random"],
   ])("rejects an invalid known query: %s", (query) => {
     expect(parseReportListUrl(new URLSearchParams(query)).invalid).toBe(true);
+  });
+
+  it("swaps an inverted From/To range instead of rejecting the whole link, and says so", () => {
+    const state = parseReportListUrl(new URLSearchParams("date_from=2026-07-31&date_to=2026-07-01"));
+    expect(state.invalid).toBe(false);
+    expect(state.datesSwapped).toBe(true);
+    expect(state.filters.dateFrom).toBe("2026-07-01");
+    expect(state.filters.dateTo).toBe("2026-07-31");
+    expect(parseReportListUrl(new URLSearchParams("date_from=2026-07-01&date_to=2026-07-31")).datesSwapped).toBe(false);
   });
 
   it("preserves spaces needed while editing text filters", () => {

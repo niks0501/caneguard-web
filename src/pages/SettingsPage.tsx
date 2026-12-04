@@ -12,7 +12,8 @@ export function SettingsPage() {
   const current = visible.find((section) => pathname.replace(/\/+$/, "") === section.path);
 
   useEffect(() => {
-    document.title = `${current?.label ?? "Account settings"} | Settings | CaneGuard`;
+    const area = current?.group === "Workspace" ? "District Administration" : "Settings";
+    document.title = `${current?.label ?? "Account settings"} | ${area} | CaneGuard`;
   }, [current]);
 
   const railLink = (section: (typeof visible)[number]) => (
@@ -23,10 +24,11 @@ export function SettingsPage() {
 
   return (
     <PageContent className="settings-page">
-      <PageHeader
-        title="Account settings"
-        description="Your profile and sign-in details."
-      />
+      {current?.group === "Workspace" ? (
+        <PageHeader title="District Administration" description="Settings for the whole office." />
+      ) : (
+        <PageHeader title="Account settings" description="Your profile and sign-in details." />
+      )}
 
       <div className="settings-shell">
         <nav className="settings-rail" aria-label="Settings sections">

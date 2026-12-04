@@ -25,4 +25,24 @@ describe("ResolvedCaseSummary", () => {
     expect(onReopen).toHaveBeenCalledOnce();
     expect(screen.getByRole("button", { name: /Print/ })).toBeInTheDocument();
   });
+
+  // Proves: a case whose Round 1 visit returned and whose Round 2 closed with the case still shows the field check.
+  it("does not say no visit was needed when an earlier round's visit came back", () => {
+    const completion = { fieldObservation: "Rows cleared", fieldFinding: "Improving", actionTaken: "Pruned", followUpOutcome: "improved" as const, visitedAt: "2026-11-10T01:00:00Z" };
+    const round = (n: number, extra: object) => ({
+      uuid: `r${n}`, assignee: { uuid: "u1", name: "L. Bautista" }, assignedBy: { uuid: "m", name: "M" },
+      activatedAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z", roundNumber: n, ...extra,
+    });
+    const report = {
+      ...base,
+      reviewedBy: "Ana Reyes", reviewedAt: "2026-11-16T05:30:00Z",
+      fieldValidationAssignment: round(2, { status: "closed_with_case" }),
+      fieldValidationRounds: [round(1, { status: "completed", completion }), round(2, { status: "closed_with_case" })],
+    } as never;
+    render(<ResolvedCaseSummary report={report} onReopen={vi.fn()} />);
+    const timeline = within(screen.getByRole("list", { name: "Case timeline" }));
+    expect(timeline.queryByText("No visit needed")).not.toBeInTheDocument();
+    expect(timeline.getByText("L. Bautista")).toBeInTheDocument();
+    expect(timeline.getByText(/Nov 10, 2026/)).toBeInTheDocument();
+  });
 });

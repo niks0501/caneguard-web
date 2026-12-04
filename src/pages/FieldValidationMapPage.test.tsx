@@ -240,22 +240,22 @@ describe("FieldValidationMapPage structure and summary", () => {
     expect(options).toContain("Aga");
 
     await user.selectOptions(barangaySelect, "Balaytigui");
-    await user.selectOptions(screen.getByLabelText("Case Status"), "for_field_validation");
+    await user.selectOptions(screen.getByLabelText("Case Status"), "field_validation");
     await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
     expect(useFieldValidationMap).toHaveBeenLastCalledWith(
-      expect.objectContaining({ barangay: "Balaytigui", status: "for_field_validation" }),
+      expect.objectContaining({ barangay: "Balaytigui", workflowStatus: "field_validation" }),
       { enabled: true },
     );
     expect(screen.getByTestId("location")).toHaveTextContent("barangay=Balaytigui");
-    expect(screen.getByTestId("location")).toHaveTextContent("status=for_field_validation");
+    expect(screen.getByTestId("location")).toHaveTextContent("workflow_status=field_validation");
 
     // Staff can immediately switch to another barangay without clearing the previous one first.
     await user.selectOptions(screen.getByLabelText("Barangay"), "Aga");
     await user.click(screen.getByRole("button", { name: "Apply filters" }));
 
     expect(useFieldValidationMap).toHaveBeenLastCalledWith(
-      expect.objectContaining({ barangay: "Aga", status: "for_field_validation" }),
+      expect.objectContaining({ barangay: "Aga", workflowStatus: "field_validation" }),
       { enabled: true },
     );
     expect(screen.getByTestId("location")).toHaveTextContent("barangay=Aga");

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, RouterProvider, createMemoryRouter, useLocation } from "react-router";
@@ -286,9 +286,9 @@ describe("Farmer requests", () => {
   });
   it("exports the current URL filters, not a page, and reports the result", async () => {
     const create = vi.fn(() => "blob:csv");
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
-    vi.mocked(api.exportFarmerInquiries).mockResolvedValue(new Blob(["a,b"], { type: "text/csv" }));
+    vi.mocked(api.exportFarmerInquiries).mockResolvedValue({ blob: new Blob(["a,b"], { type: "text/csv" }), filename: "caneguard-farmer-requests-2026-12-04.csv" });
     renderPage("/farmer-requests?status=new&barangay=Aga&q=maria&sort=-created_at&page=3");
     await screen.findByText("Marites Dalisay");
     await userEvent.click(screen.getByText("Export", { selector: "summary span" }));
@@ -296,6 +296,7 @@ describe("Farmer requests", () => {
     await waitFor(() => expect(api.exportFarmerInquiries).toHaveBeenCalledWith({ status: "new", barangay: "Aga", sort: "-created_at", search: "maria" }));
     expect(await screen.findByText("Farmer requests CSV downloaded for the current filters.")).toBeInTheDocument();
     expect(create).toHaveBeenCalledOnce();
+    expect(clicked.mock.instances[0]).toHaveProperty("download", "caneguard-farmer-requests-2026-12-04.csv");
   });
   it("shows a toast when the export fails", async () => {
     vi.mocked(api.exportFarmerInquiries).mockRejectedValue(new Error("boom"));
@@ -303,5 +304,30 @@ describe("Farmer requests", () => {
     await screen.findByText("Marites Dalisay");
     await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     expect(await screen.findByText("The CSV could not be downloaded. Try again.")).toBeInTheDocument();
+  });
+  it("says farmer requests are paused when the list answers 503 FEATURE_PAUSED", async () => {
+    vi.mocked(api.listFarmerInquiries).mockRejectedValue(new ApiError("This feature is paused.", { status: 503, code: "FEATURE_PAUSED" }));
+    renderPage();
+    expect(await screen.findByText(api.FARMER_REQUESTS_PAUSED)).toBeInTheDocument();
+    expect(screen.queryByText("Farmer requests could not be loaded.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export CSV" })).toBeDisabled();
+  });
+  it("says the export is paused on 503", async () => {
+    vi.mocked(api.exportFarmerInquiries).mockRejectedValue(new ApiError("paused", { status: 503 }));
+    renderPage();
+    await screen.findByText("Marites Dalisay");
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(await screen.findByText(api.FARMER_REQUESTS_PAUSED)).toBeInTheDocument();
+  });
+  it("opens a photo larger, falls back to a link when it will not load, and returns to the request", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByText("Marites Dalisay"));
+    const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+    await userEvent.click(within(dialog).getByRole("button", { name: "View farmer photo 1 larger" }));
+    const lightbox = await screen.findByRole("dialog", { name: /Farmer photo 1/ });
+    fireEvent.error(within(lightbox).getByRole("img", { name: /enlarged/ }));
+    expect(within(lightbox).getByRole("link", { name: "Open it in a new tab" })).toBeInTheDocument();
+    await userEvent.click(within(lightbox).getByRole("button", { name: "Back to request" }));
+    expect(await screen.findByRole("dialog", { name: /Request from Marites/ })).toBeInTheDocument();
   });
 });

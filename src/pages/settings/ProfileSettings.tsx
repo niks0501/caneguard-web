@@ -1,9 +1,20 @@
-import { Copy } from "lucide-react";
+import { Check, Copy } from "lucide-react";
+import { useState } from "react";
 import { useAuth } from "../../auth/useAuth";
 
 export function ProfileSettings() {
   const user = useAuth().user;
-  const roleLabel = user?.role === "admin" ? "District Mill Officer" : "Reviewer";
+  const roleLabel = user?.role === "admin" ? "Administrator" : "Reviewer";
+  const [copied, setCopied] = useState<"idle" | "copied" | "failed">("idle");
+  async function copyUserId(uuid: string) {
+    try {
+      await navigator.clipboard.writeText(uuid);
+      setCopied("copied");
+    } catch {
+      setCopied("failed");
+    }
+    window.setTimeout(() => setCopied("idle"), 2000);
+  }
   const initials = user?.name
     ? user.name.split(" ").map((n) => n[0]).join("").slice(0, 2).toUpperCase()
     : "CG";
@@ -33,11 +44,16 @@ export function ProfileSettings() {
                 type="button"
                 className="settings-copy"
                 aria-label="Copy user ID"
-                onClick={() => void navigator.clipboard?.writeText(user.uuid)}
+                onClick={() => void copyUserId(user.uuid)}
               >
-                <Copy aria-hidden="true" />
+                {copied === "copied" ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               </button>
             ) : null}
+            <span className="sr-only" role="status">
+              {copied === "copied" ? "User ID copied" : copied === "failed" ? "Could not copy the user ID" : ""}
+            </span>
+            {copied === "copied" ? <small aria-hidden="true">Copied</small> : null}
+            {copied === "failed" ? <small>Could not copy</small> : null}
           </dd>
         </div>
       </dl>

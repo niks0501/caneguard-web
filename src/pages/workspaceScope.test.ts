@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  legacyRegisterRedirect,
   monitoringViewFromUrl,
   monitoringViewLink,
   scopeNoticeMessage,
@@ -143,5 +144,12 @@ describe("field map url keys", () => {
 
   it("do not change which view a bare URL opens", () => {
     expect(monitoringViewFromUrl(new URLSearchParams("fm_status=waiting"))).toBe("map");
+  });
+
+  it("sends a legacy register link to Cases with its filters and without other tabs' state", () => {
+    expect(legacyRegisterRedirect(new URLSearchParams("view=register"))).toBe("/reports");
+    expect(legacyRegisterRedirect(new URLSearchParams(
+      "view=register&queue=follow_up_due&search=bucana&calendar_month=2026-12&fm_status=late&report=abc",
+    ))).toBe("/reports?queue=follow_up_due&search=bucana");
   });
 });

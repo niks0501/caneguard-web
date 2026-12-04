@@ -100,9 +100,24 @@ describe("Field Guide routes", () => {
     expect(screen.getAllByRole("img", { name: /rust pustules/i }).length).toBeGreaterThan(0);
   });
 
-  it("shows the not-found page for an unknown entry", async () => {
+  it("shows a guide not-found page for an unknown entry that stays in the public guide", async () => {
     renderAt("/guide/banana");
-    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Guide entry not found" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the Field Guide" })).toHaveAttribute("href", "/guide");
+    expect(screen.queryByRole("link", { name: /submitted reports/i })).not.toBeInTheDocument();
+  });
+
+  it("starts the next entry on its first photo instead of carrying the last photo choice over", async () => {
+    const user = userEvent.setup();
+    const router = renderAt("/guide/smut");
+    const second = await screen.findByRole("button", { name: "Several whips curling over a smut-affected block" });
+    await user.click(second);
+    expect(second).toHaveAttribute("aria-pressed", "true");
+    await router.navigate("/guide/rust");
+    await screen.findByRole("heading", { level: 1, name: "Sugarcane rust" });
+    const thumbs = within(screen.getByRole("group", { name: "Photos" })).getAllByRole("button");
+    expect(thumbs[0]).toHaveAttribute("aria-pressed", "true");
+    expect(thumbs.slice(1).every(button => button.getAttribute("aria-pressed") === "false")).toBe(true);
   });
 
   it("filters the gallery by category", async () => {

@@ -22,7 +22,7 @@ import { knownBarangays } from "../domain/locationScope";
 import { useListParams } from "../hooks/useListParams";
 import { formatDateTime } from "../lib/formatters";
 import { requestWaiting } from "../lib/farmerRequestWaiting";
-import { concernLabels, exportFarmerInquiries, getFarmerInquiry, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
+import { concernLabels, exportFarmerInquiries, FARMER_REQUESTS_PAUSED, getFarmerInquiry, isFarmerRequestsPaused, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
 import type { FarmerInquiry, InquiryStatus } from "../services/farmerInquiries.api";
 
 const listSchema = z.object({
@@ -74,6 +74,7 @@ export function FarmerRequestsPage() {
     placeholderData: keepPreviousData,
   });
   const result = query.data;
+  const paused = query.isError && isFarmerRequestsPaused(query.error);
   const counts = result?.meta.counts;
   const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
   const openRequest = (uuid: string) => list.setParams({ request: uuid, page: params.page });
@@ -89,12 +90,12 @@ export function FarmerRequestsPage() {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      const blob = await exportFarmerInquiries({ status, barangay, sort: params.sort, search });
+      const { blob, filename } = await exportFarmerInquiries({ status, barangay, sort: params.sort, search });
       if (typeof URL.createObjectURL === "function") {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "caneguard-farmer-requests.csv";
+        link.download = filename;
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -102,7 +103,7 @@ export function FarmerRequestsPage() {
       }
       toast.show({ message: hasFilters ? "Farmer requests CSV downloaded for the current filters." : "Farmer requests CSV downloaded." });
     } catch (failure) {
-      toast.show({ message: failure instanceof ApiError && failure.status === 429 ? "Too many exports. Wait a minute and try again." : "The CSV could not be downloaded. Try again." });
+      toast.show({ message: isFarmerRequestsPaused(failure) ? FARMER_REQUESTS_PAUSED : failure instanceof ApiError && failure.status === 429 ? "Too many exports. Wait a minute and try again." : "The CSV could not be downloaded. Try again." });
     } finally {
       setExporting(false);
     }
@@ -113,7 +114,7 @@ export function FarmerRequestsPage() {
     <PageHeader title="Farmer requests" description={result ? `${result.meta.waiting} waiting for a reply. Not part of cases, maps or reports.` : undefined} />
     <ListToolbar
       label="Farmer requests"
-      actions={<ExportMenu actions={[{ key: "csv", label: exporting ? "Preparing CSV" : "Export CSV", disabled: exporting, onSelect: () => void exportCsv() }]} />}
+      actions={<ExportMenu actions={[{ key: "csv", label: exporting ? "Preparing CSV" : "Export CSV", disabled: exporting || paused, onSelect: () => void exportCsv() }]} />}
       search={{ value: list.search, onChange: list.setSearch, label: "Search farmer or landmark", placeholder: "Search farmer or landmark" }}
       sort={<SelectFilter label="Sort by" value={params.sort} onChange={event => list.setParams({ sort: event.target.value as "waiting" | "-created_at" })}>
         <option value="waiting">Waiting longest</option>
@@ -137,11 +138,12 @@ export function FarmerRequestsPage() {
     />
     {hasFilters ? <AppliedFilterChips label="Farmer request filters" chips={chips} onRemove={key => list.setParams({ [key]: null })} onClear={list.clearFilters} /> : null}
     {updating ? <p className="queue-refresh-status" role="status">Updating…</p> : null}
-    {query.isError && result ? <p className="queue-refresh-warning" role="alert">The latest refresh failed. Showing the most recently loaded requests.</p> : null}
+    {paused ? <p className="queue-refresh-warning" role="alert">{FARMER_REQUESTS_PAUSED}</p> : null}
+    {query.isError && result && !paused ? <p className="queue-refresh-warning" role="alert">The latest refresh failed. Showing the most recently loaded requests.</p> : null}
     <div aria-busy={updating}>
       <ListState
         isLoading={query.isPending}
-        isError={query.isError && !result}
+        isError={query.isError && !result && !paused}
         isEmpty={result?.data.length === 0}
         hasActiveFilters={hasFilters}
         onClear={list.clearFilters}
@@ -200,6 +202,23 @@ function RequestDialogHost({ uuid, listed, onClose, onChanged }: { uuid: string;
   return item ? <RequestDialog initialItem={item} onClose={onClose} onChanged={onChanged} /> : null;
 }
 
+const photoUrl = (photo: FarmerInquiry["photos"][number]) => `${env.apiBaseUrl.replace(/\/$/, "")}${photo.url}`;
+
+/** A thumbnail that opens larger; a photo that will not load says so and keeps a link to it. */
+function FarmerPhoto({ photo, onOpen }: { photo: FarmerInquiry["photos"][number]; onOpen: () => void }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <a className="table-action" href={photoUrl(photo)} target="_blank" rel="noreferrer">Photo {photo.position} could not be shown. Open it</a>;
+  return <button type="button" className="farmer-photo-button" style={{ background: "none", border: 0, padding: 0, cursor: "zoom-in" }} aria-label={`View farmer photo ${photo.position} larger`} onClick={onOpen}>
+    <img src={photoUrl(photo)} alt={`Farmer photo ${photo.position}`} loading="lazy" onError={() => setFailed(true)} style={{ maxWidth: "100%", maxHeight: 240 }} />
+  </button>;
+}
+function PhotoLarge({ photo }: { photo: FarmerInquiry["photos"][number] }) {
+  const [failed, setFailed] = useState(false);
+  return failed
+    ? <p role="alert">This photo could not be loaded. <a href={photoUrl(photo)} target="_blank" rel="noreferrer">Open it in a new tab</a></p>
+    : <img src={photoUrl(photo)} alt={`Farmer photo ${photo.position}, enlarged`} onError={() => setFailed(true)} style={{ maxWidth: "100%", maxHeight: "70vh", display: "block", margin: "0 auto" }} />;
+}
+
 function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: FarmerInquiry; onClose: () => void; onChanged: () => Promise<void> }) {
   const toast = useToast();
   const [item, setItem] = useState(initialItem);
@@ -210,6 +229,7 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
   const keepEditing = useRef<HTMLButtonElement | null>(null);
   const advisories = useQuery({ queryKey: ["farmer-inquiries", "advisories"], queryFn: ({ signal }) => listValidatedAdvisories(signal), retry: false, enabled: item.status !== "replied" });
   const replied = item.status === "replied";
@@ -255,6 +275,8 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
         setNeedsRefresh(true);
         await reloadRequest();
         await onChanged();
+      } else if (isFarmerRequestsPaused(failure)) {
+        setError(FARMER_REQUESTS_PAUSED);
       } else if (failure instanceof ApiError && failure.status === 422) {
         setError(failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message);
       } else {
@@ -281,7 +303,16 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
       <Button type="button" variant="secondary" onClick={() => { setConfirming(false); setLeaving(true); }}>Discard reply</Button>
     </>}
   ><p>The note or advisory you chose for this request will be lost.</p></Modal>
-  <Modal id="farmer-request" title={`Request from ${item.farmer.name}`} open={!confirming} onClose={requestClose} disabled={pending}>
+  <Modal
+    id="farmer-photo"
+    title={`Farmer photo ${viewing ?? ""}`}
+    open={viewing !== null && !confirming}
+    onClose={() => setViewing(null)}
+    footer={<Button type="button" onClick={() => setViewing(null)}>Back to request</Button>}
+  >
+    {item.photos.filter(photo => photo.position === viewing).map(photo => <PhotoLarge key={photo.position} photo={photo} />)}
+  </Modal>
+  <Modal id="farmer-request" title={`Request from ${item.farmer.name}`} open={!confirming && viewing === null} onClose={requestClose} disabled={pending}>
     <div className="settings-form">
       <dl className="accounts-summary">
         <dt>Barangay</dt><dd>{item.barangay}{item.landmark ? ` · ${item.landmark}` : ""}</dd>
@@ -291,7 +322,7 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
         <dt>AI hint (unverified)</dt><dd>{item.ai_hint ? `${hintLabels[item.ai_hint.label] ?? item.ai_hint.label}${item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`}` : "None"}</dd>
       </dl>
       <div className="accounts-actions">
-        {item.photos.map(photo => <img key={photo.position} src={`${env.apiBaseUrl.replace(/\/$/, "")}${photo.url}`} alt={`Farmer photo ${photo.position}`} loading="lazy" style={{ maxWidth: "100%", maxHeight: 240 }} />)}
+        {item.photos.map(photo => <FarmerPhoto key={photo.position} photo={photo} onOpen={() => setViewing(photo.position)} />)}
       </div>
       {item.replies.map(reply => <div key={reply.uuid}>
         <p><strong>{reply.advisory_title ?? "Office note"}</strong> · {reply.author_name ?? "Office"}</p>

@@ -491,7 +491,7 @@ describe("DashboardPage", () => {
     );
     expect(snapshot.getByText("Submitted reports")).toBeInTheDocument();
     expect(snapshot.getByRole("article", { name: "Review" })).toBeInTheDocument();
-    expect(snapshot.getByRole("article", { name: "Send someone" })).toBeInTheDocument();
+    expect(snapshot.getByRole("article", { name: "Field visits" })).toBeInTheDocument();
     expect(snapshot.getByText("Not checked, nobody assigned")).toBeInTheDocument();
 
     // KPI 1: comparison and hint paragraphs are stripped.
@@ -564,21 +564,21 @@ describe("DashboardPage", () => {
     // action, so every per-card target survives without an Open row.
     expect(snapshot.getAllByRole("link")).toHaveLength(4);
     expect(
-      snapshot.getByRole("link", { name: "Open submitted cases on the To do page" }),
-    ).toHaveAttribute("href", "/todo#lane-review");
+      snapshot.getByRole("link", { name: "Open this period's cases" }),
+    ).toHaveAttribute("href", "/reports?date_from=2026-09-01&date_to=2026-09-24");
     expect(
       snapshot.getByRole("link", { name: "Open Review on the To do page" }),
     ).toHaveAttribute("href", "/todo#lane-review");
     expect(
       snapshot.getByRole("link", {
-        name: "Open Send someone on the To do page",
+        name: "Open Assignments in Field visits",
       }),
-    ).toHaveAttribute("href", "/todo#lane-send");
+    ).toHaveAttribute("href", "/monitoring?view=field-operations");
     expect(
       snapshot.getByRole("link", {
-        name: "Open Send someone for reports nobody is assigned to",
+        name: "Open Needs Inspector on the To do page",
       }),
-    ).toHaveAttribute("href", "/todo#lane-send");
+    ).toHaveAttribute("href", "/todo#lane-inspector");
   });
 
   it("prints the signed delta from the same comparison window on KPI 1", () => {
@@ -650,7 +650,7 @@ describe("DashboardPage", () => {
     expect(within(awaiting).queryByRole("img")).not.toBeInTheDocument();
 
     // The summary-backed cards still count: their population is current state.
-    const validation = screen.getByRole("article", { name: "Send someone" });
+    const validation = screen.getByRole("article", { name: "Field visits" });
     expect(within(validation).getByText("4")).toBeInTheDocument();
     expect(within(validation).getByText("1 report past target date")).toBeInTheDocument();
   });
@@ -869,10 +869,10 @@ describe("DashboardPage", () => {
     ).toBeInTheDocument();
     // Scope and Generate report belong to Trends, not Today.
     expect(screen.queryByRole("group", { name: "Report scope" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Printable reports" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Weekly Reports" })).not.toBeInTheDocument();
     openTab("Trends");
     expect(screen.getByRole("group", { name: "Report scope" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Printable reports" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Weekly Reports" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Trends" })).toHaveAttribute("aria-selected", "true");
   });
 
@@ -881,8 +881,8 @@ describe("DashboardPage", () => {
     expect(screen.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("1 field visit is past the target date.")).toBeInTheDocument();
     const recent = within(screen.getByRole("region", { name: "Recent reports" }));
-    expect(recent.getByText("Latest 5 reports")).toBeInTheDocument();
-    expect(recent.getByRole("link", { name: "View all reports" })).toBeInTheDocument();
+    expect(recent.getByText("Latest 5 cases")).toBeInTheDocument();
+    expect(recent.getByRole("link", { name: "View all cases" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Trends and analysis" })).not.toBeInTheDocument();
   });
 
@@ -900,7 +900,7 @@ describe("DashboardPage", () => {
       within(card("Review")).queryByText(/^Period /),
     ).not.toBeInTheDocument();
     expect(
-      within(card("Send someone")).queryByText(/^Period /),
+      within(card("Field visits")).queryByText(/^Period /),
     ).not.toBeInTheDocument();
     expect(
       within(
@@ -986,7 +986,7 @@ describe("DashboardPage", () => {
     ).toHaveAttribute("aria-controls", "dashboard-panel-today");
   });
 
-  it("hands the dashboard's scope to the Printable reports page", () => {
+  it("hands the dashboard's scope to the Weekly Reports page", () => {
     vi.useRealTimers();
     renderTrends();
 
@@ -994,7 +994,7 @@ describe("DashboardPage", () => {
     fireEvent.change(screen.getByLabelText("Scope start date"), { target: { value: "2026-08-01" } });
     fireEvent.change(screen.getByLabelText("Scope end date"), { target: { value: "2026-08-31" } });
 
-    const href = screen.getByRole("link", { name: "Printable reports" }).getAttribute("href") ?? "";
+    const href = screen.getByRole("link", { name: "Weekly Reports" }).getAttribute("href") ?? "";
     expect(href.startsWith("/reports/print?")).toBe(true);
     const params = new URLSearchParams(href.split("?")[1]);
     expect(params.get("type")).toBe("custom");
@@ -1122,7 +1122,7 @@ describe("DashboardPage", () => {
     expect(refetch).toHaveBeenCalledOnce();
     expect(refetchAnalytics).toHaveBeenCalledOnce();
     expect(
-      screen.getByRole("link", { name: "View all reports" }),
+      screen.getByRole("link", { name: "View all cases" }),
     ).toHaveAttribute("href", "/reports");
   });
 

@@ -29,16 +29,13 @@ const QUEUE_HEADERS = [
 
 export function ReportTable({
   reports,
-  variant = "default",
   isStale = false,
 }: {
   reports: DiseaseReport[];
-  variant?: "default" | "monitoring";
   isStale?: boolean;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const isMonitoring = variant === "monitoring";
 
   const queueState = (uuid: string) => ({
     reviewQueue: {
@@ -82,7 +79,7 @@ export function ReportTable({
   return (
     <>
     <div className="table-scroll">
-      <table className={`report-table report-table--queue${isMonitoring ? " report-table--monitoring" : ""}${isStale ? " report-table--stale" : ""}`}>
+      <table className={`report-table report-table--queue${isStale ? " report-table--stale" : ""}`}>
         <thead>
           <tr>
             {QUEUE_HEADERS.map((header) => (

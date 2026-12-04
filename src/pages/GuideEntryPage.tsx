@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { useParams } from "react-router";
+import { Link, useParams } from "react-router";
+import { routes } from "../app/routes";
 import { GuideEntryView } from "../components/public/GuideEntryView";
 import { findFieldGuideEntry } from "../features/field-guide/entries";
-import { NotFoundPage } from "./NotFoundPage";
 
 export function GuideEntryPage() {
   const { entryId } = useParams();
@@ -11,14 +11,28 @@ export function GuideEntryPage() {
   useEffect(() => {
     document.title = entry
       ? `${entry.shortName} | Field Guide | CaneGuard`
-      : "Page not found | CaneGuard";
+      : "Entry not found | Field Guide | CaneGuard";
   }, [entry]);
 
-  if (!entry) return <NotFoundPage />;
+  // Public visitors have no workspace to return to: send them back to the guide, not to a sign-in wall.
+  if (!entry) {
+    return (
+      <div className="pub-ambient">
+        <div className="pub-section">
+          <main className="not-found">
+            <span>404</span>
+            <h1>Guide entry not found</h1>
+            <p>That page is not in the Field Guide.</p>
+            <Link className="button button--primary" to={routes.guide}>Back to the Field Guide</Link>
+          </main>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="pub-ambient">
       <div className="pub-section">
-        <GuideEntryView entry={entry} />
+        <GuideEntryView key={entry.id} entry={entry} />
       </div>
     </div>
   );

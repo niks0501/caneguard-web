@@ -39,4 +39,37 @@ describe("Add account success copy", () => {
     await user.click(within(dialog).getByRole("button", { name: "Create account" }));
     expect(api.createAccount).toHaveBeenCalledWith({ name: "Farm Person", email: "farm@example.test", role: "farmer", barangay: "Aga" }, "synthetic-password");
   });
+  it("calls the email field plain Email for a farmer, who has no work account", async () => {
+    const user = userEvent.setup();
+    render(<AddAccountDialog onCreated={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Work email")).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText("Role"), "farmer");
+    expect(within(dialog).getByLabelText("Email")).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText("Work email")).not.toBeInTheDocument();
+  });
+  it("closes a clean dialog on Cancel without asking, and asks before dropping typed details", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const user = userEvent.setup();
+    render(<AddAccountDialog onCreated={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    let dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Add account" }));
+    dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Full name"), "Half Typed");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(within(screen.getByRole("dialog")).getByLabelText("Full name")).toHaveValue("Half Typed");
+
+    confirm.mockReturnValue(true);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    confirm.mockRestore();
+  });
 });

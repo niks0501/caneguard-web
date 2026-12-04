@@ -77,15 +77,12 @@ function installApi(handlerOverrides: {
   );
 }
 
-function renderPage(
-  initialEntry = "/reports",
-  workspace: "reports" | "monitoring" = "reports",
-) {
+function renderPage(initialEntry = "/reports") {
   const queryClient = createQueryClient();
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialEntry]}>
-        <SubmittedReportsPage workspace={workspace} />
+        <SubmittedReportsPage />
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -254,24 +251,7 @@ describe("queue contract - sort and six-column row surface", () => {
   });
 });
 
-describe("queue regressions (SAVED, STATE)", () => {
-  it("SAVED: monitoring keeps its Quick views and their URL contract", async () => {
-    renderPage("/monitoring?concern=rssi", "monitoring");
-
-    expect(screen.getByRole("link", { name: "RSSI" })).toHaveAttribute(
-      "href",
-      "/monitoring?concern=rssi&view=register",
-    );
-    expect(screen.getByRole("link", { name: "Follow-up due" })).toHaveAttribute(
-      "href",
-      "/monitoring?queue=follow_up_due&view=register",
-    );
-    expect(screen.getByRole("link", { name: "Upcoming visits" })).toHaveAttribute(
-      "href",
-      "/monitoring?queue=upcoming&view=register",
-    );
-  });
-
+describe("queue regressions (STATE)", () => {
   it("STATE: an empty queue renders the empty state", async () => {
     installApi({
       reports: () =>

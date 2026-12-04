@@ -162,6 +162,32 @@ describe("PR-3 living learning blocks", () => {
     });
   });
 
+  describe("announcements", () => {
+    it("keeps the auto-tour silent for screen readers and announces once the reader picks a part", () => {
+      const { container } = render(
+        <MemoryRouter>
+          <AnatomyExplorer />
+        </MemoryRouter>,
+      );
+      const inspector = container.querySelector(".pub-anatomy__inspector");
+      expect(inspector).toHaveAttribute("aria-live", "off");
+      fireEvent.click(screen.getByRole("button", { name: "Growing point" }));
+      expect(inspector).toHaveAttribute("aria-live", "polite");
+    });
+
+    it("keeps the growth auto-cycle silent for screen readers and announces a picked stage", () => {
+      const { container } = render(
+        <MemoryRouter>
+          <GrowthStepper />
+        </MemoryRouter>,
+      );
+      const panel = container.querySelector(".pub-growth__panel");
+      expect(panel).toHaveAttribute("aria-live", "off");
+      fireEvent.click(screen.getByRole("button", { name: /2\. Tillering/ }));
+      expect(panel).toHaveAttribute("aria-live", "polite");
+    });
+  });
+
   describe("GrowthStepper", () => {
     it("switches all 4 botanical phenology stages, telemetry, progress rail, and 25s pause/resume", () => {
       const { container } = render(

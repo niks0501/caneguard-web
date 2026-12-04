@@ -152,3 +152,14 @@ export function scopeNoticeMessage(removed: string[]): string | null {
   if (removed.length === 0) return null;
   return `Not applied in this view: ${removed.join(", ")}.`;
 }
+
+/**
+ * Where a legacy `?view=register` Field visits link lands now: Cases, with the
+ * filters it carried. View state that belongs to the other tabs stays behind.
+ */
+export function legacyRegisterRedirect(searchParams: URLSearchParams): string {
+  const params = new URLSearchParams(searchParams);
+  for (const key of ["view", ...viewStateKeys, ...fieldMapUrlKeys, "report"]) params.delete(key);
+  const query = params.toString();
+  return query ? `${routes.reports}?${query}` : routes.reports;
+}

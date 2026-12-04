@@ -22,6 +22,7 @@ function toQueryParams(
   return {
     queue: filters.queue,
     status: includeStatus ? filters.status : undefined,
+    workflow_status: filters.workflowStatus,
     predicted_label: filters.disease,
     barangay: filters.barangay?.trim() || undefined,
     date_from: filters.dateFrom,

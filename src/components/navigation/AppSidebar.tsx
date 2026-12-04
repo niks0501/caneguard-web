@@ -103,7 +103,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
             active={onReportsPage}
             onNavigate={onNavigate}
           >
-            Reports
+            Weekly Reports
           </SidebarLink>
           <SidebarLink to={routes.farmerBroadcasts} icon={<Megaphone aria-hidden="true" />} onNavigate={onNavigate}>
             Barangay broadcasts

@@ -22,12 +22,12 @@ import "./SubmittedReportsPage.css";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import { AppliedFilterChips, type AppliedFilterChip } from "../components/ui/AppliedFilterChips";
 import { ExportMenu } from "../components/reports/ExportMenu";
-import { MonitoringScheduleSummary } from "../components/reports/MonitoringScheduleSummary";
 import { QueueFiltersPanel } from "../components/reports/QueueFiltersPanel";
 import { QueueTabs, type QueueTabOption } from "../components/reports/QueueTabs";
 import { ReportTable } from "../components/reports/ReportTable";
 import { printableScopeFromReportFilters, printableScopeToSearch } from "../components/reports/reportBuilderScope";
 import { Button } from "../components/ui/Button";
+import { BarangayPicker } from "../components/ui/BarangayPicker";
 import { Modal } from "../components/ui/Modal";
 import { SearchInput, SelectFilter } from "../components/ui/FormControls";
 import { Pagination } from "../components/ui/Pagination";
@@ -205,14 +205,7 @@ function caseExportFilename(filters: ReportFilters): string {
   return `${parts.filter(Boolean).join("-")}.csv`;
 }
 
-export function SubmittedReportsPage({
-  workspace = "reports",
-  embedded = false,
-}: {
-  workspace?: "reports" | "monitoring";
-  embedded?: boolean;
-}) {
-  const isMonitoring = workspace === "monitoring";
+export function SubmittedReportsPage() {
   const [csvConfirmOpen, setCsvConfirmOpen] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersTriggerRef = useRef<HTMLButtonElement | null>(null);
@@ -294,6 +287,23 @@ export function SubmittedReportsPage({
     }, options);
   };
 
+  // From later than To is a slip, so the two swap instead of emptying the table.
+  const [dateNotice, setDateNotice] = useState<string | null>(null);
+  const updateDate = (key: "date_from" | "date_to", value: string) => {
+    const from = key === "date_from" ? value : urlState.filters.dateFrom ?? "";
+    const to = key === "date_to" ? value : urlState.filters.dateTo ?? "";
+    const swap = Boolean(from && to && to < from);
+    setDateNotice(swap ? "From was later than To, so the two dates were swapped." : null);
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      const [first, second] = swap ? [to, from] : [from, to];
+      if (first) next.set("date_from", first); else next.delete("date_from");
+      if (second) next.set("date_to", second); else next.delete("date_to");
+      next.delete("page");
+      return next;
+    });
+  };
+
   const setPage = (page: number) => {
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
@@ -304,7 +314,7 @@ export function SubmittedReportsPage({
   };
 
   const clearFilters = () => {
-    setSearchParams(isMonitoring ? new URLSearchParams("view=register") : new URLSearchParams());
+    setSearchParams(new URLSearchParams());
   };
 
   const handleExport = async () => {
@@ -382,17 +392,17 @@ export function SubmittedReportsPage({
               : "unavailable";
 
   return (
-    <PageContent className={embedded ? "page-content--embedded" : undefined}>
-      {!embedded && !isMonitoring && urlState.hasActiveFilters ? <BackLink /> : null}
-      {!embedded ? <PageHeader
-        title={isMonitoring ? "Field visits" : "Cases"}
+    <PageContent>
+      {urlState.hasActiveFilters ? <BackLink /> : null}
+      <PageHeader
+        title="Cases"
         actions={(
           <>
           <ExportMenu
             actions={[
               {
                 key: "printable",
-                label: "Printable reports",
+                label: "Weekly Reports",
                 icon: <ClipboardCheck aria-hidden="true" size={18} />,
                 onSelect: () => navigate({ pathname: routes.printableReports, search: printableScopeToSearch(printableScope) }),
               },
@@ -428,20 +438,9 @@ export function SubmittedReportsPage({
           </Button>
           </>
         )}
-      /> : null}
+      />
 
-      {isMonitoring ? (
-        <nav className="monitoring-quick-views" aria-label="Monitoring quick views">
-          <span className="monitoring-quick-views__label">Quick views</span>
-          <Link to={`${routes.monitoring}?view=register`} className={!urlState.hasActiveFilters ? "is-active" : undefined}>All cases</Link>
-          <Link to={`${routes.monitoring}?concern=rssi&view=register`} className={urlState.filters.reportedConcern === "rssi" ? "is-active" : undefined}>RSSI</Link>
-          <Link to={`${routes.monitoring}?queue=follow_up_due&view=register`} className={urlState.filters.queue === "follow_up_due" ? "is-active" : undefined}>Follow-up due</Link>
-          <Link to={`${routes.monitoring}?queue=upcoming&view=register`} className={urlState.filters.queue === "upcoming" ? "is-active" : undefined}>Upcoming visits</Link>
-          {urlState.hasActiveFilters ? (
-            <span className="monitoring-saved-views__active" aria-current="page">Filtered view</span>
-          ) : null}
-        </nav>
-      ) : urlState.hasActiveFilters ? (
+      {urlState.hasActiveFilters ? (
         <nav className="monitoring-saved-views" aria-label="Report saved views">
           <span className="monitoring-saved-views__label">Saved views</span>
           <Link to={routes.reports}>All cases</Link>
@@ -469,12 +468,12 @@ export function SubmittedReportsPage({
       ) : null}
 
       <section
-        className={`report-workspace${!isMonitoring && !embedded ? " recent-cases-workspace" : ""}`}
+        className="report-workspace recent-cases-workspace"
         aria-labelledby="report-table-heading"
       >
         <div className="workspace-heading">
           <div>
-            <h2 id="report-table-heading">{activeQueueLabel ?? (isMonitoring ? "List" : "Recent cases")}</h2>
+            <h2 id="report-table-heading">{activeQueueLabel ?? "Recent cases"}</h2>
           </div>
           <span>
             {urlState.filters.farmerLink === "none" && meta && hasDisplayableData
@@ -485,7 +484,7 @@ export function SubmittedReportsPage({
                 ? `${meta.total} matching ${
                     meta.total === 1 ? "report" : "reports"
                   }`
-                : "Server-filtered queue"}
+                : "Matching cases"}
           </span>
         </div>
 
@@ -501,7 +500,7 @@ export function SubmittedReportsPage({
             <SearchInput
               value={urlState.filters.search ?? ""}
               maxLength={120}
-              placeholder={isMonitoring ? "Search ID or farm" : "Search ID or name"}
+              placeholder="Search ID or name"
               onChange={(event) =>
                 updateFilter("search", event.target.value, { replace: true })
               }
@@ -600,20 +599,10 @@ export function SubmittedReportsPage({
                 <option value={value} key={value}>{label}</option>
               ))}
             </SelectFilter>
-            <label className="select-filter">
-              <span>Barangay</span>
-              <input
-                type="text"
-                value={urlState.filters.barangay ?? ""}
-                maxLength={120}
-                placeholder="All barangays"
-                onChange={(event) =>
-                  updateFilter("barangay", event.target.value, {
-                    replace: true,
-                  })
-                }
-              />
-            </label>
+            <BarangayPicker
+              value={urlState.filters.barangay ?? ""}
+              onChange={(barangay) => updateFilter("barangay", barangay, { replace: true })}
+            />
             <SelectFilter
               label="Map location"
               value={urlState.filters.location ?? ""}
@@ -628,10 +617,7 @@ export function SubmittedReportsPage({
               <input
                 type="date"
                 value={urlState.filters.dateFrom ?? ""}
-                max={urlState.filters.dateTo}
-                onChange={(event) =>
-                  updateFilter("date_from", event.target.value)
-                }
+                onChange={(event) => updateDate("date_from", event.target.value)}
               />
             </label>
             <label className="select-filter">
@@ -639,10 +625,7 @@ export function SubmittedReportsPage({
               <input
                 type="date"
                 value={urlState.filters.dateTo ?? ""}
-                min={urlState.filters.dateFrom}
-                onChange={(event) =>
-                  updateFilter("date_to", event.target.value)
-                }
+                onChange={(event) => updateDate("date_to", event.target.value)}
               />
             </label>
             <SelectFilter
@@ -657,6 +640,12 @@ export function SubmittedReportsPage({
             </SelectFilter>
           </div>
         </QueueFiltersPanel>
+
+        {dateNotice || urlState.datesSwapped ? (
+          <p className="queue-refresh-warning" role="status">
+            {dateNotice ?? "The link had From later than To, so the dates are shown the right way round."}
+          </p>
+        ) : null}
 
         {appliedChips.length > 0 ? (
           <AppliedFilterChips
@@ -768,7 +757,6 @@ export function SubmittedReportsPage({
             <>
               <ReportTable
                 reports={reports}
-                variant={isMonitoring ? "monitoring" : "default"}
                 isStale={showingPlaceholderData}
               />
               <Pagination
@@ -779,7 +767,6 @@ export function SubmittedReportsPage({
               />
             </>
           ) : null}
-          {isMonitoring && !urlState.invalid ? <MonitoringScheduleSummary /> : null}
         </div>
       </section>
       <Modal

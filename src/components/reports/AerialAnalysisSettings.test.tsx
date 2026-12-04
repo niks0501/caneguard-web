@@ -279,4 +279,40 @@ describe("aerial canopy check admin switch", () => {
     expect(screen.getByText("60s")).toBeInTheDocument();
     expect(screen.getByText("14 active · 3 removed (pruned after 30 days)")).toBeInTheDocument();
   });
+
+  it("blocks turning the check on while the model or storage is not ready, and says why", async () => {
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          data: {
+            installed: true,
+            enabled: false,
+            model_version: "aerial-v3",
+            retention_days: 30,
+            counts: { active: 0, removed: 0 },
+            readiness: { model_configured: false, storage_writable: false, timeout_seconds: 60 },
+          },
+        }),
+      ),
+    );
+    show();
+    expect(await screen.findByRole("button", { name: "Turn on aerial check" })).toBeDisabled();
+    expect(screen.getByText(/Cannot turn on yet: the model file is missing or unreadable and private storage is not writable/)).toBeInTheDocument();
+  });
+
+  it("still lets an Admin turn the check off when readiness has failed", async () => {
+    server.use(
+      http.get(url, () =>
+        HttpResponse.json({
+          data: {
+            installed: true,
+            enabled: true,
+            readiness: { model_configured: false, storage_writable: true, timeout_seconds: 60 },
+          },
+        }),
+      ),
+    );
+    show();
+    expect(await screen.findByRole("button", { name: "Turn off aerial check" })).toBeEnabled();
+  });
 });

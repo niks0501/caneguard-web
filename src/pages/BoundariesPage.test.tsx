@@ -763,7 +763,7 @@ describe("BoundariesPage case-focused mode", () => {
 
     renderPage({
       pathname: "/monitoring",
-      search: "?view=boundaries&report=case-1",
+      search: "?view=boundaries&report=case-1&boundary=42",
       state: withReturnContext(createReturnContext("/dashboard", "Home")),
     });
 
@@ -772,6 +772,8 @@ describe("BoundariesPage case-focused mode", () => {
 
     await user.click(screen.getByRole("button", { name: "Clear case focus" }));
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/monitoring?view=boundaries"));
+    // The focused case's boundary leaves with the case.
+    expect(screen.getByTestId("location")).not.toHaveTextContent("boundary=42");
     expect(screen.queryByRole("region", { name: "Focused case context" })).not.toBeInTheDocument();
   });
 });

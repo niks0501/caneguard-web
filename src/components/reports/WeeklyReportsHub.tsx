@@ -18,7 +18,7 @@ import { routes } from "../../app/routes";
 import { useAuth } from "../../auth/useAuth";
 import { env } from "../../config/env";
 import {
-  isoWeekDateRangeLabel,
+  isoWeekPlainRange,
   previousManilaIsoWeekAt,
   recentManilaIsoWeeks,
 } from "../../domain/reportingTime";
@@ -43,6 +43,30 @@ const diseaseClasses = [
   { key: "rust", label: "Sugarcane Rust", color: "var(--kpi-band-4)" },
   { key: "smut", label: "Sugarcane Smut", color: "var(--color-primary-fill)" },
 ] as const;
+
+/** Weeks the strip shows; older ones come from the picker. */
+const STRIP_WEEKS = 12;
+/** How far back the older-week picker reaches (two years). */
+const PICKER_WEEKS = 104;
+
+/** A download that is a link while online and a disabled button, with the same label, while offline. */
+function DownloadAction({ online, href, variant, children }: {
+  online: boolean;
+  href: string;
+  variant: "primary" | "secondary";
+  children: string;
+}) {
+  const icon = <Download aria-hidden="true" size={18} />;
+  if (!online) {
+    return <Button type="button" variant={variant} icon={icon} disabled>{children}</Button>;
+  }
+  return (
+    <a className={`btn btn--${variant}`} href={href}>
+      {icon}
+      <span>{children}</span>
+    </a>
+  );
+}
 
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -97,7 +121,9 @@ function approvalConflictMessage(latest: ReportVersion | undefined): string {
 export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const allWeeks = useMemo(() => recentManilaIsoWeeks(12), []);
+  const pickerWeeks = useMemo(() => recentManilaIsoWeeks(PICKER_WEEKS), []);
+  const allWeeks = useMemo(() => pickerWeeks.slice(0, STRIP_WEEKS), [pickerWeeks]);
+  const olderWeeks = useMemo(() => pickerWeeks.slice(STRIP_WEEKS), [pickerWeeks]);
   const defaultWeek = initialWeek && /^\d{4}-W\d{2}$/.test(initialWeek)
     ? initialWeek
     : allWeeks[0] ?? previousManilaIsoWeekAt();
@@ -210,7 +236,18 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
 
   const isAdmin = user?.role === "admin";
   const automation = weekFiveDiseaseQuery.data?.meta.automation ?? overviewQuery.data?.meta.automation;
-  const visibleWeeks = allWeeks.slice(stripPage * 6, stripPage * 6 + 6);
+  // Oldest on the left, newest on the right, so "Earlier" and "Later" point the way the weeks run.
+  const visibleWeeks = allWeeks.slice(stripPage * 6, stripPage * 6 + 6).reverse();
+  const selectWeek = (next: string) => {
+    setWeek(next);
+    setBundleError(null);
+    setShowFiveDiseasePreview(false);
+    setShowRssiPreview(false);
+    setConfirmApprove(false);
+    // A failure from the last week must not read as this week's.
+    refreshMutation.reset();
+    approveMutation.reset();
+  };
   const byWeek = (target: string) => (overviewQuery.data?.data ?? []).filter((item) => item.week === target);
   const timeline = versionTimeline(weekFiveDiseaseQuery.data?.data ?? []);
 
@@ -274,7 +311,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
           <div>
             <h2>Select reporting week</h2>
             <p className="weekly-strip-panel__sub">
-              {week} · {isoWeekDateRangeLabel(week, true)} (Mon–Sun, Asia/Manila)
+              {isoWeekPlainRange(week)} (Mon–Sun)
             </p>
           </div>
           <div className="weekly-strip-panel__pager">
@@ -285,7 +322,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
               onClick={() => setStripPage(1)}
               icon={<ChevronLeft aria-hidden="true" size={16} />}
             >
-              Earlier 6 weeks
+              Earlier
             </Button>
             <Button
               type="button"
@@ -294,12 +331,24 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
               onClick={() => setStripPage(0)}
               icon={<ChevronRight aria-hidden="true" size={16} />}
             >
-              Recent 6 weeks
+              Later
             </Button>
+            <label className="weekly-strip-panel__older">
+              <span>Older week</span>
+              <select
+                value={olderWeeks.includes(week) ? week : ""}
+                onChange={(event) => { if (event.target.value) selectWeek(event.target.value); }}
+              >
+                <option value="">Choose…</option>
+                {olderWeeks.map((item) => (
+                  <option key={item} value={item}>{isoWeekPlainRange(item)}</option>
+                ))}
+              </select>
+            </label>
           </div>
         </div>
 
-        <ol className="weekly-strip" aria-label="Last 12 weeks">
+        <ol className="weekly-strip" aria-label="Recent weeks, oldest first">
           {visibleWeeks.map((item) => {
             const status = overviewQuery.data ? weekStatus(byWeek(item)) : null;
             return (
@@ -308,16 +357,12 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
                   type="button"
                   className="weekly-strip__item"
                   aria-pressed={item === week}
+                  aria-label={`${isoWeekPlainRange(item)}, ${status ? weekStatusLabels[status] : "loading"}`}
                   data-status={status ?? "loading"}
-                  onClick={() => {
-                    setWeek(item);
-                    setBundleError(null);
-                    setShowFiveDiseasePreview(false);
-                    setShowRssiPreview(false);
-                  }}
+                  onClick={() => selectWeek(item)}
                 >
-                  <strong>{item.slice(5)}</strong>
-                  <span className="weekly-strip__dates">{isoWeekDateRangeLabel(item)}</span>
+                  <strong>{isoWeekPlainRange(item).replace(/, \d{4}$/, "")}</strong>
+                  <span className="weekly-strip__dates">{item}</span>
                   <span className="weekly-strip__status">
                     {status ? weekStatusLabels[status] : "Loading..."}
                   </span>
@@ -331,7 +376,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
       {hasAnySnapshot ? (
         <div className="weekly-bundle-bar" aria-label="Gmail hand-off bundle">
           <div>
-            <strong>Weekly bundle for Gmail ({week})</strong>
+            <strong>Weekly bundle for Gmail ({isoWeekPlainRange(week)})</strong>
             <p>
               {latestFiveDisease?.approved_at
                 ? "Includes the Approved 5-Disease PDF, Weekly RSSI PDF, and Weekly RSSI CSV in one ZIP archive."
@@ -463,10 +508,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
 
               <div className="report-builder__actions">
                 {latestFiveDisease.approved_at ? (
-                  <a className="btn btn--primary" href={`${fiveDiseasePath}/pdf`}>
-                    <Download aria-hidden="true" size={18} />
-                    <span>Download approved A4 PDF</span>
-                  </a>
+                  <DownloadAction online={online} href={`${fiveDiseasePath}/pdf`} variant="primary">Download approved A4 PDF</DownloadAction>
                 ) : isAdmin ? (
                   <Button
                     type="button"
@@ -488,11 +530,8 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
                   {showFiveDiseasePreview ? "Hide preview" : "Preview A4 document"}
                 </Button>
 
-                {!latestFiveDisease.approved_at && online ? (
-                  <a className="btn btn--secondary" href={`${fiveDiseasePath}/pdf`}>
-                    <Download aria-hidden="true" size={18} />
-                    <span>Download draft PDF</span>
-                  </a>
+                {!latestFiveDisease.approved_at ? (
+                  <DownloadAction online={online} href={`${fiveDiseasePath}/pdf`} variant="secondary">Download draft PDF</DownloadAction>
                 ) : null}
               </div>
 
@@ -541,6 +580,17 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
                       <span>Include restricted farmer/farm appendix when refreshing</span>
                     </label>
                   ) : null}
+                  {!latestFiveDisease.approved_at ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      icon={<RefreshCw aria-hidden="true" size={16} />}
+                      disabled={busy}
+                      onClick={() => refreshMutation.mutate("five_disease")}
+                    >
+                      {refreshMutation.isPending ? "Regenerating..." : "Regenerate this draft"}
+                    </Button>
+                  ) : null}
                   <p className="weekly-panel__meta">
                     Content hash: <span className="machine-text">{latestFiveDisease.content_hash.slice(0, 12)}</span>
                     {latestFiveDisease.document_sha256 ? (
@@ -577,7 +627,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
             </>
           ) : (
             <div className="weekly-empty">
-              <p>No 5-disease snapshot has been created for {week} yet.</p>
+              <p>No 5-disease snapshot has been created for {isoWeekPlainRange(week)} yet.</p>
               <Button
                 type="button"
                 disabled={busy}
@@ -626,14 +676,8 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
               </p>
 
               <div className="report-builder__actions">
-                <a className="btn btn--primary" href={`${rssiPath}/pdf`}>
-                  <Download aria-hidden="true" size={18} />
-                  <span>Download RSSI PDF</span>
-                </a>
-                <a className="btn btn--secondary" href={`${rssiPath}/csv`}>
-                  <Download aria-hidden="true" size={18} />
-                  <span>Download RSSI CSV</span>
-                </a>
+                <DownloadAction online={online} href={`${rssiPath}/pdf`} variant="primary">Download RSSI PDF</DownloadAction>
+                <DownloadAction online={online} href={`${rssiPath}/csv`} variant="secondary">Download RSSI CSV</DownloadAction>
                 <Button
                   type="button"
                   variant="secondary"
@@ -657,7 +701,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
             </>
           ) : (
             <div className="weekly-empty">
-              <p>No weekly RSSI snapshot has been saved for {week} yet.</p>
+              <p>No weekly RSSI snapshot has been saved for {isoWeekPlainRange(week)} yet.</p>
               <Button
                 type="button"
                 disabled={busy}
@@ -738,7 +782,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
           )}
         >
           <dl>
-            <dt>Week</dt><dd>{week} ({isoWeekDateRangeLabel(week, true)})</dd>
+            <dt>Week</dt><dd>{isoWeekPlainRange(week)}</dd>
             <dt>Version</dt><dd>{latestFiveDisease.version}</dd>
             <dt>Content hash</dt><dd className="machine-text">{latestFiveDisease.content_hash.slice(0, 12)}</dd>
           </dl>

@@ -87,6 +87,14 @@ export function AerialAnalysisSettings() {
   if (env.dataSource !== "api") return null;
   const settings = query.data;
   const error = save.error ?? query.error;
+  // Turning it on while the model or storage is not ready would fail photo by photo, so it waits for the server.
+  const notReady = settings?.readiness
+    ? [
+        ...(settings.readiness.model_configured ? [] : ["the model file is missing or unreadable"]),
+        ...(settings.readiness.storage_writable ? [] : ["private storage is not writable"]),
+      ]
+    : [];
+  const blockTurnOn = !settings?.enabled && notReady.length > 0;
   return (
     <section className="settings-card settings-card--wide" aria-labelledby="aerial-settings-heading">
       <div className="section-heading">
@@ -137,13 +145,15 @@ export function AerialAnalysisSettings() {
           ) : null}
           {settings.installed ? (
             <div className="settings-form__actions">
-              <Button type="button" disabled={save.isPending} onClick={() => save.mutate(!settings.enabled)}>
+              <Button type="button" disabled={save.isPending || blockTurnOn} onClick={() => save.mutate(!settings.enabled)}>
                 {settings.enabled ? "Turn off aerial check" : "Turn on aerial check"}
               </Button>
               <p className="aerial-settings__note">
                 {settings.enabled
                   ? "Turning off hides the Aerial tab immediately; stored photos stay safe."
-                  : "Turning on enables the Aerial tab for office reviewers."}
+                  : blockTurnOn
+                    ? `Cannot turn on yet: ${notReady.join(" and ")}. Ask the server operator to fix it.`
+                    : "Turning on enables the Aerial tab for office reviewers."}
               </p>
             </div>
           ) : null}
@@ -153,7 +163,9 @@ export function AerialAnalysisSettings() {
         <p role="alert">
           {toApiError(error).status === 403
             ? "Your Admin access could not be verified."
-            : "The aerial check setting could not be saved or loaded. Try again when online."}
+            : toApiError(error).code === "AERIAL_NOT_READY"
+              ? toApiError(error).message
+              : "The aerial check setting could not be saved or loaded. Try again when online."}
         </p>
       ) : null}
     </section>

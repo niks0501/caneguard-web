@@ -25,6 +25,7 @@ describe("mapUrlState", () => {
       },
       hasActiveFilters: true,
       invalid: false,
+      datesSwapped: false,
     });
   });
 

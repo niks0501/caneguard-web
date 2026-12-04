@@ -126,6 +126,32 @@ describe("ReportDocumentBuilder", () => {
     expect(screen.queryByRole("button", { name: "Back to home" })).not.toBeInTheDocument();
   });
 
+  it("keeps the PDF download and live preview off until the period is complete and ordered", async () => {
+    vi.mocked(checkApiHealth).mockResolvedValue({ reachability: "reachable", checks: { database: "ready", storage: "ready" } });
+    const user = userEvent.setup();
+    renderBuilder();
+    await screen.findByRole("button", { name: "Print" });
+    await user.selectOptions(screen.getAllByLabelText("Period")[0], "custom");
+
+    // Blank dates: nothing to build.
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Print" })).toBeDisabled();
+    expect(screen.queryByTitle("Live report preview")).not.toBeInTheDocument();
+    expect(screen.getByText("Choose both dates to see the report.")).toBeInTheDocument();
+
+    const from = screen.getAllByLabelText("From")[0];
+    const to = screen.getAllByLabelText("To")[0];
+    await user.type(from, "2026-11-20");
+    await user.type(to, "2026-11-10");
+    expect(screen.getByText(/The start date is after the end date/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeDisabled();
+
+    await user.clear(to);
+    await user.type(to, "2026-11-25");
+    expect(await screen.findByTitle("Live report preview")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download PDF" })).toBeEnabled();
+  });
+
   it("shows three common filters up front and the rest under More", async () => {
     vi.mocked(checkApiHealth).mockResolvedValue({ reachability: "reachable", checks: { database: "ready", storage: "ready" } });
     renderBuilder();

@@ -1,5 +1,5 @@
 import { Image as ImageIcon } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { formatDateTime } from "../../lib/formatters";
 import { followUpOutcomeLabels } from "../../domain/report.metadata";
 import type { DiseaseReport, FieldValidationCompletion } from "../../domain/report.types";
@@ -8,18 +8,27 @@ import { ClampedText } from "../ui/ClampedText";
 import { DiseaseBadge } from "./ReportBadges";
 import { EvidenceThumbnail } from "./EvidenceThumbnail";
 
-export function BeforeAfterPanels({ report, completion }: {
+/**
+ * Reported vs Visited, side by side. A round of a multi-round case passes its own
+ * inspector, photo wording and ids so every round can show its own comparison.
+ */
+export function BeforeAfterPanels({ report, completion, assignee, photoAlt }: {
   report: DiseaseReport;
   completion: FieldValidationCompletion;
+  /** The round's inspector; defaults to the case's current assignment. */
+  assignee?: { name: string } | null;
+  photoAlt?: string;
 }) {
+  const ids = useId();
   const assignment = report.fieldValidationAssignment;
-  const freshUrl = completion.freshPhoto?.available ? completion.freshPhoto.url : null;
+  const inspector = assignee ?? assignment?.assignee;
+  const freshUrl = completion.freshPhoto?.available ? completion.freshPhoto.roundUrl ?? completion.freshPhoto.url : null;
   const [freshFailed, setFreshFailed] = useState(false);
   const outcome = completion.followUpOutcome ? followUpOutcomeLabels[completion.followUpOutcome] : "Not provided";
   return (
     <div className="before-after">
-      <section className="before-after__panel" aria-labelledby="before-after-reported">
-        <h3 id="before-after-reported">Reported</h3>
+      <section className="before-after__panel" aria-labelledby={`${ids}-reported`}>
+        <h3 id={`${ids}-reported`}>Reported</h3>
         <div className="before-after__photo">
           <EvidenceThumbnail
             status={report.imageStatus}
@@ -30,16 +39,16 @@ export function BeforeAfterPanels({ report, completion }: {
         <dl className="before-after__rows">
           <DetailField label="Condition"><DiseaseBadge disease={report.predictedDisease} includePossibleConditionPrefix={false} /></DetailField>
           <DetailField label="Who">{report.submittedByName}</DetailField>
-          <DetailField label="When">{formatDateTime(report.capturedAt)}</DetailField>
+          <DetailField label="When">{report.capturedAt ? formatDateTime(report.capturedAt) : "Not provided"}</DetailField>
         </dl>
       </section>
-      <section className="before-after__panel" aria-labelledby="before-after-visited">
-        <h3 id="before-after-visited">Visited</h3>
+      <section className="before-after__panel" aria-labelledby={`${ids}-visited`}>
+        <h3 id={`${ids}-visited`}>Visited</h3>
         <div className="before-after__photo">
           {freshUrl && !freshFailed ? (
             <img
               src={freshUrl}
-              alt={`Visit photo for ${report.referenceCode}`}
+              alt={photoAlt ?? `Visit photo for ${report.referenceCode}`}
               loading="lazy"
               onError={() => setFreshFailed(true)}
             />
@@ -55,7 +64,7 @@ export function BeforeAfterPanels({ report, completion }: {
         {!freshUrl ? <p className="before-after__none">Fresh validation photo not provided</p> : null}
         <dl className="before-after__rows">
           <DetailField label="Finding"><ClampedText text={completion.fieldFinding} /></DetailField>
-          <DetailField label="Who">{assignment?.assignee.name ?? "Not provided"}</DetailField>
+          <DetailField label="Who">{inspector?.name ?? "Not provided"}</DetailField>
           <DetailField label="When">{completion.visitedAt ? formatDateTime(completion.visitedAt) : "Not provided"}</DetailField>
           <DetailField label="Follow-up outcome"><span className="summary-tag">{outcome}</span></DetailField>
         </dl>

@@ -19,7 +19,7 @@ let previous: OriginLocation | null = null;
 const sectionLabels: Array<[RegExp, string]> = [
   [/^\/dashboard$/, "Home"],
   [/^\/todo$/, "To do"],
-  [/^\/reports\/print$/, "Reports"],
+  [/^\/reports\/print$/, "Weekly Reports"],
   [/^\/reports$/, "Cases"],
   [/^\/monitoring$/, "Field visits"],
   [/^\/farmer-requests$/, "Farmer requests"],

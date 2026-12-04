@@ -309,8 +309,8 @@ export function DashboardPage() {
             )}
             {summary && summary.recentReports.length > 0 ? (
               <p className="dashboard-table-line">
-                <span>{`Latest ${summary.recentReports.length} ${summary.recentReports.length === 1 ? "report" : "reports"}`}</span>
-                <Link to={routes.reports}>View all reports</Link>
+                <span>{`Latest ${summary.recentReports.length} ${summary.recentReports.length === 1 ? "case" : "cases"}`}</span>
+                <Link to={routes.reports}>View all cases</Link>
               </p>
             ) : null}
           </section>
@@ -329,7 +329,7 @@ export function DashboardPage() {
               to={{ pathname: routes.printableReports, search: printableScopeToSearch(printableScope) }}
             >
               <FileStack aria-hidden="true" />
-              <span>Printable reports</span>
+              <span>Weekly Reports</span>
             </Link>
             {rangeTooLong ? (
               <p className="dashboard-scope-note" role="alert">

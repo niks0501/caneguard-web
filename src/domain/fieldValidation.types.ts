@@ -10,6 +10,7 @@ import type {
   FollowUpOutcome,
 } from "./report.types";
 import type { FieldValidationQueue } from "./operationalQueue";
+import type { WorkflowStatus } from "./workflowStatus";
 
 export interface FieldReporter {
   uuid: string;
@@ -18,7 +19,9 @@ export interface FieldReporter {
 
 export interface FieldValidationFilters {
   queue?: FieldValidationQueue;
+  /** Older links only; the filter bar uses `workflowStatus`, the same six statuses Cases uses. */
   status?: ReviewStatus;
+  workflowStatus?: WorkflowStatus;
   disease?: DiseaseKey;
   barangay?: string;
   dateFrom?: string;

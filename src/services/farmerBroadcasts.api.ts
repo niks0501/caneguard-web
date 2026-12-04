@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ApiError } from "../api/ApiError";
 import { axiosClient } from "../api/axiosClient";
 import { initializeCsrf } from "../auth/auth.api";
 
@@ -23,6 +24,8 @@ export type FarmerBroadcast = z.infer<typeof broadcastSchema>;
 
 export const broadcastReachMetaSchema = z.object({
   total_verified_farmers: z.number().int().nonnegative(),
+  /** Verified farmers with no home barangay: only an all-barangays broadcast reaches them. */
+  unhomed_farmers: z.number().int().nonnegative().default(0),
   barangay_counts: z.record(z.string(), z.number().int().nonnegative()),
 });
 export type BroadcastReachMeta = z.infer<typeof broadcastReachMetaSchema>;
@@ -36,6 +39,14 @@ export type BroadcastCommand = {
   advisory_uuid: string; headline_tl: string; headline_en: string; body_tl: string; body_en: string;
   all_barangays: boolean; barangays: string[]; expires_in_days: number;
 };
+
+/** The most the list returns; older broadcasts are kept but not shown. */
+export const BROADCAST_HISTORY_CAP = 50;
+/** Broadcasts share the farmer advisories switch, which answers 503 FEATURE_PAUSED when off. */
+export function isBroadcastsPaused(failure: unknown): boolean {
+  return failure instanceof ApiError && failure.status === 503;
+}
+export const BROADCASTS_PAUSED = "Broadcasts are paused right now. Nothing is lost; try again later.";
 
 export async function listFarmerBroadcasts(signal?: AbortSignal): Promise<FarmerBroadcastListResult> {
   const parsed = z.object({

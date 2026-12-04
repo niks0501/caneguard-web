@@ -8,6 +8,8 @@ import { useSaveVisit } from "./useSaveVisit";
 import { useFieldReporters } from "../../hooks/useFieldReporters";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
+import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 import { InspectorEligibilityHelp } from "./InspectorEligibilityHelp";
 import { saveErrorMessage } from "./fieldOperationsSave";
 
@@ -44,7 +46,10 @@ export function SendSomeoneDrawer({
   const inspectors = reporters.data ?? [];
   const hasChanges = assigneeUuid !== currentAssigneeUuid || targetDate !== currentTargetDate;
   const reassigning = Boolean(item.assignee);
-  const verb = reassigning ? "Reassign" : "Send someone";
+  const dirty = hasChanges && !mutation.isPending;
+  // A chosen inspector or date is unsaved work: in-app navigation asks before dropping it.
+  useUnsavedWorkGuard(dirty);
+  const verb = reassigning ? "Reschedule / Reassign" : "Assign inspector";
 
   const save = async () => {
     const chosen = inspectors.find((inspector) => inspector.uuid === assigneeUuid);
@@ -66,18 +71,18 @@ export function SendSomeoneDrawer({
       title={verb}
       description={`${item.referenceCode} · ${item.farmReference || item.barangay}`}
       onClose={onClose}
-      isDirty={hasChanges && !mutation.isPending}
+      isDirty={dirty}
       disabled={mutation.isPending}
       footer={(
         <>
-          <Button type="button" variant="quiet" onClick={onClose} disabled={mutation.isPending}>Cancel</Button>
+          <Button type="button" variant="quiet" onClick={() => { if (confirmDiscardUnsavedChanges(dirty)) onClose(); }} disabled={mutation.isPending}>Cancel</Button>
           <Button
             type="submit"
             form="send-someone-form"
             variant="primary"
             disabled={!assigneeUuid || !hasChanges || mutation.isPending}
           >
-            {mutation.isPending ? "Saving visit" : reassigning ? "Reassign visit" : "Send visit"}
+            {mutation.isPending ? "Saving visit" : reassigning ? "Save changes" : "Send visit"}
           </Button>
         </>
       )}

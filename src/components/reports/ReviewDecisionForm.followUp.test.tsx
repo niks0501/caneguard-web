@@ -103,7 +103,7 @@ describe("Schedule a follow-up visit", () => {
     await user.clear(date);
     await user.type(date, "2020-01-01");
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Confirm decision" }));
+    expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
     expect(await screen.findByRole("alert")).toHaveTextContent("cannot be in the past");
   });
