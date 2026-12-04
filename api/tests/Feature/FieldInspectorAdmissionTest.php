@@ -93,14 +93,14 @@ class FieldInspectorAdmissionTest extends TestCase
         $this->signOut();
 
         $this->actingAs($admin, 'web');
-        $this->getJson('/api/v1/admin/accounts/field')->assertJsonPath('data.0.allowed_actions', ['admit']);
+        $this->getJson('/api/v1/admin/accounts/field?search=field@caneguard.test')->assertJsonPath('data.0.allowed_actions', ['admit']);
         $this->access($field, 'admit', 'admin-test-password')->assertOk()
             ->assertJsonPath('code', 'ACCOUNT_ACCESS_UPDATED')->assertJsonPath('data.role', 'field_reporter')
             ->assertJsonPath('data.is_active', true)->assertJsonPath('credentials_revoked', false);
         $this->assertDatabaseHas('district_memberships', ['user_id' => $field->id, 'district_id' => $district->id, 'revoked_at' => null]);
         $this->assertDatabaseHas('account_access_events', ['target_id' => $field->id, 'action' => 'admit']);
         $this->assertDatabaseHas('security_audits', ['target_user_id' => $field->id, 'action' => 'district_access_changed']);
-        $this->getJson('/api/v1/admin/accounts/field')->assertJsonPath('data.0.membership_state', 'active')
+        $this->getJson('/api/v1/admin/accounts/field?search=field@caneguard.test')->assertJsonPath('data.0.membership_state', 'active')
             ->assertJsonPath('data.0.allowed_actions', ['revoke', 'replace']);
         $this->signOut();
 
