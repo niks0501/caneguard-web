@@ -104,6 +104,13 @@ setfacl -R -P -m u:www-data:rX "$new"
 # requires read/write on every storage file) and let later files inherit it.
 setfacl -R -m u:www-data:rwX "$shared/storage/framework/views"
 setfacl -R -d -m u:www-data:rwX "$shared/storage/framework/views"
+# CLI runs as deploy (umask 027) create daily laravel-*.log files as 0640
+# deploy:deploy that PHP-FPM cannot append to, failing the preflight below and
+# breaking logging for web requests. Grant www-data access to the files deploy
+# owns (setfacl cannot touch www-data-owned ones) and set default ACLs so new
+# logs from either side are shared.
+find "$shared/storage/logs" -user "$(id -u)" -exec setfacl -m u:www-data:rwX {} +
+setfacl -d -m u:www-data:rwX,u:deploy:rwX "$shared/storage/logs"
 # PHP-FPM creates directories under storage/app/private (reports, ...) that the
 # preflight below must enumerate as deploy, which is not in the www-data group.
 # deploy owns the private root, so a default ACL there lets deploy inherit access

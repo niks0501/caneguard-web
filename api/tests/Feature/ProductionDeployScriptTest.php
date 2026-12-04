@@ -35,7 +35,7 @@ class ProductionDeployScriptTest extends TestCase
         $this->crontab = $this->root.'/crontab.txt';
         mkdir($this->bin, 0777, true);
         mkdir($this->root.'/releases/'.self::OLD_RELEASE.'/api', 0777, true);
-        mkdir($this->root.'/shared/api/storage', 0777, true);
+        mkdir($this->root.'/shared/api/storage/logs', 0777, true);
         file_put_contents($this->root.'/shared/api/.env', "APP_ENV=production\n");
         symlink($this->root.'/releases/'.self::OLD_RELEASE, $this->root.'/current');
         $this->fakeTools();
@@ -85,6 +85,16 @@ class ProductionDeployScriptTest extends TestCase
 
         $this->assertContains(
             "setfacl -d -m u:deploy:rwX {$this->root}/shared/api/storage/app/private",
+            $this->logLines(),
+        );
+    }
+
+    public function test_deploy_shares_log_files_with_php_fpm_before_the_preflight(): void
+    {
+        $this->assertTrue($this->deploy('release-1-'.str_repeat('b', 40))->isSuccessful());
+
+        $this->assertContains(
+            "setfacl -d -m u:www-data:rwX,u:deploy:rwX {$this->root}/shared/api/storage/logs",
             $this->logLines(),
         );
     }
