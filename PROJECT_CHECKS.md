@@ -62,7 +62,8 @@ Run this during validation, after the deterministic gate passes, whenever user-v
 
 1. Start the API per `README.md` with isolated `firstmate_` data, and serve the Web app with `npm run dev -- --host localhost --port <free-port> --strictPort`; keep one `localhost` origin for cookies and CSRF.
 2. Drive the changed flow with `chrome-devtools-axi` (`open`, `snapshot`, `screenshot`, `console`, `network`; check `--help` for the installed version).
-3. Record revision, commands, and actual evidence; unavailable required evidence is inconclusive and a defect is a no-go.
+3. For Case Review viewport, zoom, overflow, clipping, and screenshot matrix checks (`1366x768` and `1440x900` in Paper and Dark across tabs and Steps 1-3, plus responsive unlock at `1024x768`, `1280x640`, and `1440x900@200%`), run `npm run measure:case-review-viewport -- --assert-matrix` (auto-starts a local `VITE_DATA_SOURCE=mock` server on an ephemeral port using Chrome, Chromium, or Microsoft Edge via CDP, or pass `--url <url>` to measure an already-running instance and `--screenshot-dir <dir>` to capture PNGs outside the repository; run `--help` for all flags). Its pure unit tests run in `npm run test:case-review-viewport` and `npm run check:web`.
+4. Record revision, commands, and actual evidence; unavailable required evidence is inconclusive and a defect is a no-go.
 
 Browser evidence cannot prove Mobile native behavior; backend-only changes need no browser. Full-system workflow checks follow the P0F acceptance documentation after fast, backend, and contract checks pass.
 
