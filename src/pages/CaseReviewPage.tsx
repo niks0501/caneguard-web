@@ -1409,7 +1409,7 @@ function CaseReviewContent() {
               items={[
                 ...(workflowStatus !== "resolved" ? [{ key: "guide", label: "Quick tour", onSelect: () => setTourOpen(true) }] : []),
                 ...(!reviewLocked
-                  ? [{ key: "handoff", label: "Step away", onSelect: () => setHandoffOpen(true), icon: <LogOut aria-hidden="true" /> }]
+                  ? [{ key: "handoff", label: "Withdraw", onSelect: () => setHandoffOpen(true), icon: <LogOut aria-hidden="true" /> }]
                   : []),
                 { key: "print", label: "Print case summary", href: caseSummaryUrl, external: true, icon: <Printer aria-hidden="true" /> },
                 { key: "download", label: "Download case summary", href: `${caseSummaryUrl}?download=1`, icon: <Download aria-hidden="true" /> },
