@@ -36,7 +36,7 @@ export function ReviewHandoffPanel({
   };
 
   return (
-    <section className="review-handoff-panel" aria-label="Step away from this case">
+    <section className="review-handoff-panel" aria-label="Withdraw from this case">
       <label>
         Note for the next reviewer
         <textarea

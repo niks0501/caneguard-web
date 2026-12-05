@@ -241,7 +241,7 @@ describe("CaseReviewPage", () => {
     expect(screen.getByTestId("review-handoff-banner")).toHaveTextContent("Maria Reviewer stepped away at 2:14 PM: Photos checked.");
     await user.click(within(screen.getByRole("dialog", { name: "Handoff note" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "More" }));
-    await user.click(screen.getByRole("button", { name: "Step away" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.type(screen.getByLabelText("Note for the next reviewer"), "Waiting on the field contact.");
     await user.click(screen.getByRole("button", { name: "Release case" }));
 
@@ -254,7 +254,7 @@ describe("CaseReviewPage", () => {
     renderPage();
     await userEvent.setup({ delay: null }).click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("link", { name: "Print case summary" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Step away" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
   });
 
   it("leaves the decision form usable when nobody else holds the case", () => {

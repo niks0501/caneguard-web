@@ -8,7 +8,7 @@ function Harness({ onRelease }: { onRelease: (note: string) => Promise<void> }) 
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>Step away</button>
+      <button type="button" onClick={() => setOpen(true)}>Withdraw</button>
       <ReviewHandoffPanel open={open} onClose={() => setOpen(false)} onRelease={onRelease} />
     </>
   );
@@ -17,7 +17,7 @@ function Harness({ onRelease }: { onRelease: (note: string) => Promise<void> }) 
 describe("ReviewHandoffPanel", () => {
   it("renders nothing while closed", () => {
     render(<ReviewHandoffPanel open={false} onClose={vi.fn()} onRelease={vi.fn()} />);
-    expect(screen.queryByRole("region", { name: "Step away from this case" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Withdraw from this case" })).not.toBeInTheDocument();
   });
 
   it("releases with the typed note", async () => {
@@ -25,7 +25,7 @@ describe("ReviewHandoffPanel", () => {
     const user = userEvent.setup();
     render(<Harness onRelease={onRelease} />);
 
-    await user.click(screen.getByRole("button", { name: "Step away" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.type(screen.getByLabelText("Note for the next reviewer"), "Back later");
     await user.click(screen.getByRole("button", { name: "Release case" }));
 
@@ -37,11 +37,11 @@ describe("ReviewHandoffPanel", () => {
     const user = userEvent.setup();
     render(<Harness onRelease={onRelease} />);
 
-    await user.click(screen.getByRole("button", { name: "Step away" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Step away" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Withdraw" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Step away" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.click(screen.getByRole("button", { name: "Release case" }));
     expect(onRelease).toHaveBeenCalledWith("");
   });
@@ -50,7 +50,7 @@ describe("ReviewHandoffPanel", () => {
     const user = userEvent.setup();
     render(<Harness onRelease={vi.fn().mockRejectedValue(new Error("offline"))} />);
 
-    await user.click(screen.getByRole("button", { name: "Step away" }));
+    await user.click(screen.getByRole("button", { name: "Withdraw" }));
     await user.click(screen.getByRole("button", { name: "Release case" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("could not be released");
