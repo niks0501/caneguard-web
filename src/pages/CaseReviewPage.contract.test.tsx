@@ -203,14 +203,16 @@ describe("Report Evidence Review protected contract", () => {
     })).toBeInTheDocument();
     expect(within(evidence).getByText(/Possible Condition/i)).toBeInTheDocument();
     expect(within(evidence).getByText(/Dark whip-like growths/i)).toBeInTheDocument();
-    expect(within(evidence).getByText(/PSR 86/)).toBeInTheDocument();
-    expect(within(evidence).getByText(/6 months/)).toBeInTheDocument();
-    expect(within(evidence).getByText(/Class A/)).toBeInTheDocument();
-    expect(within(evidence).getByText(/12.5 ha/)).toBeInTheDocument();
-    expect(within(evidence).getByText(/42.75%/)).toBeInTheDocument();
     expect(within(evidence).getByText(/Balaytigui/)).toBeInTheDocument();
-    expect(screen.getByText("Record details")).toBeInTheDocument();
     const user = userEvent.setup({ delay: null });
+    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    const details = screen.getByRole("region", { name: "Details and farmer" });
+    expect(within(details).getByText(/PSR 86/)).toBeVisible();
+    expect(within(details).getByText(/6 months/)).toBeVisible();
+    expect(within(details).getByText(/Class A/)).toBeVisible();
+    expect(within(details).getByText(/12.5 ha/)).toBeVisible();
+    expect(within(details).getByText(/42.75%/)).toBeVisible();
+    expect(within(details).getByText("Record details")).toBeVisible();
     await clickChoice(user, "No Further Action");
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
@@ -264,15 +266,19 @@ describe("Report Evidence Review protected contract", () => {
     await user.click(screen.getByRole("button", { name: "Next" }));
     await clickChoice(user, "Advisory Guidance");
 
+    await user.click(screen.getByRole("button", { name: "Browse advisories" }));
     expect(await screen.findByRole("radio", { name: /ADV-VALID-001/i })).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /ADV-DRAFT-001/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /ADV-RETIRED-001/i })).not.toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog", { name: "Advisory library" })).getByRole("button", { name: "Close" }));
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(reviewPayloads).toHaveLength(0);
     expect(screen.getByText(/Pick an advisory to send/i)).toBeInTheDocument();
 
+    await user.click(screen.getByRole("button", { name: "Browse advisories" }));
     await user.click(screen.getByRole("radio", { name: /ADV-VALID-001/i }));
+    await user.click(within(screen.getByRole("dialog", { name: "Advisory library" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
 

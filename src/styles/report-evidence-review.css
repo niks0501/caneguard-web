@@ -502,3 +502,51 @@
 .detail-request-form { display: grid; gap: var(--space-3); }
 .detail-request-form__fields { display: grid; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .detail-request-form__fields legend { margin-bottom: var(--space-2); padding: 0; color: var(--color-secondary-text); font-size: var(--text-body-sm); font-weight: 700; }
+
+.case-tour { position: fixed; inset: 0; z-index: 1000; }
+.case-tour__scrim { position: absolute; inset: 0; background: var(--color-scrim); }
+.case-tour__spotlight { position: fixed; border-radius: var(--radius-md); box-shadow: 0 0 0 3px var(--brand-gold), 0 0 0 200vmax var(--color-scrim); pointer-events: none; }
+.case-tour__card { position: fixed; z-index: 1; display: grid; gap: var(--space-3); padding: var(--space-4); color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border-strong); border-top: 3px solid var(--color-primary); border-radius: var(--radius-md); box-shadow: var(--shadow-floating); }
+.case-tour__card h2, .case-tour__card p { margin: 0; }
+.case-tour__progress, .case-tour__actions { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+.case-tour__progress { color: var(--color-secondary-text); font-size: var(--text-body-sm); font-weight: 700; }
+.case-tour__progress span:last-child, .case-tour__actions > div { display: flex; gap: var(--space-2); }
+.case-tour__progress i { display: block; width: 7px; height: 7px; border-radius: 50%; background: var(--color-border-strong); }
+.case-tour__progress i.is-current { width: 18px; border-radius: var(--radius-pill); background: var(--brand-gold); }
+
+.case-quick-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); margin-top: var(--space-3); }
+.case-quick-facts > div { display: grid; align-content: start; gap: var(--space-1); min-width: 0; padding: var(--space-2); background: var(--color-surface-soft); border-radius: var(--radius-case-inner); overflow-wrap: anywhere; }
+.case-quick-facts span { color: var(--color-secondary-text); font-size: var(--text-body-sm); }
+.case-photo-lightbox { display: block; max-width: 100%; max-height: 70vh; margin: auto; object-fit: contain; }
+.history-pager { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); }
+@media (max-width: 1179px), (max-height: 699px) {
+  .review-single-column { display: flex; flex-direction: column; }
+  .review-single-column > .review-decision-flow { position: static; }
+}
+@media (max-width: 760px) {
+  .case-quick-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1180px) and (min-height: 700px) {
+  .case-review-workspace { display: flex; flex-direction: column; height: calc(100dvh - 72px); overflow: hidden; padding-top: var(--space-2); padding-bottom: var(--space-2); }
+  .case-review-workspace .case-bar { flex-shrink: 0; gap: var(--space-1); margin: 0 0 var(--space-2); padding: var(--space-2) var(--space-3); }
+  .case-review-workspace .case-bar__row { gap: var(--space-2); }
+  .case-review-workspace .case-bar__jump { display: none; }
+  .case-review-workspace .case-bar__meta { gap: var(--space-1) var(--space-2); }
+  .case-review-workspace .case-bar__meta > span + span::before { margin-right: var(--space-2); }
+  .case-review-workspace .case-attention { flex-shrink: 0; }
+  .case-review-workspace .review-single-column { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr); }
+  .case-review-workspace .review-single-column > * { min-height: 0; }
+  .case-review-workspace .review-evidence__observations { gap: var(--space-2); }
+  .case-review-workspace .review-evidence__observations > section:first-child { padding: var(--space-2); }
+  .case-review-workspace .review-evidence > h2 { margin-bottom: var(--space-2); }
+  .case-review-workspace .review-decision-flow { display: flex; flex-direction: column; align-self: stretch; position: static; max-height: none; overflow: visible; padding: var(--space-3); }
+  .case-review-workspace .review-decision-flow .review-decision-controls { margin-top: auto; padding-top: var(--space-2); }
+  .case-review-workspace .review-actions__pills { gap: var(--space-2); }
+  .case-review-workspace .review-conditional-fields { gap: var(--space-2); margin-top: var(--space-2); }
+  .case-review-workspace .review-evidence__grid { gap: var(--space-3); }
+}
+.review-advisory-summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.follow-up-rounds__selector { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.case-attention { display: flex; align-items: center; flex-wrap: wrap; }
+.case-attention > .review-caution-line { margin: 0; font-weight: 600; }

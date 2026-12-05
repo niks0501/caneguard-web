@@ -5,6 +5,7 @@ import { ZodError } from "zod";
 import { ApiError } from "../../api/ApiError";
 import { routes } from "../../app/routes";
 import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
 import { SelectFilter, TextArea } from "../ui/FormControls";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 import { openDetailRequest } from "../../domain/detailRequests";
@@ -96,6 +97,8 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const [support, setSupport] = useState<"advisory" | "technical">("advisory");
   // Revisiting a case keeps the advisory it already carries.
   const [advisoryUuid, setAdvisoryUuid] = useState(report.advisory?.uuid ?? "");
+  const [advisoryOpen, setAdvisoryOpen] = useState(false);
+  const [previousNoteOpen, setPreviousNoteOpen] = useState(false);
   // Set when the server refuses the pick because someone removed it from the office library.
   const [advisoryUnavailable, setAdvisoryUnavailable] = useState<string | null>(null);
   const [inspectorUuid, setInspectorUuid] = useState(report.fieldValidationAssignment?.assignee.uuid ?? "");
@@ -107,6 +110,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   const [reopenError, setReopenError] = useState<string | null>(null);
   // Follow-up visit: hidden until the reviewer asks for it, saved atomically with the advisory.
   const [followUpOn, setFollowUpOn] = useState(false);
+  const [followUpOpen, setFollowUpOpen] = useState(false);
   const [followUpInspectorUuid, setFollowUpInspectorUuid] = useState("");
   const [followUpDate, setFollowUpDate] = useState("");
   const [closedConfirmed, setClosedConfirmed] = useState(false);
@@ -401,6 +405,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       if (removed) {
         // Another reviewer removed the advisory: drop the stale pick, reload the library, and return to the picker.
         setAdvisoryUnavailable(removed);
+        setAdvisoryOpen(true);
         setAdvisoryUuid("");
         mutation.reset();
         void advisories.refetch();
@@ -554,6 +559,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   };
 
   return <form ref={formRef} id="review-decision" inert={locked || undefined} data-locked={locked || undefined} data-state={formState} data-error-kind={formErrorKind} tabIndex={-1} aria-label="Report Evidence Review" className="review-decision-flow" noValidate onSubmit={(event) => { event.preventDefault(); if (step === "review") void confirm(); }}>
+    <DecisionStepper step={step} />
     {step === "action" ? <>
     <section className="review-card" aria-labelledby="choose-action-heading">
       <h2 id="choose-action-heading" ref={headingRef} tabIndex={-1}>Choose Action</h2>
@@ -615,21 +621,29 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
             <label><input type="radio" name="support-type" checked={support === "technical"} onChange={() => { setSupport("technical"); changed(); }} /> Technical Assistance</label>
           </fieldset>
           {support === "advisory" ? <>
-            <AdvisoryPicker advisories={validated} value={advisoryUuid} disabled={mutation.isPending}
-              loading={advisories.isPending} loadFailed={advisories.isError} onRefresh={() => advisories.refetch()}
-              invalid={showsError("advisory")} describedBy={showsError("advisory") ? "review-error-advisory" : undefined}
-              unavailableMessage={advisoryUnavailable}
-              onChange={(uuid) => { setAdvisoryUuid(uuid); setAdvisoryUnavailable(null); changed(); }} />{error("advisory")}
+            <div className="review-advisory-summary">
+              <span>{selectedAdvisory ? `${selectedAdvisory.code} - ${selectedAdvisory.title}` : "No advisory selected"}</span>
+              <Button type="button" variant="secondary" onClick={() => setAdvisoryOpen(true)}>Browse advisories</Button>
+            </div>
+            <Modal title="Advisory library" open={advisoryOpen} onClose={() => setAdvisoryOpen(false)}>
+              <AdvisoryPicker advisories={validated} value={advisoryUuid} disabled={mutation.isPending}
+                loading={advisories.isPending} loadFailed={advisories.isError} onRefresh={() => advisories.refetch()}
+                invalid={showsError("advisory")} describedBy={showsError("advisory") ? "review-error-advisory" : undefined}
+                unavailableMessage={advisoryUnavailable}
+                onChange={(uuid) => { setAdvisoryUuid(uuid); setAdvisoryUnavailable(null); changed(); }} />
+            </Modal>{error("advisory")}
           </> : null}
           <p>Current case state is preserved: {caseStateLabels[lifecycle.caseState]}.</p>
           {activeValidation ? <p role="status" data-testid="follow-up-active-note">
             A follow-up visit is already with {effectiveReport.fieldValidationAssignment?.assignee.name}. Reschedule or withdraw it from the case history before scheduling another.
           </p> : followUpAvailable ? <div className="follow-up-toggle">
             <label className="case-confirmation"><input type="checkbox" checked={followUpOn} disabled={mutation.isPending}
-              aria-expanded={followUpOn} aria-controls="follow-up-fields"
               onChange={(event) => { setFollowUpOn(event.target.checked); changed(); }} />
               <span>Schedule a follow-up visit</span></label>
-            {followUpOn ? <div id="follow-up-fields" className="follow-up-fields">
+            {followUpOn ? <>
+              <Button type="button" variant="secondary" onClick={() => setFollowUpOpen(true)}>Configure follow-up</Button>{error("followUp")}
+              <Modal title="Follow-up visit" open={followUpOpen} onClose={() => setFollowUpOpen(false)}>
+              <div id="follow-up-fields" className="follow-up-fields">
               <p className="follow-up-fields__lead">
                 Round {nextRoundNumber}: the inspector relays this advice, then revisits to check it worked. The case stays open and comes back to Needs Review when they report.
                 {effectiveReport.followUpCycle ? ` They are reminded ${describeLead(effectiveReport.followUpCycle.reminderLeadHours)} before the check-back date.` : ""}
@@ -656,26 +670,29 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
                     onChange={(event) => { setFollowUpDate(event.target.value); changed(); }} /></label>
                 <p className="follow-up-presets__hint">{followUpDate ? `Check back on ${formatCalendarDate(followUpDate)}.` : "Optional. With no date, no reminder is sent."}</p>
               </fieldset>
-              {error("followUp")}
-            </div> : null}
+              </div>
+              </Modal>
+            </> : null}
           </div> : null}
         </div> : null}
         {action === "close" ? <div className="review-subform">
           <p>Confirming this review will close the case.</p>
         </div> : null}
         {effectiveReport.reviewNotes?.trim() ? (
-          <div className="review-previous-note" role="note" aria-label="Previous review note">
-            <p className="review-previous-note__label">Previous review note (read-only)</p>
-            <p className="review-previous-note__body">{effectiveReport.reviewNotes}</p>
-            <p className="review-previous-note__hint">
-              Not copied into this review. Leave Review notes blank to keep it. A new note below becomes the current note, and earlier notes stay in the case history.
-            </p>
+          <div className="review-previous-note">
+            <Button type="button" variant="secondary" onClick={() => setPreviousNoteOpen(true)}>View previous note</Button>
+            <Modal title="Previous review note" open={previousNoteOpen} onClose={() => setPreviousNoteOpen(false)}>
+              <div role="note" aria-label="Previous review note">
+                <p>{effectiveReport.reviewNotes}</p>
+                <p>Leave Review notes blank to keep this note. Earlier notes remain in case history.</p>
+              </div>
+            </Modal>
           </div>
         ) : null}
         <TextArea label={action === "support" && support === "technical" ? "Technical Assistance details / Review notes" : "Review notes"}
           hint="Record treatment, pesticide, medicine, technical assistance, or other action details when applicable."
           placeholder="Describe the intervention or other action used, if applicable..."
-          value={notes} rows={4} maxLength={1000} aria-invalid={showsError("notes")}
+          value={notes} rows={3} maxLength={1000} aria-invalid={showsError("notes")}
           aria-describedby={showsError("notes") ? "review-error-notes" : undefined}
           onChange={(event) => { setNotes(event.target.value); changed(); }} />{error("notes")}
         <p className="review-note-count">{notes.length}/1,000</p>
@@ -764,7 +781,6 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
     </section>
     ) : null}
     <div className="review-decision-controls">
-      <DecisionStepper step={step} />
       <div className="review-step-actions">
         {step !== "action" ? <Button type="button" variant="secondary" disabled={mutation.isPending || saved} onClick={() => setStep(step === "details" ? "action" : "details")}>Back</Button> : null}
         {step === "review" ? <Button type="submit" disabled={!online || mutation.isPending || conflict || saved || expectedVersion === undefined || (action === "close" && !closedConfirmed)}>{mutation.isPending ? "Saving decision..." : "Confirm decision"}</Button>

@@ -115,6 +115,7 @@ function RoundBody({ report, round, locked }: { report: DiseaseReport; round: Fi
  */
 export function FollowUpRoundsHistory({ report, locked = false }: { report: DiseaseReport; locked?: boolean }) {
   const rounds = roundsOf(report);
+  const [selectedRound, setSelectedRound] = useState<string | null>(null);
   if (!rounds.length || !report.fieldValidationRounds) return null;
   const newestFirst = [...rounds].reverse();
   const court = ballInCourt(report);
@@ -141,15 +142,19 @@ export function FollowUpRoundsHistory({ report, locked = false }: { report: Dise
       {received && outcomeLabel ? <span className="summary-tag follow-up-outcome-tag">{outcomeLabel}</span> : null}
     </p>
     {received ? <p className="follow-up-rounds__prompt">Close the case if the advice worked, or send another round with new advice below.</p> : null}
+    <div className="follow-up-rounds__selector" role="group" aria-label="Visit rounds">
+      {newestFirst.map((round, index) => <button type="button" key={round.uuid} className="filter-chip"
+        aria-pressed={(selectedRound ?? latest.uuid) === round.uuid}
+        onClick={() => setSelectedRound(round.uuid)}>Round {round.roundNumber ?? rounds.length - index}</button>)}
+    </div>
     <ol className="follow-up-rounds__list">
       {newestFirst.map((round, index) => {
         const status = roundStatus(round);
         const number = round.roundNumber ?? rounds.length - index;
         const summary = `Round ${number} · ${roundStatusLabels[status]}${round.completion?.followUpOutcome ? ` · ${followUpOutcomeLabels[round.completion.followUpOutcome]}` : ""} · ${round.assignee.name}`;
-        return <li key={round.uuid} className="follow-up-round" data-status={status}>
-          {index === 0
-            ? <><h3 className="follow-up-round__title">{summary}</h3><RoundBody report={report} round={round} locked={locked} /></>
-            : <details><summary className="follow-up-round__summary">{summary}</summary><RoundBody report={report} round={round} locked={locked} /></details>}
+        const selected = newestFirst.some((item) => item.uuid === selectedRound) ? selectedRound : latest.uuid;
+        return <li key={round.uuid} className="follow-up-round" data-status={status} hidden={round.uuid !== selected}>
+          <h3 className="follow-up-round__title">{summary}</h3><RoundBody report={report} round={round} locked={locked} />
         </li>;
       })}
     </ol>

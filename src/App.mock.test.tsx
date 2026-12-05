@@ -1,20 +1,26 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-afterEach(() => {
+let AppProviders: typeof import("./app/AppProviders").AppProviders;
+let App: typeof import("./App").default;
+
+beforeAll(async () => {
+  vi.stubEnv("VITE_DATA_SOURCE", "mock");
+  [{ AppProviders }, { default: App }] = await Promise.all([
+    import("./app/AppProviders"),
+    import("./App"),
+  ]);
+});
+
+afterAll(() => {
   vi.unstubAllEnvs();
   vi.resetModules();
 });
 
 describe("mock data mode", () => {
   it("shows the public landing page at / with a way into the workspace", async () => {
-    vi.stubEnv("VITE_DATA_SOURCE", "mock");
     window.history.pushState({}, "", "/");
-    const [{ AppProviders }, { default: App }] = await Promise.all([
-      import("./app/AppProviders"),
-      import("./App"),
-    ]);
 
     render(
       <AppProviders>
@@ -35,12 +41,7 @@ describe("mock data mode", () => {
   });
 
   it("loads the dashboard as a protected route", async () => {
-    vi.stubEnv("VITE_DATA_SOURCE", "mock");
     window.history.pushState({}, "", "/dashboard");
-    const [{ AppProviders }, { default: App }] = await Promise.all([
-      import("./app/AppProviders"),
-      import("./App"),
-    ]);
 
     render(
       <AppProviders>
@@ -58,12 +59,7 @@ describe("mock data mode", () => {
   });
 
   it("loads the report queue and completes a review workflow", async () => {
-    vi.stubEnv("VITE_DATA_SOURCE", "mock");
     window.history.pushState({}, "", "/reports");
-    const [{ AppProviders }, { default: App }] = await Promise.all([
-      import("./app/AppProviders"),
-      import("./App"),
-    ]);
     const user = userEvent.setup();
 
     render(
@@ -85,6 +81,8 @@ describe("mock data mode", () => {
       }),
     ).toBeInTheDocument();
 
+    const guide = screen.queryByRole("dialog", { name: "Start with the photo and symptoms" });
+    if (guide) await user.click(within(guide).getByRole("button", { name: "Skip" }));
     await user.click(
       screen.getByRole("radio", { name: "Provide Advisory or Assistance" }),
     );

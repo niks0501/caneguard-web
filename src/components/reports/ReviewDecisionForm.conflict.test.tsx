@@ -35,7 +35,10 @@ function renderForm(report = base, onRefresh = vi.fn()) {
   return render(<MemoryRouter><ReviewDecisionForm report={report} onRefresh={onRefresh} /></MemoryRouter>);
 }
 async function pickAdvisory(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+  const library = screen.getByRole("dialog", { name: "Advisory library" });
+  await user.click(within(library).getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(within(library).getByRole("button", { name: "Close" }));
 }
 async function technical(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
@@ -138,7 +141,9 @@ describe("Progressive review resilience", () => {
     await user.click(screen.getByRole("button", { name: "Reload and discard my changes" }));
     rerender(<MemoryRouter><ReviewDecisionForm report={versionThree} onRefresh={onRefresh} /></MemoryRouter>);
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Version three notes.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View previous note" }));
+    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Version three notes.")).toBeVisible();
+    await user.click(within(screen.getByRole("dialog", { name: "Previous review note" })).getByRole("button", { name: "Close" }));
     expect(screen.getByRole("textbox")).toHaveValue("");
 
     await user.click(screen.getByRole("button", { name: "Back" }));
@@ -184,7 +189,9 @@ describe("Progressive review resilience", () => {
     expect(screen.queryByText(/The latest saved version could not be loaded/)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reload and discard my changes" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
-    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Version three notes.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View previous note" }));
+    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Version three notes.")).toBeVisible();
+    await user.click(within(screen.getByRole("dialog", { name: "Previous review note" })).getByRole("button", { name: "Close" }));
     expect(screen.getByRole("textbox")).toHaveValue("");
   });
 
@@ -201,7 +208,9 @@ describe("Progressive review resilience", () => {
     await user.click(await screen.findByRole("button", { name: "Reload and discard my changes" }));
     await user.click(screen.getByRole("button", { name: "Back" }));
 
-    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Updated by the other reviewer.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View previous note" }));
+    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Updated by the other reviewer.")).toBeVisible();
+    await user.click(within(screen.getByRole("dialog", { name: "Previous review note" })).getByRole("button", { name: "Close" }));
     expect(screen.getByRole("textbox")).toHaveValue("");
     expect(screen.queryByRole("radio", { name: "Technical Assistance" })).not.toBeInTheDocument();
     expect(save).toHaveBeenCalledTimes(1);
@@ -236,7 +245,9 @@ describe("Progressive review resilience", () => {
 
     expect(screen.getByRole("radio", { name: "Technical Assistance" })).toBeChecked();
     expect(screen.queryByRole("radiogroup", { name: "Advisory to send" })).not.toBeInTheDocument();
-    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Theirs")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View previous note" }));
+    expect(within(screen.getByRole("note", { name: "Previous review note" })).getByText("Theirs")).toBeVisible();
+    await user.click(within(screen.getByRole("dialog", { name: "Previous review note" })).getByRole("button", { name: "Close" }));
     expect(screen.getByRole("textbox")).toHaveValue("");
 
     await user.type(screen.getByRole("textbox"), "Follow-up technical guidance.");

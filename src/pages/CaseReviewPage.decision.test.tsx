@@ -183,7 +183,10 @@ const officeAdvisory = {
 async function chooseAdvisory(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
-  await user.click(screen.getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+  const library = screen.getByRole("dialog", { name: "Advisory library" });
+  await user.click(within(library).getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(within(library).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {

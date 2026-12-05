@@ -32,8 +32,9 @@ export function Modal({
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
-  const titleId = id ? `${id}-title` : "modal-title";
-  const descriptionId = id ? `${id}-description` : "modal-description";
+  const generatedId = React.useId();
+  const titleId = `${id ?? generatedId}-title`;
+  const descriptionId = `${id ?? generatedId}-description`;
 
   const handleClose = useCallback(() => {
     if (disabled) return;
@@ -91,6 +92,9 @@ export function Modal({
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // A nested dialog owns keyboard input until it closes.
+      const overlays = document.querySelectorAll(".modal-overlay");
+      if (panel?.closest(".modal-overlay") !== overlays[overlays.length - 1]) return;
       if (event.key === "Escape") {
         event.preventDefault();
         handleCloseRef.current();

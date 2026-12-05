@@ -145,7 +145,9 @@ const officeAdvisory = {
 async function chooseAdvisory(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
   await user.click(screen.getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(within(screen.getByRole("dialog", { name: "Advisory library" })).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {
@@ -195,10 +197,12 @@ describe("CaseReviewPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     const timeline = screen.getByRole("region", { name: "Case history" });
-    expect(within(timeline).getByText("Visit by")).toBeInTheDocument();
-    expect(within(timeline).getByText("Jul 22, 2026")).toBeInTheDocument();
-    expect(within(timeline).queryByText("Target visit")).not.toBeInTheDocument();
-    expect(within(timeline).queryByText("2026-07-22")).not.toBeInTheDocument();
+    fireEvent.click(within(timeline).getByRole("button", { name: /View Field validation details/ }));
+    const details = screen.getByRole("dialog", { name: "History details" });
+    expect(within(details).getByText("Visit by")).toBeInTheDocument();
+    expect(within(details).getByText("Jul 22, 2026")).toBeInTheDocument();
+    expect(within(details).queryByText("Target visit")).not.toBeInTheDocument();
+    expect(within(details).queryByText("2026-07-22")).not.toBeInTheDocument();
   });
 
   it("formats visit-date correction ranges without rewriting other case-history values", () => {
@@ -251,9 +255,15 @@ describe("CaseReviewPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     const timeline = screen.getByRole("region", { name: "Case history" });
-    expect(within(timeline).getByText("Jul 22, 2026 to Jul 23, 2026")).toBeInTheDocument();
-    expect(within(timeline).getByText("2026-07-22")).toBeInTheDocument();
-    expect(within(timeline).getByText("Owner 2026-07-22 to Owner Reyes")).toBeInTheDocument();
+    const detailButtons = within(timeline).getAllByRole("button", { name: /View .* details from/ });
+    fireEvent.click(detailButtons[0]);
+    expect(screen.getByRole("dialog", { name: "History details" })).toHaveTextContent("Jul 22, 2026 to Jul 23, 2026");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "History details" })).getByRole("button", { name: "Close" }));
+    fireEvent.click(detailButtons[1]);
+    expect(screen.getByRole("dialog", { name: "History details" })).toHaveTextContent("2026-07-22");
+    fireEvent.click(within(screen.getByRole("dialog", { name: "History details" })).getByRole("button", { name: "Close" }));
+    fireEvent.click(detailButtons[2]);
+    expect(screen.getByRole("dialog", { name: "History details" })).toHaveTextContent("Owner 2026-07-22 to Owner Reyes");
   });
 
   it("renders review events in the timeline when present", () => {
@@ -281,10 +291,12 @@ describe("CaseReviewPage", () => {
     fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     const timeline = screen.getByRole("region", { name: "Case history" });
     expect(within(timeline).getByText("Maria Santos")).toBeInTheDocument();
-    expect(within(timeline).getByText("Advisory provided")).toBeInTheDocument();
-    expect(within(timeline).getByText("Sugarcane Rust")).toBeInTheDocument();
-    expect(within(timeline).getByText("Verified")).toBeInTheDocument();
-    expect(within(timeline).getByText("Initial field observation confirmed leaf rust.")).toBeInTheDocument();
+    fireEvent.click(within(timeline).getByRole("button", { name: /View Review details/ }));
+    const details = screen.getByRole("dialog", { name: "History details" });
+    expect(within(details).getByText("Advisory provided")).toBeInTheDocument();
+    expect(within(details).getByText("Sugarcane Rust")).toBeInTheDocument();
+    expect(within(details).getByText("Verified")).toBeInTheDocument();
+    expect(within(details).getByText("Initial field observation confirmed leaf rust.")).toBeInTheDocument();
   });
 
   it("omits technical assistance from next-action selection while displaying it in historical review events", () => {
@@ -319,8 +331,10 @@ describe("CaseReviewPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     const timeline = screen.getByRole("region", { name: "Case history" });
-    expect(within(timeline).getByText("Technical assistance provided")).toBeInTheDocument();
-    expect(within(timeline).getByText("Provided technical assistance to the field contact.")).toBeInTheDocument();
+    fireEvent.click(within(timeline).getByRole("button", { name: /View Review details/ }));
+    const details = screen.getByRole("dialog", { name: "History details" });
+    expect(within(details).getByText("Technical assistance provided")).toBeInTheDocument();
+    expect(within(details).getByText("Provided technical assistance to the field contact.")).toBeInTheDocument();
   });
 
   it("keeps all three actions inline with one final confirmation", async () => {
@@ -491,6 +505,7 @@ describe("CaseReviewPage", () => {
           </Routes>
         </MemoryRouter>,
       );
+      await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
       const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByRole("link", { name: "View Field Map" })).toHaveAttribute(
         "href", `/monitoring?view=boundaries&report=${report.uuid}&boundary=7`,
@@ -511,6 +526,7 @@ describe("CaseReviewPage", () => {
     it("labels multiple plots and waiting confirmation", () => {
       withFields({ affectedFields: [plot(7, "2026-10-01T02:00:00.000Z"), plot(8, "2026-10-02T02:00:00.000Z")] });
       const { unmount } = renderPage();
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
       expect(screen.getByRole("link", { name: "View Field Map (2 plots)" })).toHaveAttribute(
         "href", `/monitoring?view=boundaries&report=${report.uuid}&boundary=8`,
       );
@@ -521,6 +537,7 @@ describe("CaseReviewPage", () => {
         inspectorAttachment: { clientUuid: "c", arrived: true, confirmed: false, boundary: waiting },
       });
       renderPage();
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
       expect(screen.getByRole("link", { name: "View Field Map (waiting confirmation)" })).toBeInTheDocument();
     });
 
@@ -530,6 +547,7 @@ describe("CaseReviewPage", () => {
         inspectorAttachment: { clientUuid: "c", arrived: false, confirmed: false, boundary: null },
       });
       const { unmount } = renderPage();
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
       const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByText("Field map syncing from phone")).toBeInTheDocument();
       expect(within(location).getByRole("link", { name: "View Field Map" }).getAttribute("href")).toBe(
@@ -538,6 +556,7 @@ describe("CaseReviewPage", () => {
       unmount();
       withFields({ affectedFields: [], inspectorAttachment: undefined });
       renderPage();
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
       const none = screen.getByRole("region", { name: "Place" });
       expect(within(none).queryByText("Field map syncing from phone")).not.toBeInTheDocument();
       expect(within(none).getByRole("link", { name: "View Field Map" }).getAttribute("href")).not.toContain("boundary=");

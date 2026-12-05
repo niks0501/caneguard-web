@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -154,6 +154,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
       affectedPortionMeasurement: undefined,
     } as typeof baseReport);
 
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
     const crop = screen.getByRole("region", { name: "Crop" });
     expect(within(crop).getByText("Crop age")).toBeInTheDocument();
     expect(within(crop).queryByText("Cane class")).not.toBeInTheDocument();
@@ -194,12 +195,13 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
       fieldNotes: "Leaves yellowing near the canal.",
     } as typeof baseReport);
 
-    const evidence = screen.getByRole("region", { name: "Evidence Summary" });
+    expect(screen.getByRole("region", { name: "Evidence Summary" })).toHaveTextContent("Juan Dela Cruz");
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    const evidence = screen.getByRole("region", { name: "Details and farmer" });
     const groups = ["Place", "Farm", "Crop", "Damage"].map((name) => within(evidence).getByRole("region", { name }));
     groups.forEach((group, index) => {
       if (index > 0) expect(groups[index - 1].compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
-    expect(within(groups[1]).getByText("Juan Dela Cruz")).toBeInTheDocument();
     expect(within(groups[1]).getByText("Not provided: farm reference")).toBeInTheDocument();
     expect(within(groups[3]).getByText(/12.5 ha/)).toBeInTheDocument();
 
@@ -332,11 +334,10 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
     renderPage({ ...baseReport, aerialAnalyses: [] });
 
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs.slice(0, 3)).toEqual(["Photo1", "Aerial0", "Field map0"]);
-    expect(tabs[3]).toMatch(/^History\d+$/);
-    expect(screen.getByRole("tab", { name: /Photo/ })).toHaveAttribute("aria-selected", "true");
-    // The photo and its AI disclaimer share the default tab.
-    const photoPanel = screen.getByRole("tabpanel", { name: /^Photo/ });
+    expect(tabs.slice(0, 4)).toEqual(["Evidence1", "Details & Farmer0", "Aerial0", "Field map0"]);
+    expect(tabs[4]).toMatch(/^History\d+$/);
+    expect(screen.getByRole("tab", { name: /^Evidence/ })).toHaveAttribute("aria-selected", "true");
+    const photoPanel = screen.getByRole("tabpanel", { name: /^Evidence/ });
     expect(within(photoPanel).getByRole("heading", { name: "Submitted photo" })).toBeInTheDocument();
     expect(within(photoPanel).getByText(/Decision support, not a diagnosis/)).toBeInTheDocument();
 
@@ -379,11 +380,11 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
     renderPage({ ...baseReport, aerialAnalyses: undefined });
 
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Photo1", "Field map0", expect.stringMatching(/^History\d+$/)]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Evidence1", "Details & Farmer0", "Field map0", expect.stringMatching(/^History\d+$/)]);
     expect(screen.queryByRole("tab", { name: /Aerial/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("tab", { name: /Photo/ }));
-    await user.keyboard("{ArrowRight}");
+    await user.click(screen.getByRole("tab", { name: /^Evidence/ }));
+    await user.keyboard("{ArrowRight}{ArrowRight}");
     expect(screen.getByRole("tab", { name: /Field map/ })).toHaveAttribute("aria-selected", "true");
   });
 
@@ -405,14 +406,14 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
       </MemoryRouter>,
     );
 
-    const photoTab = screen.getByRole("tab", { name: /Photo/ });
+    const photoTab = screen.getByRole("tab", { name: /^Evidence/ });
     expect(screen.queryByRole("tab", { name: /Aerial/ })).not.toBeInTheDocument();
     expect(photoTab).toHaveAttribute("aria-selected", "true");
     expect(photoTab).toHaveAttribute("tabindex", "0");
-    expect(screen.getByRole("tabpanel", { name: /^Photo/ })).toBeVisible();
+    expect(screen.getByRole("tabpanel", { name: /^Evidence/ })).toBeVisible();
 
     await user.click(photoTab);
-    await user.keyboard("{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}");
     expect(screen.getByRole("tab", { name: /Field map/ })).toHaveAttribute("aria-selected", "true");
   });
 

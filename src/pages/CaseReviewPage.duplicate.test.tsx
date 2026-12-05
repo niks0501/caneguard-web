@@ -222,6 +222,10 @@ function renderPage() {
   );
 }
 
+async function openMatches(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: /\d+ possible duplicates?/ }));
+}
+
 const officeAdvisory = {
   uuid: "office-advisory-001", code: "ADV-OFFICE-OPS-001", title: "Document and monitor affected rows",
   content: "Mark the affected rows and record the date and visible changes.", status: "validated" as const,
@@ -250,16 +254,16 @@ describe("CaseReviewPage", () => {
     withNearbyMatches();
     renderPage();
 
+    const attention = screen.getByRole("region", { name: "Case cautions" });
+    const decision = screen.getByRole("form", { name: "Report Evidence Review" });
+    expect(attention.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await openMatches(user);
     const strip = screen.getByRole("region", { name: /1 similar case reported nearby within 72 hours/i });
     expect(strip).toHaveTextContent("CG-2026-0002");
     expect(strip).toHaveTextContent("24 m away");
     expect(strip).toHaveTextContent("Possible Rust");
     expect(strip).toHaveTextContent("Lumbangan");
     expect(strip).toHaveTextContent("Jul 20, 2026, 6:00 PM");
-    // The strip sits above the evidence and the decision form.
-    const decision = screen.getByRole("form", { name: "Report Evidence Review" });
-    expect(strip.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
     await user.click(within(strip).getByRole("button", { name: "Compare & link duplicate" }));
 
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
@@ -282,6 +286,7 @@ describe("CaseReviewPage", () => {
     const user = userEvent.setup({ delay: null });
     withNearbyMatches();
     renderPage();
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
 
@@ -298,6 +303,7 @@ describe("CaseReviewPage", () => {
     withNearbyMatches();
     renderPage();
 
+    await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Not a duplicate" }));
 
     expect(screen.queryByRole("region", { name: /similar case/i })).not.toBeInTheDocument();
@@ -313,6 +319,7 @@ describe("CaseReviewPage", () => {
     withNearbyMatches();
     renderPage();
 
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
     await user.type(
@@ -339,6 +346,7 @@ describe("CaseReviewPage", () => {
     withNearbyMatches();
     renderPage();
 
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
     await user.click(within(modal).getByRole("checkbox", { name: "Also close this duplicate case" }));
@@ -363,7 +371,9 @@ describe("CaseReviewPage", () => {
     ]);
     renderPage();
 
+    await openMatches(user);
     expect(screen.getByRole("region", { name: /2 similar cases reported nearby/i })).toHaveTextContent("+1 more");
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
     expect(within(modal).getByRole("radio", { name: /CG-2026-0002/ })).toBeChecked();
@@ -495,6 +505,7 @@ describe("CaseReviewPage", () => {
     );
     renderPage();
 
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
 
@@ -513,6 +524,7 @@ describe("CaseReviewPage", () => {
     );
     renderPage();
 
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     await user.click(within(screen.getByRole("dialog", { name: "Compare with original case" })).getByRole("button", { name: "Refresh case" }));
 
@@ -524,6 +536,7 @@ describe("CaseReviewPage", () => {
     withNearbyMatches();
     renderPage();
 
+    await openMatches(user);
     const compare = screen.getByRole("button", { name: "Compare & link duplicate" });
     await user.click(compare);
     expect(screen.getByRole("dialog", { name: "Compare with original case" })).toBeInTheDocument();
@@ -537,6 +550,7 @@ describe("CaseReviewPage", () => {
     const user = userEvent.setup({ delay: null });
     withNearbyMatches();
     renderPage();
+    if (!screen.queryByRole("dialog", { name: /possible duplicates?/ })) await openMatches(user);
     await user.click(screen.getByRole("button", { name: "Compare & link duplicate" }));
     const modal = screen.getByRole("dialog", { name: "Compare with original case" });
 
@@ -558,6 +572,10 @@ describe("CaseReviewPage", () => {
     withLinkage();
     renderPage();
 
+    const attention = screen.getByRole("region", { name: "Case cautions" });
+    const decision = screen.getByRole("form", { name: "Report Evidence Review" });
+    expect(attention.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(within(attention).getByRole("button", { name: "Marked duplicate" }));
     const banner = screen.getByRole("status", { name: /Marked as duplicate of CG-2026-0002/ });
     expect(within(banner).getByRole("link", { name: "CG-2026-0002" })).toHaveAttribute("href", "/reports/original-report");
     expect(banner).toHaveTextContent("Linked by Maria Reviewer · Jul 20, 2026, 7:00 PM");
@@ -567,22 +585,19 @@ describe("CaseReviewPage", () => {
     expect(screen.queryByRole("region", { name: /similar case/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mark as duplicate of an existing case/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Linked as a possible duplicate")).not.toBeInTheDocument();
-    const decision = screen.getByRole("form", { name: "Report Evidence Review" });
-    expect(banner.compareDocumentPosition(decision) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-
     await user.click(within(banner).getByRole("button", { name: "Remove duplicate link" }));
 
     expect(mutateAsync).toHaveBeenCalledWith({ expectedVersion: report.reviewVersion });
     expect(await screen.findByText(/Duplicate link removed\. The submitted record remains preserved/)).toBeInTheDocument();
   });
 
-  it("explains a failed link removal inside the banner", () => {
+  it("explains a failed link removal inside the banner", async () => {
     withLinkage();
     vi.mocked(useUnlinkDuplicateReport).mockReturnValue(
       duplicateUnlinkMutationResult({ error: new ApiError("Blocked", { status: 422 }), isError: true }),
     );
     renderPage();
-
+    await userEvent.click(screen.getByRole("button", { name: "Marked duplicate" }));
     expect(screen.getByRole("alert")).toHaveTextContent(/cannot be removed while the case is closed or its field visit is completed/i);
   });
 
@@ -595,6 +610,7 @@ describe("CaseReviewPage", () => {
     withBlockedReason(reason);
     renderPage();
 
+    await openMatches(user);
     const strip = screen.getByRole("region", { name: /similar case/i });
     expect(within(strip).getByRole("button", { name: "Compare & link duplicate" })).toBeDisabled();
     expect(strip).toHaveTextContent(message);
@@ -617,9 +633,10 @@ describe("CaseReviewPage", () => {
     expect(screen.getByRole("button", { name: /Mark as duplicate of an existing case/ })).toBeDisabled();
   });
 
-  it("disables removing a link once the case is closed", () => {
+  it("disables removing a link once the case is closed", async () => {
     withLinkage({ linkBlockedReason: "closed" });
     renderPage();
+    await userEvent.click(screen.getByRole("button", { name: "Marked duplicate" }));
 
     expect(screen.getByRole("button", { name: "Remove duplicate link" })).toBeDisabled();
     expect(screen.getByRole("status", { name: /Marked as duplicate/ })).toHaveTextContent(/This case is closed\. Reopen it to change duplicate links/);
@@ -651,6 +668,7 @@ describe("CaseReviewPage", () => {
     );
     renderPage();
 
+    await user.click(screen.getByRole("button", { name: "Marked duplicate" }));
     await user.click(screen.getByRole("button", { name: "Remove duplicate link" }));
 
     expect(mutateAsync).toHaveBeenCalledWith({ expectedVersion: report.reviewVersion });

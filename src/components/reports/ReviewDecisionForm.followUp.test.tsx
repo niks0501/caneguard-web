@@ -38,7 +38,10 @@ function renderForm(report: DiseaseReport = base, onRefresh = vi.fn()) {
 async function toDetails(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
-  await user.click(screen.getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+  const library = screen.getByRole("dialog", { name: "Advisory library" });
+  await user.click(within(library).getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(within(library).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {
@@ -64,9 +67,11 @@ describe("Schedule a follow-up visit", () => {
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
 
+    await user.click(screen.getByRole("button", { name: "Configure follow-up" }));
     expect(screen.getByLabelText("Follow-up inspector")).toHaveValue(reporter.uuid);
     await user.click(screen.getByRole("button", { name: "+14 days" }));
     expect(screen.getByRole("button", { name: "+14 days" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(screen.getByRole("dialog", { name: "Follow-up visit" })).getByRole("button", { name: "Close" }));
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByRole("region", { name: "Review Summary" })).toHaveTextContent(/Round 1 · Original Reporter/);
@@ -87,7 +92,9 @@ describe("Schedule a follow-up visit", () => {
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
+    await user.click(screen.getByRole("button", { name: "Configure follow-up" }));
     await user.selectOptions(screen.getByLabelText("Follow-up inspector"), other.uuid);
+    await user.click(within(screen.getByRole("dialog", { name: "Follow-up visit" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
@@ -99,9 +106,11 @@ describe("Schedule a follow-up visit", () => {
     renderForm();
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
+    await user.click(screen.getByRole("button", { name: "Configure follow-up" }));
     const date = screen.getByLabelText("Custom date");
     await user.clear(date);
     await user.type(date, "2020-01-01");
+    await user.click(within(screen.getByRole("dialog", { name: "Follow-up visit" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.queryByRole("button", { name: "Confirm decision" })).not.toBeInTheDocument();
     expect(save).not.toHaveBeenCalled();
@@ -144,8 +153,10 @@ describe("Follow-up fields in a concurrent-edit conflict", () => {
     renderForm(base, vi.fn().mockResolvedValue({ data: latestReport }));
     await toDetails(user);
     await user.click(screen.getByRole("checkbox", { name: "Schedule a follow-up visit" }));
+    await user.click(screen.getByRole("button", { name: "Configure follow-up" }));
     await user.selectOptions(screen.getByLabelText("Follow-up inspector"), other.uuid);
     await user.click(screen.getByRole("button", { name: "+14 days" }));
+    await user.click(within(screen.getByRole("dialog", { name: "Follow-up visit" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     return screen.findByRole("table", { name: "Fields that changed on the server" });
