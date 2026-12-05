@@ -2,7 +2,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const DEFAULT_MOCK_REPORT_ID = "00000000-0000-4000-8000-000000000001";
@@ -150,11 +150,11 @@ export function resolveBrowserExecutable({
 
   const fileCandidates = platform === "win32"
     ? [
-        join(env?.["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
-        join(env?.ProgramFiles || "C:\\Program Files", "Microsoft", "Edge", "Application", "msedge.exe"),
-        join(env?.ProgramFiles || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
-        join(env?.["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
-        join(env?.LocalAppData || "", "Google", "Chrome", "Application", "chrome.exe"),
+        win32.join(env?.["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Microsoft", "Edge", "Application", "msedge.exe"),
+        win32.join(env?.ProgramFiles || "C:\\Program Files", "Microsoft", "Edge", "Application", "msedge.exe"),
+        win32.join(env?.ProgramFiles || "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe"),
+        win32.join(env?.["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Google", "Chrome", "Application", "chrome.exe"),
+        env?.LocalAppData ? win32.join(env.LocalAppData, "Google", "Chrome", "Application", "chrome.exe") : "",
       ]
     : platform === "darwin"
       ? [
