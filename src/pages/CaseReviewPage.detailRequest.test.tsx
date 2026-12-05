@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -71,13 +71,15 @@ function queryResult(reportData = baseReport) {
 
 function renderPage(reportData = baseReport) {
   vi.mocked(useReport).mockReturnValue(queryResult(reportData));
-  return render(
+  const result = render(
     <MemoryRouter initialEntries={[`/reports/${reportData.uuid}`]}>
       <Routes>
         <Route path="/reports/:reportId" element={<CaseReviewPage />} />
       </Routes>
     </MemoryRouter>,
   );
+  fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+  return result;
 }
 
 function mockAffectedFieldHooks() {

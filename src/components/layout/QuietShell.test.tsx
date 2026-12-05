@@ -71,12 +71,8 @@ describe("breadcrumbs", () => {
     expect(within(nav!).getByText("Field visits")).toHaveAttribute("aria-current", "page");
   });
 
-  it("links the section and names the case on a case route", () => {
-    const nav = trail("/reports/6f1c9c7e-8f2a-4c1b-9f6d-1a2b3c4d5e6f");
-    expect(within(nav!).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Home", "Cases", "This case"]);
-    expect(within(nav!).getByRole("link", { name: "Cases" })).toHaveAttribute("href", "/reports");
-    expect(within(nav!).getByText("This case")).toHaveAttribute("aria-current", "page");
-    expect(within(nav!).getByRole("link", { name: "Home" })).toHaveAttribute("href", "/dashboard");
+  it("omits the duplicate breadcrumb on case review", () => {
+    expect(trail("/reports/6f1c9c7e-8f2a-4c1b-9f6d-1a2b3c4d5e6f")).toBeNull();
   });
 });
 

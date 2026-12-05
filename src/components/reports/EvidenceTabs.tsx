@@ -13,10 +13,10 @@ export interface EvidenceTab {
  * Case evidence tabs. Every panel stays mounted and is only hidden, so an
  * unsaved boundary edit or an aerial upload in progress survives a tab switch.
  */
-export function EvidenceTabs({ tabs, label }: { tabs: readonly EvidenceTab[]; label: string }) {
+export function EvidenceTabs({ tabs, label, initialTab }: { tabs: readonly EvidenceTab[]; label: string; initialTab?: string }) {
   const idPrefix = useId();
   const listRef = useRef<HTMLDivElement | null>(null);
-  const [selectedId, setSelectedId] = useState(tabs.find((tab) => !tab.disabled)?.id);
+  const [selectedId, setSelectedId] = useState(() => tabs.find((tab) => tab.id === initialTab && !tab.disabled)?.id ?? tabs.find((tab) => !tab.disabled)?.id);
   const foundIndex = tabs.findIndex((tab) => tab.id === selectedId);
   const selectedIndex = foundIndex === -1 || tabs[foundIndex].disabled
     ? tabs.findIndex((tab) => !tab.disabled)

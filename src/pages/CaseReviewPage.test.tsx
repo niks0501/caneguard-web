@@ -187,7 +187,10 @@ const officeAdvisory = {
 async function chooseAdvisory(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
-  await user.click(screen.getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+  const library = screen.getByRole("dialog", { name: "Advisory library" });
+  await user.click(within(library).getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(within(library).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {
@@ -234,7 +237,9 @@ describe("CaseReviewPage", () => {
       <Route path="/reports" element={<output data-testid="left-case">queue</output>} />
     </Routes></MemoryRouter>);
 
+    await user.click(screen.getByRole("button", { name: "Handoff note" }));
     expect(screen.getByTestId("review-handoff-banner")).toHaveTextContent("Maria Reviewer stepped away at 2:14 PM: Photos checked.");
+    await user.click(within(screen.getByRole("dialog", { name: "Handoff note" })).getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Step away" }));
     await user.type(screen.getByLabelText("Note for the next reviewer"), "Waiting on the field contact.");
@@ -396,7 +401,8 @@ describe("CaseReviewPage", () => {
     const save = vi.fn().mockResolvedValue(report);
     vi.mocked(useUpdateReportReview).mockReturnValue(mutationResult({ mutateAsync: save }));
     renderPage();
-    expect(screen.getByRole("heading", { name: "Expert referral (historical)" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    expect(screen.getByRole("heading", { name: "Expert referral (historical)" })).toBeVisible();
     expect(screen.queryByRole("radio", { name: /Refer to expert/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Record expert response")).not.toBeInTheDocument();
     expect(screen.queryByText("Request expert input")).not.toBeInTheDocument();
@@ -457,7 +463,8 @@ describe("CaseReviewPage", () => {
 
     await chooseAdvisory(user);
 
-    const modal = screen.getByRole("form", { name: "Report Evidence Review" });
+    await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+    const modal = screen.getByRole("dialog", { name: "Advisory library" });
     const advisories = within(modal).getByRole("radiogroup", { name: "Advisory to send" });
     expect(within(advisories).getAllByRole("radio").map((radio) => radio.closest("label")?.textContent)).toEqual([
       "Document and monitor affected rowsADV-OFFICE-OPS-001",

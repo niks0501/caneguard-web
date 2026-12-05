@@ -30,6 +30,8 @@ import { ReviewHandoffPanel } from "../components/reports/ReviewHandoffPanel";
 import { BackLink } from "../components/layout/BackLink";
 import { CaseAttentionStrip, type CaseAttentionItem } from "../components/reports/CaseAttentionStrip";
 import { CaseMoreMenu } from "../components/reports/CaseMoreMenu";
+import { CaseReviewTour } from "../components/reports/CaseReviewTour";
+import { hasSeenCaseReviewTour, markCaseReviewTourSeen } from "./caseReviewTour";
 import { CropFactsGroup, FactGroup, type FactField } from "../components/reports/CaseFactGroups";
 import { summarizeCaseFieldMaps } from "../components/boundaries/fieldMapFreshness";
 import { createReturnContext, withReturnContext } from "../components/navigation/mapNavigationContext";
@@ -578,8 +580,13 @@ function CaseReviewContent() {
   const [imageLoadFailed, setImageLoadFailed] = useState(false);
   const [imageRetry, setImageRetry] = useState(0);
   const [historyFilter, setHistoryFilter] = useState<"all" | CaseHistoryEntryType>("all");
+  const [historyPageState, setHistoryPageState] = useState({ filter: "all" as "all" | CaseHistoryEntryType, page: 0 });
+  const [historyEntry, setHistoryEntry] = useState<CaseHistoryEntry | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [askReporterOpen, setAskReporterOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const viewer = use(AuthContext)?.user;
+  const [tourOpen, setTourOpen] = useState(() => viewer ? !hasSeenCaseReviewTour(viewer.uuid) : false);
   const reportQuery = useReport(reportId);
   const possibleMatchesQuery = usePossibleRecentMatches(reportId);
   const reviewMutation = useUpdateReportReview(reportId);
@@ -587,7 +594,7 @@ function CaseReviewContent() {
   const { mutate: openCase } = openCaseMutation;
   const openedCaseIds = useRef<Set<string>>(new Set());
   const report = reportQuery.data;
-  const isAdmin = use(AuthContext)?.user?.role === "admin";
+  const isAdmin = viewer?.role === "admin";
   const confirmLeave = useConfirmUnsavedLeave();
   const reviewClaim = useReviewClaim(report?.uuid, report !== undefined && report !== null);
   const claimHolder = report?.reviewClaim && !report.reviewClaim.heldByMe ? report.reviewClaim : null;
@@ -607,6 +614,9 @@ function CaseReviewContent() {
   const visibleHistory = historyFilter === "all"
     ? visibleHistoryEntries
     : visibleHistoryEntries.filter((entry) => entry.type === historyFilter);
+
+  const historyPageCount = Math.max(1, Math.ceil(visibleHistory.length / 4));
+  const historyPage = historyPageState.filter === historyFilter ? Math.min(historyPageState.page, historyPageCount - 1) : 0;
 
   const historyCounts = {
     all: visibleHistoryEntries.length,
@@ -856,7 +866,6 @@ function CaseReviewContent() {
   const waitingRequest = openDetailRequest(report);
   const askAllowed = canAskReporter(report, reviewLocked);
   const farmFields: FactField[] = [
-    { label: "Farmer or farm owner", short: "farmer or owner", value: report.farmerOrFarmOwnerName ?? null },
     { label: "Farm reference", short: "farm reference", value: report.farmReference ?? null },
   ];
   const placeFields: FactField[] = [
@@ -952,6 +961,7 @@ function CaseReviewContent() {
                     <ImagePendingState status={report.imageStatus} />
                   )}
                 </div>
+                {report.imageStatus === "available" && report.imageUrl && !imageLoadFailed ? <Button type="button" variant="secondary" onClick={() => setPhotoOpen(true)}>Expand photo</Button> : null}
                 {imageLoadFailed ? (
                   <div className="image-load-error" role="alert">
                     <span>Image could not be loaded.</span>
@@ -993,6 +1003,16 @@ function CaseReviewContent() {
               </section>
             </div>
           </div>
+          <div className="case-quick-facts" aria-label="Case facts">
+            <div><span>Place</span><strong>{humanLocationFor(report)}</strong><Link to={routes.fieldMapForCase(report.uuid, caseFieldMaps.primaryBoundaryId)} state={caseReturnState}>Map</Link></div>
+            <div><span>Farmer</span><strong>{report.farmerOrFarmOwnerName || "Not provided"}</strong></div>
+            <div><span>Crop</span><strong>{report.sugarcaneVariety || "Not provided"}</strong></div>
+            <div><span>Damage</span><strong>{damageFields.find((field) => field.short === "affected portion")?.value ?? "Not provided"}</strong></div>
+          </div>
+        </section>
+  );
+  const detailsPanel = (
+    <section className="review-card review-evidence" aria-label="Details and farmer">
           <div className="review-evidence__facts">
             <FactGroup title="Place" fields={placeFields}>
               <div className="case-location">
@@ -1058,6 +1078,8 @@ function CaseReviewContent() {
               </dl>
             </section>
           </details>
+          <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} locked={reviewLocked} />
+          <HistoricalReferralPanel report={report} />
         </section>
   );
   const boundaryPanel = boundaryOpen || hasBoundaryEvidence ? (
@@ -1158,7 +1180,7 @@ function CaseReviewContent() {
                     </p>
                   ) : visibleHistory.length > 0 ? (
                     <ol className="timeline-list">
-                      {visibleHistory.map((entry) => (
+                      {visibleHistory.slice(historyPage * 4, historyPage * 4 + 4).map((entry) => (
                         <li key={entry.id} className={`timeline-item timeline-item--${entry.type}`}>
                           <div className="timeline-item__header">
                             <span className="timeline-item__badge">{entry.typeLabel}</span>
@@ -1167,16 +1189,7 @@ function CaseReviewContent() {
                               {formatDateTime(entry.timestamp)}
                             </time>
                           </div>
-                          <dl className="timeline-item__details">
-                            {entry.fields.map((field) => (
-                              <DetailField label={field.label} key={field.label}>
-                                {field.value}
-                              </DetailField>
-                            ))}
-                            {entry.notes ? (
-                              <DetailField label="Notes"><ClampedText text={entry.notes} /></DetailField>
-                            ) : null}
-                          </dl>
+                          <Button type="button" variant="quiet" aria-label={`View ${entry.typeLabel} details from ${entry.actor} on ${formatDateTime(entry.timestamp)}`} onClick={() => setHistoryEntry(entry)}>View details</Button>
                         </li>
                       ))}
                     </ol>
@@ -1187,10 +1200,46 @@ function CaseReviewContent() {
                         : `No prior ${historyFilter.replaceAll("_", " ")} events recorded.`}
                     </p>
                   )}
+                  {historyPageCount > 1 ? <nav aria-label="Case history pages" className="history-pager">
+                    <Button type="button" variant="secondary" disabled={historyPage === 0} onClick={() => setHistoryPageState({ filter: historyFilter, page: historyPage - 1 })}>Previous</Button>
+                    <span>Page {historyPage + 1} of {historyPageCount}</span>
+                    <Button type="button" variant="secondary" disabled={historyPage === historyPageCount - 1} onClick={() => setHistoryPageState({ filter: historyFilter, page: historyPage + 1 })}>Next</Button>
+                  </nav> : null}
                 </section>
   );
+  const visitsPanel = (<>
+                {report.fieldValidationAssignment?.completion && !report.fieldValidationRounds?.length ? (
+                  <section
+                    className="review-card field-validation-evidence-card"
+                    aria-labelledby="field-validation-evidence-heading"
+                  >
+                    <div className="section-heading">
+                      <div>
+                        <span className="summary-tag">Field validation</span>
+                        <h2 id="field-validation-evidence-heading">Completed field validation</h2>
+                      </div>
+                      <ClipboardList aria-hidden="true" />
+                    </div>
+                    <p className="authority-classification-help">
+                      This submitted field evidence is read-only here and does not verify or close the case.
+                    </p>
+                    <div className="field-validation-action-evidence" aria-label="Action Taken evidence">
+                      <p className="field-validation-action-evidence__title">Action Taken evidence</p>
+                      <DetailField label="Action taken">
+                        {report.fieldValidationAssignment.completion.actionTaken}
+                      </DetailField>
+                    </div>
+                    <BeforeAfterPanels report={report} completion={report.fieldValidationAssignment.completion} />
+                  </section>
+                ) : null}
+
+        <FollowUpRoundsHistory report={report} locked={reviewLocked} />
+
+  </>);
   const evidenceTabs: EvidenceTab[] = [
-    { id: "photo", label: "Photo", icon: <ImageIcon aria-hidden="true" />, count: report.imageStatus === "available" ? 1 : 0, panel: photoPanel },
+    { id: "photo", label: "Evidence", icon: <ImageIcon aria-hidden="true" />, count: report.imageStatus === "available" ? 1 : 0, panel: photoPanel },
+    { id: "details", label: "Details & Farmer", icon: <ClipboardList aria-hidden="true" />, count: 0, panel: detailsPanel },
+    ...((report.fieldValidationRounds?.length || report.fieldValidationAssignment?.completion) ? [{ id: "visits", label: "Visits", icon: <ClipboardList aria-hidden="true" />, count: report.fieldValidationRounds?.length ?? 1, panel: visitsPanel }] : []),
     ...(report.aerialAnalyses !== undefined
       ? [{
           id: "aerial",
@@ -1268,6 +1317,7 @@ function CaseReviewContent() {
     attentionItems.push({
       id: "handoff",
       chip: "Handoff note",
+      summary: `${report.reviewHandoff.by?.name ?? "A reviewer"} stepped away at ${formatClockTime(report.reviewHandoff.at)}.`,
       content: (
         <div className="detail-refresh-warning" role="status" data-testid="review-handoff-banner">
           <span>
@@ -1310,6 +1360,7 @@ function CaseReviewContent() {
     attentionItems.push({
       id: "cautions",
       chip: `${cautions.length} ${cautions.length === 1 ? "caution" : "cautions"}`,
+      summary: cautionSummary,
       content: (
         <div className="review-status-chips">
           <p className="review-caution-line" title={cautionSummary} role="status">
@@ -1329,7 +1380,7 @@ function CaseReviewContent() {
   }
 
   return (
-    <PageContent>
+    <PageContent className="case-review-workspace">
       <header className="case-bar">
         <div className="case-bar__row">
           <BackLink
@@ -1352,9 +1403,11 @@ function CaseReviewContent() {
                 ...(queueContext.snapshotTruncated ? { snapshotTruncated: true } : {}),
               } }}>Next case <span aria-hidden="true">→</span></Link>
             ) : null}
-            {awaitingDecision ? <NeedsDecisionBanner targetId="review-decision" compact /> : null}
+            {awaitingDecision ? <span className="case-bar__jump"><NeedsDecisionBanner targetId="review-decision" compact /></span> : null}
+            {workflowStatus !== "resolved" ? <Button type="button" variant="secondary" onClick={() => setTourOpen(true)}>? Guide</Button> : null}
             <CaseMoreMenu
               items={[
+                ...(workflowStatus !== "resolved" ? [{ key: "guide", label: "Quick tour", onSelect: () => setTourOpen(true) }] : []),
                 ...(!reviewLocked
                   ? [{ key: "handoff", label: "Step away", onSelect: () => setHandoffOpen(true), icon: <LogOut aria-hidden="true" /> }]
                   : []),
@@ -1406,36 +1459,8 @@ function CaseReviewContent() {
 
       {/* 4. Reading order: photo, Possible Condition, field report, office decision, history */}
       <div className="review-single-column">
-        <EvidenceTabs label="Case evidence" tabs={evidenceTabs} />
+        <EvidenceTabs key={`evidence-${report.uuid}`} label="Case evidence" tabs={evidenceTabs} initialTab={report.followUpCycle?.followUpReceived || (!report.fieldValidationRounds?.length && report.fieldValidationAssignment?.completion) ? "visits" : undefined} />
 
-                {report.fieldValidationAssignment?.completion && !report.fieldValidationRounds ? (
-                  <section
-                    className="review-card field-validation-evidence-card"
-                    aria-labelledby="field-validation-evidence-heading"
-                  >
-                    <div className="section-heading">
-                      <div>
-                        <span className="summary-tag">Field validation</span>
-                        <h2 id="field-validation-evidence-heading">Completed field validation</h2>
-                      </div>
-                      <ClipboardList aria-hidden="true" />
-                    </div>
-                    <p className="authority-classification-help">
-                      This submitted field evidence is read-only here and does not verify or close the case.
-                    </p>
-                    <div className="field-validation-action-evidence" aria-label="Action Taken evidence">
-                      <p className="field-validation-action-evidence__title">Action Taken evidence</p>
-                      <DetailField label="Action taken">
-                        {report.fieldValidationAssignment.completion.actionTaken}
-                      </DetailField>
-                    </div>
-                    <BeforeAfterPanels report={report} completion={report.fieldValidationAssignment.completion} />
-                  </section>
-                ) : null}
-
-        <FollowUpRoundsHistory report={report} locked={reviewLocked} />
-
-        <FarmerOnCasePanel key={`farmers-${report.uuid}`} report={report} locked={reviewLocked} />
 
         <ReviewDecisionForm
           key={report.uuid}
@@ -1447,9 +1472,20 @@ function CaseReviewContent() {
           duplicateBlockedMessage={duplicateBlockedMessage}
         />
 
-        <HistoricalReferralPanel report={report} />
       </div>
 
+      <Modal title="History details" open={historyEntry !== null} onClose={() => setHistoryEntry(null)}>
+        {historyEntry ? <dl className="timeline-item__details">
+          {historyEntry.fields.map((field) => <DetailField label={field.label} key={field.label}>{field.value}</DetailField>)}
+          {historyEntry.notes ? <DetailField label="Notes"><ClampedText text={historyEntry.notes} /></DetailField> : null}
+        </dl> : null}
+      </Modal>
+      <Modal title="Submitted photo" open={photoOpen} onClose={() => setPhotoOpen(false)}>
+        {report.imageUrl ? <img className="case-photo-lightbox" src={report.imageUrl} alt={`Submitted sugarcane photo for ${report.referenceCode}`} /> : null}
+      </Modal>
+      {tourOpen && viewer && workflowStatus !== "resolved" && !reportQuery.isError && !reportQuery.isRefetchError && !reviewMutation.isError && !openCaseMutation.isError && !duplicateModalOpen && !handoffOpen && !metadataCorrectionModalOpen && !askReporterOpen && !photoOpen && !historyEntry ? (
+        <CaseReviewTour onClose={() => { markCaseReviewTourSeen(viewer.uuid); setTourOpen(false); }} />
+      ) : null}
       {askReporterOpen ? (
         <AskReporterModal
           report={report}

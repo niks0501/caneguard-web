@@ -191,7 +191,9 @@ const officeAdvisory = {
 async function chooseAdvisory(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
   await user.click(screen.getByRole("radio", { name: /Document and monitor affected rows/ }));
+  await user.click(within(screen.getByRole("dialog", { name: "Advisory library" })).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {
@@ -228,8 +230,9 @@ describe("CaseReviewPage", () => {
     expect(screen.getByText(report.modelVersion!)).not.toBeVisible();
     expect(screen.queryByText("Machine facts")).not.toBeInTheDocument();
     expect(screen.queryByText("Checklist consistency")).not.toBeInTheDocument();
-    // The typed name appears in the farm facts and in the Farmer on this case panel.
+    // The quick facts and farmer panel keep the submitted name available.
     expect(screen.getAllByText("Juan Dela Cruz")).toHaveLength(2);
+    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
     const locationField = screen.getByText("Location").closest(".detail-field");
     expect(locationField).toHaveTextContent("Brgy. Balaytigui, Nasugbu, Batangas");
     expect(screen.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
@@ -239,10 +242,11 @@ describe("CaseReviewPage", () => {
     expect(screen.queryByText("14.126, 120.6039")).not.toBeInTheDocument();
     expect(screen.queryByText("GPS")).not.toBeInTheDocument();
     expect(screen.queryByText("4.25 m")).not.toBeInTheDocument();
-    expect(screen.getByText("PSR 86")).toBeInTheDocument();
-    expect(screen.getByText("6 months")).toBeInTheDocument();
-    expect(screen.getByText("12.5 ha")).toBeInTheDocument();
-    expect(screen.getByText("42.75%")).toBeInTheDocument();
+    const caseDetails = screen.getByRole("region", { name: "Details and farmer" });
+    expect(within(caseDetails).getByText("PSR 86")).toBeVisible();
+    expect(within(caseDetails).getByText("6 months")).toBeVisible();
+    expect(within(caseDetails).getByText("12.5 ha")).toBeVisible();
+    expect(within(caseDetails).getByText("42.75%")).toBeVisible();
     expect(
       screen.getByText("Rust symptoms concentrated on the eastern edge."),
     ).toBeInTheDocument();
@@ -255,8 +259,9 @@ describe("CaseReviewPage", () => {
       screen.queryByText("Reporter observation: Possible Condition reported as not matching"),
     ).not.toBeInTheDocument();
     expect(screen.queryByText("Reporter flagged AI mismatch")).not.toBeInTheDocument();
-    // The concise summary is the live caution status; details remain in guidance.
-    expect(screen.getByRole("status", { name: "Caution: Observations differ from result" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /1 caution/ }));
+    expect(within(screen.getByRole("dialog", { name: "1 caution" })).getByRole("status", { name: "Caution: Observations differ from result" })).toBeInTheDocument();
+    await user.click(within(screen.getByRole("dialog", { name: "1 caution" })).getByRole("button", { name: "Close" }));
     expect(screen.getByText("The reporter said the AI result does not match what they observed.")).toBeInTheDocument();
     const caseCautions = screen.getByRole("region", {
       name: "Case cautions",
@@ -271,7 +276,9 @@ describe("CaseReviewPage", () => {
     expect(details).toHaveTextContent("Verification");
     expect(details).toHaveTextContent("Not determined");
     expect(details).toHaveTextContent("First reviewed");
+    const fieldReportHeading = screen.getByRole("heading", { name: "Field report" });
     expect(screen.getByText(/Dark whip-like growths/)).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Evidence/ }));
     await chooseAdvisory(user);
     expect(screen.getByText(/Human finding; independent of the AI Possible Condition/)).toBeInTheDocument();
     expect(screen.getByLabelText("Staff-Classified Condition")).toHaveValue("");
@@ -294,7 +301,6 @@ describe("CaseReviewPage", () => {
     // Reading order: photo, Possible Condition, field report, office decision.
     const photoHeading = screen.getByRole("heading", { name: "Submitted photo" });
     const conditionHeading = screen.getByRole("heading", { name: "Possible Condition" });
-    const fieldReportHeading = screen.getByRole("heading", { name: "Field report" });
     await user.click(screen.getByRole("button", { name: "Next" }));
     const officeDecisionHeading = screen.getByRole("heading", { name: "Review Summary" });
     expect(photoHeading.compareDocumentPosition(conditionHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -342,9 +348,11 @@ describe("CaseReviewPage", () => {
     renderPage();
 
     expect(screen.getByText(/Location unconfirmed/)).toBeInTheDocument();
-    expect(screen.getByText(/Location not available — offline no map/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    const details = screen.getByRole("region", { name: "Details and farmer" });
+    expect(within(details).getByText(/Location not available — offline no map/)).toBeVisible();
     expect(screen.queryByText("GPS")).not.toBeInTheDocument();
-    expect(screen.getAllByText("Not measured")).toHaveLength(2);
+    expect(within(details).getAllByText("Not measured")).toHaveLength(2);
   });
 
   it("shows total plot area, affected ground area, and affected portion separately with tri-state precision", () => {
@@ -367,12 +375,14 @@ describe("CaseReviewPage", () => {
     vi.mocked(useReport).mockReturnValue(queryResult({ data: separated }));
 
     const { unmount } = renderPage();
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    const details = screen.getByRole("region", { name: "Details and farmer" });
     expect(screen.getByText("Total plot area")).toBeInTheDocument();
     expect(screen.getByText("1.2 ha")).toBeInTheDocument();
     expect(screen.getByText("Affected ground area")).toBeInTheDocument();
     expect(screen.getByText("0.3 ha")).toBeInTheDocument();
     expect(screen.getByText("Affected portion")).toBeInTheDocument();
-    expect(screen.getByText("25%")).toBeInTheDocument();
+    expect(within(details).getByText("25%")).toBeVisible();
     unmount();
 
     const confirmedZero = mapReportDetail(
@@ -393,8 +403,10 @@ describe("CaseReviewPage", () => {
     );
     vi.mocked(useReport).mockReturnValue(queryResult({ data: confirmedZero }));
     const { unmount: unmountZero } = renderPage();
-    expect(screen.getByText("0 ha")).toBeInTheDocument();
-    expect(screen.getByText("0%")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    const zeroDetails = screen.getByRole("region", { name: "Details and farmer" });
+    expect(within(zeroDetails).getByText("0 ha")).toBeVisible();
+    expect(within(zeroDetails).getByText("0%")).toBeVisible();
     unmountZero();
 
     const tinyPatch = mapReportDetail(
@@ -415,7 +427,8 @@ describe("CaseReviewPage", () => {
     );
     vi.mocked(useReport).mockReturnValue(queryResult({ data: tinyPatch }));
     renderPage();
-    expect(screen.getByText("0.004 ha")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    expect(screen.getByText("0.004 ha")).toBeVisible();
     expect(screen.queryByText("0.00 ha")).not.toBeInTheDocument();
   });
 
@@ -458,6 +471,7 @@ describe("CaseReviewPage", () => {
       "Cautions: Location unconfirmed · Photo hard to review · Observations differ from result",
     );
     expect(document.querySelectorAll(".review-state-summary")).toHaveLength(0);
+    fireEvent.click(within(caseCautions).getByRole("button", { name: "3 cautions" }));
     fireEvent.click(screen.getByText("Review guidance"));
     expect(screen.getByText("Confirm the location with the field contact before relying on it.")).toBeInTheDocument();
     expect(screen.getByText("Weigh the written observations more heavily.")).toBeInTheDocument();
@@ -494,16 +508,18 @@ describe("CaseReviewPage", () => {
     renderPage();
 
     const strip = screen.getByRole("region", { name: "Case cautions" });
-    expect(within(strip).getByTestId("review-handoff-banner")).toHaveTextContent("Check farmer name.");
-    expect(within(strip).queryByRole("button", { name: "Compare & link duplicate" })).not.toBeInTheDocument();
-    expect(within(strip).queryByText(/Location unconfirmed/)).not.toBeInTheDocument();
-    const chips = within(strip).getAllByRole("button").map((chip) => chip.textContent);
-    expect(chips).toEqual([expect.stringMatching(/possible duplicate/), expect.stringMatching(/^\d cautions?$/)]);
-
+    expect(within(strip).getByText(/Ana stepped away/)).toBeVisible();
+    await user.click(within(strip).getByRole("button", { name: "Handoff note" }));
+    let dialog = screen.getByRole("dialog", { name: "Handoff note" });
+    expect(within(dialog).getByTestId("review-handoff-banner")).toHaveTextContent("Check farmer name.");
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(within(strip).getByRole("button", { name: /^\d cautions?$/ }));
-    expect(within(strip).getByText(/Location unconfirmed/)).toBeInTheDocument();
+    dialog = screen.getByRole("dialog", { name: /^\d cautions?$/ });
+    expect(within(dialog).getByText(/Location unconfirmed/)).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(within(strip).getByRole("button", { name: /possible duplicate/ }));
-    expect(within(strip).getByRole("button", { name: "Compare & link duplicate" })).toBeInTheDocument();
+    dialog = screen.getByRole("dialog", { name: /possible duplicate/ });
+    expect(within(dialog).getByRole("button", { name: "Compare & link duplicate" })).toBeVisible();
   });
 
   it("puts the read-only lock ahead of the handoff note and cautions", () => {
@@ -513,7 +529,7 @@ describe("CaseReviewPage", () => {
 
     const strip = screen.getByRole("region", { name: "Case cautions" });
     expect(within(strip).getByTestId("review-claim-banner")).toBeInTheDocument();
-    expect(within(strip).getByRole("button", { name: /^\d cautions?$/ })).toHaveAttribute("aria-expanded", "false");
+    expect(within(strip).getByRole("button", { name: /^\d cautions?$/ })).toHaveAttribute("aria-haspopup", "dialog");
   });
 
   it("keeps the case header on two lines of facts with the record actions in More", () => {
@@ -589,8 +605,10 @@ describe("CaseReviewPage", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     const timeline = screen.getByRole("region", { name: "Case history" });
-    expect(within(timeline).getByText("Follow-up outcome")).toBeInTheDocument();
-    expect(within(timeline).getByText("Improved")).toBeInTheDocument();
+    fireEvent.click(within(timeline).getByRole("button", { name: /View Field validation details from Ana Reporter/ }));
+    const historyDetails = screen.getByRole("dialog", { name: "History details" });
+    expect(within(historyDetails).getByText("Follow-up outcome")).toBeVisible();
+    expect(within(historyDetails).getByText("Improved")).toBeVisible();
   });
 
   it("does not render field validation evidence when completion data is absent", () => {

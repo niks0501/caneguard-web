@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -43,6 +43,11 @@ function renderForm(report: DiseaseReport = base) {
 async function openAdvisoryStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));
   await user.click(screen.getByRole("button", { name: "Next" }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+}
+
+async function closeLibrary(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(within(screen.getByRole("dialog", { name: "Advisory library" })).getByRole("button", { name: "Close" }));
 }
 
 beforeEach(() => {
@@ -83,6 +88,7 @@ describe("Advisory library inside the case decision", () => {
     await user.click(screen.getByRole("button", { name: "Save & select" }));
 
     expect(await screen.findByRole("radio", { name: /Rogue out mosaic plants/ })).toBeChecked();
+    await closeLibrary(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Advice")).toBeInTheDocument();
     expect(screen.getByText(/ADV-MOSAIC-001 - Rogue out mosaic plants/, { selector: "span" })).toBeInTheDocument();
@@ -105,6 +111,7 @@ describe("Advisory library inside the case decision", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("radio", { name: /Monitor rows weekly/ })).toBeChecked();
+    await closeLibrary(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     await waitFor(() => expect(reportsRepository.updateReview).toHaveBeenCalled());
@@ -120,6 +127,7 @@ describe("Advisory library inside the case decision", () => {
     await user.click(screen.getByRole("button", { name: "Delete advisory" }));
     expect(await screen.findByText("Advisory removed.")).toBeInTheDocument();
     expect(screen.queryByRole("radio", { name: /Document and monitor rows/ })).not.toBeInTheDocument();
+    await closeLibrary(user);
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     expect(screen.getByText("Pick an advisory to send.")).toBeInTheDocument();
@@ -144,6 +152,7 @@ describe("Advisory library inside the case decision", () => {
     await openAdvisoryStep(user);
     expect(await screen.findByRole("radio", { name: /Manage rust early/ })).toBeChecked();
     expect(screen.getByRole("region", { name: "Selected advisory" })).toHaveTextContent("Scout the neighbouring rows.");
+    await closeLibrary(user);
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
@@ -157,6 +166,7 @@ describe("Advisory library inside the case decision", () => {
     renderForm();
     await openAdvisoryStep(user);
     await user.click(await screen.findByRole("radio", { name: /Document and monitor rows/ }));
+    await closeLibrary(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
 
     // Another reviewer deletes it before this reviewer confirms.
@@ -176,6 +186,7 @@ describe("Advisory library inside the case decision", () => {
 
     await user.click(screen.getByRole("radio", { name: /Manage rust early/ }));
     expect(screen.queryByText(message)).not.toBeInTheDocument();
+    await closeLibrary(user);
     await user.click(screen.getByRole("button", { name: "Next" }));
     await user.click(screen.getByRole("button", { name: "Confirm decision" }));
     await waitFor(() => expect(reportsRepository.updateReview).toHaveBeenCalledTimes(2));

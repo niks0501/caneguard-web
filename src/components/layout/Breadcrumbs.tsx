@@ -1,6 +1,5 @@
 import { Link, useLocation } from "react-router";
 import { routes } from "../../app/routes";
-import { useReport } from "../../hooks/useReports";
 
 const sectionLabels: Record<string, string> = {
   todo: "To do",
@@ -42,16 +41,10 @@ function trailFor(pathname: string): Trail | null {
   return { section: { label, to }, caseId: section === "reports" ? detail : undefined };
 }
 
-/** The case's reference code once loaded; "This case" until then, never a raw id. */
-function CaseCrumb({ caseId }: { caseId: string }) {
-  const report = useReport(caseId);
-  return <span aria-current="page">{report.data?.referenceCode ?? "This case"}</span>;
-}
-
 export function Breadcrumbs() {
   const { pathname } = useLocation();
   const trail = trailFor(pathname);
-  if (!trail) return null;
+  if (!trail || trail.caseId) return null;
 
   return (
     <nav className="breadcrumbs" aria-label="Breadcrumb">
@@ -60,11 +53,8 @@ export function Breadcrumbs() {
           <Link to={routes.dashboard}>Home</Link>
         </li>
         <li>
-          {trail.caseId
-            ? <Link to={trail.section.to}>{trail.section.label}</Link>
-            : <span aria-current="page">{trail.section.label}</span>}
+          <span aria-current="page">{trail.section.label}</span>
         </li>
-        {trail.caseId ? <li><CaseCrumb caseId={trail.caseId} /></li> : null}
       </ol>
     </nav>
   );

@@ -36,7 +36,10 @@ function renderForm(report = base, onRefresh = vi.fn()) {
   return render(<MemoryRouter><ReviewDecisionForm report={report} onRefresh={onRefresh} /></MemoryRouter>);
 }
 async function pickAdvisory(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(screen.getByRole("button", { name: "Browse advisories" }));
+  const library = screen.getByRole("dialog", { name: "Advisory library" });
+  await user.click(within(library).getByRole("radio", { name: /Validated guidance/ }));
+  await user.click(within(library).getByRole("button", { name: "Close" }));
 }
 async function technical(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("radio", { name: "Provide Advisory or Assistance" }));

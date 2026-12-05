@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/ApiError";
@@ -48,34 +48,36 @@ describe("FollowUpRoundsHistory", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("shows advice, assignment and returned outcome, with older rounds collapsed", () => {
+  it("shows advice, assignment and returned outcome, with older rounds selectable", async () => {
+    const user = userEvent.setup({ delay: null });
     const r = report([round(1), round(2, { completion: { ...round(2).completion!, followUpOutcome: "worsened" } })], {
       followUpCycle: { currentRound: 2, activeRoundUuid: null, canScheduleFollowUp: true, followUpReceived: true, followUpOutcome: "worsened", followUpReceivedAt: "x", reminderLeadHours: 24 },
     });
-    const { container } = render(<FollowUpRoundsHistory report={r} />);
+    render(<FollowUpRoundsHistory report={r} />);
 
     expect(screen.getByTestId("follow-up-received-chip")).toHaveTextContent("Follow-up received");
     expect(screen.getByTestId("ball-in-court")).toHaveTextContent("Round 2 · Returned: Worsened — your decision");
     const latest = screen.getByRole("heading", { name: /Round 2 · Visit returned · Worsened/ });
     expect(latest).toBeInTheDocument();
     expect(screen.getByText("Advice 2")).toBeVisible();
-    const older = container.querySelector("details")!;
-    expect(older).not.toHaveAttribute("open");
-    expect(within(older).getByText(/Round 1 · Visit returned · Unchanged/)).toBeInTheDocument();
     expect(screen.getByAltText("Round 2 visit photo for CG-0418")).toHaveAttribute("src", "/round-2.jpg");
+    await user.click(screen.getByRole("button", { name: "Round 1" }));
+    expect(screen.getByRole("heading", { name: /Round 1 · Visit returned · Unchanged/ })).toBeVisible();
+    expect(screen.getByText("Advice 1")).toBeVisible();
   });
 
-  it("keeps Reported vs Visited and the inspector's action taken visible on every round", () => {
+  it("keeps Reported vs Visited and the inspector's action taken visible on every round", async () => {
+    const user = userEvent.setup({ delay: null });
     const r = report([round(1), round(2, { completion: { ...round(2).completion!, actionTaken: "Pruned and re-sprayed" } })]);
-    const { container } = render(<FollowUpRoundsHistory report={r} />);
-
-    // Both rounds carry their own side-by-side comparison, collapsed or not.
-    expect(container.querySelectorAll(".before-after")).toHaveLength(2);
-    expect(screen.getAllByRole("heading", { name: "Reported", level: 3 })).toHaveLength(2);
-    expect(screen.getAllByRole("heading", { name: "Visited", level: 3 })).toHaveLength(2);
+    render(<FollowUpRoundsHistory report={r} />);
+    expect(screen.getByRole("heading", { name: "Reported", level: 3 })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Visited", level: 3 })).toBeVisible();
+    expect(screen.getByText("Pruned and re-sprayed")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Round 1" }));
+    expect(screen.getByRole("heading", { name: "Reported", level: 3 })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Visited", level: 3 })).toBeVisible();
     expect(screen.getByAltText("Round 1 visit photo for CG-0418")).toHaveAttribute("src", "/round-1.jpg");
-    expect(screen.getByText("Pruned and re-sprayed")).toBeInTheDocument();
-    expect(screen.getByText("Revisited")).toBeInTheDocument();
+    expect(screen.getByText("Revisited")).toBeVisible();
   });
 
   it("says whose turn it is while a round is active and offers reschedule and withdraw", async () => {

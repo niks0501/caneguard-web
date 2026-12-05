@@ -25,24 +25,21 @@ describe("CaseAttentionStrip", () => {
     expect(chips).toEqual(["Handoff note", "2 cautions"]);
   });
 
-  it("expands and collapses a chip in place", async () => {
-    const user = userEvent.setup();
+  it("opens and closes caution details", async () => {
+    const user = userEvent.setup({ delay: null });
     render(<CaseAttentionStrip items={items} />);
-    const chip = screen.getByRole("button", { name: "2 cautions" });
-    expect(chip).toHaveAttribute("aria-expanded", "false");
-
-    await user.click(chip);
-    expect(chip).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("Cautions: Location unconfirmed")).toBeInTheDocument();
-
-    await user.click(chip);
+    await user.click(screen.getByRole("button", { name: "2 cautions" }));
+    const dialog = screen.getByRole("dialog", { name: "2 cautions" });
+    expect(within(dialog).getByText("Cautions: Location unconfirmed")).toBeVisible();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Cautions: Location unconfirmed")).not.toBeInTheDocument();
   });
 
-  it("promotes the next item to the lead when the lead goes away", () => {
+  it("keeps the next alert accessible when the lead goes away", async () => {
+    const user = userEvent.setup({ delay: null });
     const { rerender } = render(<CaseAttentionStrip items={items} />);
     rerender(<CaseAttentionStrip items={items.slice(1)} />);
-    expect(screen.getByText("Ana stepped away.")).toBeInTheDocument();
-    expect(screen.getAllByRole("button")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Handoff note" }));
+    expect(screen.getByRole("dialog", { name: "Handoff note" })).toHaveTextContent("Ana stepped away.");
   });
 });
