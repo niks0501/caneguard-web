@@ -5,6 +5,7 @@ import {
   DEFAULT_MOCK_REPORT_ID,
   THEME_STORAGE_KEY,
   THEME_STORAGE_VERSION,
+  assertCapturePreconditions,
   buildThemeBootstrapScript,
   evaluateMeasurement,
   formatSummaryTable,
@@ -262,6 +263,59 @@ test("evaluateMeasurement enforces zero-scroll on locked desktop and zero-clippi
   const strictNested = evaluateMeasurement(nestedEntry, { forbidNestedScroll: true });
   assert.equal(strictNested.passed, false);
   assert.match(strictNested.violations[0], /nested scroll container/);
+
+  // Obscuring dialogs and wrong active steps fail evaluation even when page dimensions fit.
+  const obscuredStep = evaluateMeasurement({
+    ...baseEntry,
+    state: "step-2-details",
+    expectedStep: "details",
+    activeDecisionStep: "choose",
+    openDialogs: [{ selector: "div.modal-panel", title: "Advisory library", ariaLabel: "", isModal: true }],
+  });
+  assert.equal(obscuredStep.passed, false);
+  assert.equal(obscuredStep.violations.length, 2);
+  assert.match(obscuredStep.violations[0], /Unexpected open dialog\(s\) obscuring "step-2-details": Advisory library/);
+  assert.match(obscuredStep.violations[1], /Expected decision step "details" for "step-2-details" but active step was "choose"/);
+});
+
+test("assertCapturePreconditions blocks mislabeled steps and open advisory dialogs before capture", () => {
+  assert.doesNotThrow(() => assertCapturePreconditions({
+    state: "step-2-details",
+    expectedStep: "details",
+    allowDialog: false,
+    activeDecisionStep: "details",
+    openDialogs: [],
+  }));
+
+  assert.doesNotThrow(() => assertCapturePreconditions({
+    state: "guide-open",
+    expectedStep: null,
+    allowDialog: true,
+    activeDecisionStep: "choose",
+    openDialogs: [{ selector: "div.case-tour__card", title: "Start with the photo and symptoms", ariaLabel: "", isModal: true }],
+  }));
+
+  assert.throws(
+    () => assertCapturePreconditions({
+      state: "step-2-details",
+      expectedStep: "details",
+      allowDialog: false,
+      activeDecisionStep: "details",
+      openDialogs: [{ selector: "div.modal-panel", title: "Advisory library", ariaLabel: "", isModal: true }],
+    }),
+    /Unexpected open dialog\(s\) obscuring "step-2-details": Advisory library/,
+  );
+
+  assert.throws(
+    () => assertCapturePreconditions({
+      state: "step-3-confirm",
+      expectedStep: "confirm",
+      allowDialog: false,
+      activeDecisionStep: "details",
+      openDialogs: [],
+    }),
+    /Expected decision step "confirm" for "step-3-confirm" but active step was "details"/,
+  );
 });
 
 test("buildThemeBootstrapScript persists the versioned CaneGuard appearance preference", () => {

@@ -188,10 +188,49 @@ export function resolveBrowserExecutable({
   );
 }
 
+export function assertCapturePreconditions({
+  state,
+  expectedStep = null,
+  allowDialog = false,
+  activeDecisionStep = null,
+  openDialogs = [],
+}) {
+  const issues = [];
+  if (!allowDialog && openDialogs.length > 0) {
+    const names = openDialogs
+      .map((dialog) => dialog.title || dialog.ariaLabel || dialog.selector)
+      .join(", ");
+    issues.push(`Unexpected open dialog(s) obscuring "${state}": ${names}.`);
+  }
+  if (expectedStep && activeDecisionStep !== expectedStep) {
+    issues.push(
+      `Expected decision step "${expectedStep}" for "${state}" but active step was "${activeDecisionStep ?? "none"}".`,
+    );
+  }
+  if (issues.length > 0) {
+    throw new Error(issues.join(" "));
+  }
+}
+
 export function evaluateMeasurement(entry, options = {}) {
   const violations = [];
   const expectZeroScroll = Boolean(entry.expectZeroScroll);
   const forbidNestedScroll = Boolean(options.forbidNestedScroll);
+  const allowDialog = Boolean(entry.allowDialog);
+  const openDialogs = Array.isArray(entry.openDialogs) ? entry.openDialogs : [];
+
+  if (!allowDialog && openDialogs.length > 0) {
+    const names = openDialogs
+      .map((dialog) => dialog.title || dialog.ariaLabel || dialog.selector)
+      .join(", ");
+    violations.push(`Unexpected open dialog(s) obscuring "${entry.state}": ${names}.`);
+  }
+
+  if (entry.expectedStep && entry.activeDecisionStep !== entry.expectedStep) {
+    violations.push(
+      `Expected decision step "${entry.expectedStep}" for "${entry.state}" but active step was "${entry.activeDecisionStep ?? "none"}".`,
+    );
+  }
 
   if (entry.theme && entry.appliedTheme && entry.appliedTheme !== entry.theme) {
     violations.push(`Expected theme "${entry.theme}" but document applied "${entry.appliedTheme}".`);
@@ -623,10 +662,60 @@ export const DOM_MEASURE_EXPRESSION = `(() => {
     }
   }
 
+  const detectActiveDecisionStep = () => {
+    const form = document.querySelector("#review-decision");
+    if (!form || form.hasAttribute("inert") || form.dataset.locked === "true") {
+      return null;
+    }
+    const currentStepEl = form.querySelector("[aria-current='step']");
+    const stepText = currentStepEl ? (currentStepEl.textContent || "").toLowerCase() : "";
+    if (form.querySelector("#review-summary-heading, .decision-summary")
+      || Array.from(form.querySelectorAll("button")).some((btn) => /confirm decision/i.test(btn.textContent || ""))
+      || /\\bconfirm\\b/.test(stepText)) {
+      return "confirm";
+    }
+    if (form.querySelector("#action-details-heading, .review-finding, input[name='support-type']")
+      || /\\bdetails\\b/.test(stepText)) {
+      return "details";
+    }
+    if (form.querySelector("#choose-action-heading, input[name='next-action']")
+      || /\\bchoose\\b/.test(stepText)) {
+      return "choose";
+    }
+    return null;
+  };
+
+  const detectOpenDialogs = () => {
+    const dialogs = [];
+    for (const dialog of document.querySelectorAll("[role='dialog']")) {
+      const style = window.getComputedStyle(dialog);
+      if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity) === 0) {
+        continue;
+      }
+      if (dialog.closest("[hidden], [inert], [aria-hidden='true'], .tsqd-parent-container")) continue;
+      const rect = dialog.getBoundingClientRect();
+      if (rect.width <= 1.5 || rect.height <= 1.5) continue;
+      const labelledBy = dialog.getAttribute("aria-labelledby");
+      const labelEl = labelledBy ? document.getElementById(labelledBy) : null;
+      const headingEl = dialog.querySelector("h1, h2, h3, .modal-title");
+      const title = ((labelEl?.textContent || headingEl?.textContent || "").replace(/\\s+/g, " ").trim()).slice(0, 80);
+      const ariaLabel = (dialog.getAttribute("aria-label") || "").trim().slice(0, 80);
+      dialogs.push({
+        selector: selectorFor(dialog),
+        title,
+        ariaLabel,
+        isModal: dialog.getAttribute("aria-modal") === "true",
+      });
+    }
+    return dialogs;
+  };
+
   return {
     url: window.location.href,
     title: document.title,
     appliedTheme: docEl.dataset.theme || "paper",
+    activeDecisionStep: detectActiveDecisionStep(),
+    openDialogs: detectOpenDialogs(),
     viewport: {
       innerWidth,
       innerHeight,
@@ -997,33 +1086,176 @@ async function waitForCaseReviewReady(page, timeoutMs) {
   throw new Error("Timed out waiting for the Case Review page to finish rendering.");
 }
 
-async function dismissAutoTourIfPresent(page) {
-  const dismissed = await page.evaluate(`(() => {
-    const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
-    for (const dialog of dialogs) {
-      const label = ((dialog.getAttribute("aria-label") || "") + " " + (dialog.textContent || "")).toLowerCase();
-      if (!/(guide|tour|walkthrough|step 1 of)/i.test(label)) continue;
-      const skipBtn = Array.from(dialog.querySelectorAll("button")).find((btn) =>
-        /^(skip|close|done|dismiss)$/i.test((btn.textContent || "").trim())
-      );
-      if (skipBtn) {
-        skipBtn.click();
-        return true;
-      }
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-      return true;
+const CAPTURE_STATE_EXPRESSION = `(() => {
+  const selectorFor = (el) => {
+    const tag = el.tagName.toLowerCase();
+    if (el.id) return tag + "#" + el.id;
+    const cls = typeof el.className === "string"
+      ? el.className.trim().split(/\\s+/).filter(Boolean).slice(0, 2).join(".")
+      : "";
+    return cls ? tag + "." + cls : tag;
+  };
+  const form = document.querySelector("#review-decision");
+  let activeDecisionStep = null;
+  if (form && !form.hasAttribute("inert") && form.dataset.locked !== "true") {
+    const currentStepEl = form.querySelector("[aria-current='step']");
+    const stepText = currentStepEl ? (currentStepEl.textContent || "").toLowerCase() : "";
+    if (form.querySelector("#review-summary-heading, .decision-summary")
+      || Array.from(form.querySelectorAll("button")).some((btn) => /confirm decision/i.test(btn.textContent || ""))
+      || /\\bconfirm\\b/.test(stepText)) {
+      activeDecisionStep = "confirm";
+    } else if (form.querySelector("#action-details-heading, .review-finding, input[name='support-type']")
+      || /\\bdetails\\b/.test(stepText)) {
+      activeDecisionStep = "details";
+    } else if (form.querySelector("#choose-action-heading, input[name='next-action']")
+      || /\\bchoose\\b/.test(stepText)) {
+      activeDecisionStep = "choose";
     }
-    return false;
-  })()`);
-  if (dismissed) {
-    await waitForLayoutSettle(page);
   }
-  return Boolean(dismissed);
+  const openDialogs = [];
+  for (const dialog of document.querySelectorAll("[role='dialog']")) {
+    const style = window.getComputedStyle(dialog);
+    if (style.display === "none" || style.visibility === "hidden" || Number.parseFloat(style.opacity) === 0) {
+      continue;
+    }
+    if (dialog.closest("[hidden], [inert], [aria-hidden='true'], .tsqd-parent-container")) continue;
+    const rect = dialog.getBoundingClientRect();
+    if (rect.width <= 1.5 || rect.height <= 1.5) continue;
+    const labelledBy = dialog.getAttribute("aria-labelledby");
+    const labelEl = labelledBy ? document.getElementById(labelledBy) : null;
+    const headingEl = dialog.querySelector("h1, h2, h3, .modal-title");
+    const title = ((labelEl?.textContent || headingEl?.textContent || "").replace(/\\s+/g, " ").trim()).slice(0, 80);
+    const ariaLabel = (dialog.getAttribute("aria-label") || "").trim().slice(0, 80);
+    openDialogs.push({
+      selector: selectorFor(dialog),
+      title,
+      ariaLabel,
+      isModal: dialog.getAttribute("aria-modal") === "true",
+    });
+  }
+  return { activeDecisionStep, openDialogs };
+})()`;
+
+async function readCaptureState(page) {
+  return await page.evaluate(CAPTURE_STATE_EXPRESSION);
 }
 
-async function captureMeasurement(page, preset, effectiveViewport, stateName, options) {
+async function waitUntilCondition(checkFn, timeoutMs, errorMessage) {
+  const deadline = Date.now() + timeoutMs;
+  let lastValue = null;
+  while (Date.now() < deadline) {
+    lastValue = await checkFn();
+    if (lastValue?.done) return lastValue.value;
+    await sleep(80);
+  }
+  const detail = lastValue?.detail ? ` (${lastValue.detail})` : "";
+  throw new Error(`${errorMessage}${detail}`);
+}
+
+async function closeTopDialogAndWait(page, timeoutMs) {
+  const initialState = await readCaptureState(page);
+  if (initialState.openDialogs.length === 0) return false;
+
+  // Prefer accessible close controls (checking both aria-label and visible text),
+  // because Modal.tsx renders an icon-only close button with aria-label="Close".
+  await page.evaluate(`(() => {
+    const dialogs = Array.from(document.querySelectorAll("[role='dialog']")).filter((el) => {
+      const style = window.getComputedStyle(el);
+      const rect = el.getBoundingClientRect();
+      return style.display !== "none" && style.visibility !== "hidden" && rect.width > 1.5 && rect.height > 1.5;
+    });
+    const dialog = dialogs[dialogs.length - 1];
+    if (!dialog) return;
+    const closeMatcher = /^(close|close dialog|done|use advisory|select|skip|dismiss)$/i;
+    const buttons = Array.from(dialog.querySelectorAll("button:not(:disabled)"));
+    const closeBtn = buttons.find((btn) => {
+      const aria = (btn.getAttribute("aria-label") || "").trim();
+      const text = (btn.textContent || "").replace(/\\s+/g, " ").trim();
+      return closeMatcher.test(aria) || closeMatcher.test(text);
+    }) || dialog.querySelector(".modal-close-btn:not(:disabled)");
+    if (closeBtn) {
+      closeBtn.click();
+      return;
+    }
+    const overlay = dialog.closest(".modal-overlay");
+    const backdrop = overlay?.querySelector(".modal-backdrop:not(:disabled)");
+    if (backdrop) {
+      backdrop.click();
+      return;
+    }
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  })()`);
+
+  const closedByClick = await waitUntilCondition(
+    async () => {
+      const current = await readCaptureState(page);
+      return {
+        done: current.openDialogs.length === 0,
+        value: true,
+        detail: current.openDialogs.map((d) => d.title || d.ariaLabel || d.selector).join(", "),
+      };
+    },
+    Math.min(timeoutMs, 2500),
+    "Dialog did not close after clicking its close control",
+  ).catch(() => false);
+
+  if (!closedByClick) {
+    await page.evaluate(`(() => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    })()`);
+    await waitUntilCondition(
+      async () => {
+        const current = await readCaptureState(page);
+        return {
+          done: current.openDialogs.length === 0,
+          value: true,
+          detail: current.openDialogs.map((d) => d.title || d.ariaLabel || d.selector).join(", "),
+        };
+      },
+      Math.min(timeoutMs, 3000),
+      "Open dialog did not close after close control and Escape",
+    );
+  }
+
   await waitForLayoutSettle(page);
+  return true;
+}
+
+async function dismissAutoTourIfPresent(page, timeoutMs = 5000) {
+  const isTourOpen = await page.evaluate(`(() => {
+    const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
+    return dialogs.some((dialog) => {
+      const labelledBy = dialog.getAttribute("aria-labelledby");
+      const titleText = labelledBy ? (document.getElementById(labelledBy)?.textContent || "") : "";
+      const label = ((dialog.getAttribute("aria-label") || "") + " " + titleText + " " + (dialog.textContent || "")).toLowerCase();
+      return /(guide|tour|walkthrough|step 1 of)/i.test(label);
+    });
+  })()`);
+  if (!isTourOpen) return false;
+  return await closeTopDialogAndWait(page, timeoutMs);
+}
+
+async function captureMeasurement(page, preset, effectiveViewport, stateName, options, expectation = {}) {
+  const { expectedStep = null, allowDialog = false } = expectation;
+  await waitForLayoutSettle(page);
+  const preState = await readCaptureState(page);
+  assertCapturePreconditions({
+    state: stateName,
+    expectedStep,
+    allowDialog,
+    activeDecisionStep: preState.activeDecisionStep,
+    openDialogs: preState.openDialogs,
+  });
+
   const raw = await page.evaluate(DOM_MEASURE_EXPRESSION);
+  assertCapturePreconditions({
+    state: stateName,
+    expectedStep,
+    allowDialog,
+    activeDecisionStep: raw.activeDecisionStep,
+    openDialogs: raw.openDialogs,
+  });
+
   let screenshotPath = null;
   if (options.screenshotDir) {
     mkdirSync(options.screenshotDir, { recursive: true });
@@ -1042,6 +1274,10 @@ async function captureMeasurement(page, preset, effectiveViewport, stateName, op
     theme: preset.theme,
     appliedTheme: raw.appliedTheme,
     state: stateName,
+    expectedStep,
+    activeDecisionStep: raw.activeDecisionStep,
+    allowDialog,
+    openDialogs: raw.openDialogs,
     expectZeroScroll: preset.expectZeroScroll,
     viewport: {
       ...effectiveViewport,
@@ -1057,20 +1293,23 @@ async function captureMeasurement(page, preset, effectiveViewport, stateName, op
   return entry;
 }
 
-async function driveDecisionToStep2(page) {
+async function driveDecisionToStep2(page, timeoutMs) {
   const step1Result = await page.evaluate(`(() => {
     const form = document.querySelector("#review-decision");
-    if (!form) return { ok: false, reason: "missing-form" };
+    if (!form) return { ok: false, skipped: true, reason: "missing-form" };
     if (form.hasAttribute("inert") || form.dataset.locked === "true") {
-      return { ok: false, reason: "locked" };
+      return { ok: false, skipped: true, reason: "locked" };
     }
     const supportRadio = form.querySelector("input[name='next-action'][value='support']")
       || form.querySelector("input[name='next-action']:not(:disabled)");
-    if (!supportRadio) return { ok: false, reason: "no-action-radio" };
+    if (!supportRadio) return { ok: false, skipped: false, reason: "no-action-radio" };
     supportRadio.click();
     return { ok: true };
   })()`);
-  if (!step1Result?.ok) return step1Result;
+  if (!step1Result?.ok) {
+    if (step1Result?.skipped) return step1Result;
+    throw new Error(`Could not select Step 1 action (${step1Result?.reason || "unknown"}).`);
+  }
   await waitForLayoutSettle(page);
 
   const clickedNext = await page.evaluate(`(() => {
@@ -1083,7 +1322,22 @@ async function driveDecisionToStep2(page) {
     nextBtn.click();
     return true;
   })()`);
-  if (!clickedNext) return { ok: false, reason: "next-button-not-found" };
+  if (!clickedNext) {
+    throw new Error("Could not advance from Step 1 to Step 2: Next button not found or disabled.");
+  }
+
+  await waitUntilCondition(
+    async () => {
+      const current = await readCaptureState(page);
+      return {
+        done: current.activeDecisionStep === "details",
+        value: current,
+        detail: `active step=${current.activeDecisionStep ?? "none"}`,
+      };
+    },
+    Math.min(timeoutMs, 5000),
+    "Decision form did not activate Step 2 (details) after clicking Next",
+  );
   await waitForLayoutSettle(page);
 
   // Pick an advisory so Step 2 exercises full content and can advance to Step 3 cleanly.
@@ -1093,7 +1347,7 @@ async function driveDecisionToStep2(page) {
     const inlineRadio = form.querySelector("[role='radiogroup'] input[type='radio']:not(:disabled)");
     if (inlineRadio) {
       inlineRadio.click();
-      return true;
+      return Boolean(inlineRadio.checked);
     }
     return false;
   })()`);
@@ -1110,28 +1364,67 @@ async function driveDecisionToStep2(page) {
       return true;
     })()`);
     if (openedModal) {
-      await waitForLayoutSettle(page);
-      await page.evaluate(`(() => {
-        const dialog = document.querySelector("[role='dialog']");
-        if (!dialog) return;
+      await waitUntilCondition(
+        async () => {
+          const ready = await page.evaluate(`(() => {
+            const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
+            const dialog = dialogs[dialogs.length - 1];
+            if (!dialog) return { hasDialog: false, hasRadio: false };
+            const radio = dialog.querySelector("[role='radiogroup'] input[type='radio']:not(:disabled)")
+              || dialog.querySelector("input[type='radio']:not(:disabled)");
+            return { hasDialog: true, hasRadio: Boolean(radio) };
+          })()`);
+          return {
+            done: Boolean(ready?.hasDialog && ready?.hasRadio),
+            value: true,
+            detail: ready?.hasDialog ? "waiting for advisory options inside dialog" : "waiting for advisory dialog",
+          };
+        },
+        Math.min(timeoutMs, 5000),
+        "Advisory library dialog did not display selectable advisory options",
+      );
+
+      const selectedInDialog = await page.evaluate(`(() => {
+        const dialogs = Array.from(document.querySelectorAll("[role='dialog']"));
+        const dialog = dialogs[dialogs.length - 1];
+        if (!dialog) return false;
         const radio = dialog.querySelector("[role='radiogroup'] input[type='radio']:not(:disabled)")
           || dialog.querySelector("input[type='radio']:not(:disabled)");
-        if (radio) radio.click();
-        const doneBtn = Array.from(dialog.querySelectorAll("button")).find((btn) =>
-          /^(done|close|use advisory|select)$/i.test((btn.textContent || "").trim()) && !btn.disabled
-        );
-        if (doneBtn) doneBtn.click();
+        if (!radio) return false;
+        radio.click();
+        return Boolean(radio.checked);
       })()`);
+      if (!selectedInDialog) {
+        throw new Error("Could not select an advisory inside the Advisory library dialog.");
+      }
       await waitForLayoutSettle(page);
+      await closeTopDialogAndWait(page, timeoutMs);
     }
   } else {
     await waitForLayoutSettle(page);
   }
 
+  const afterStep2 = await readCaptureState(page);
+  assertCapturePreconditions({
+    state: "step-2-details",
+    expectedStep: "details",
+    allowDialog: false,
+    activeDecisionStep: afterStep2.activeDecisionStep,
+    openDialogs: afterStep2.openDialogs,
+  });
   return { ok: true };
 }
 
-async function driveDecisionToStep3(page) {
+async function driveDecisionToStep3(page, timeoutMs) {
+  const beforeStep3 = await readCaptureState(page);
+  assertCapturePreconditions({
+    state: "step-2-details",
+    expectedStep: "details",
+    allowDialog: false,
+    activeDecisionStep: beforeStep3.activeDecisionStep,
+    openDialogs: beforeStep3.openDialogs,
+  });
+
   const clicked = await page.evaluate(`(() => {
     const form = document.querySelector("#review-decision");
     if (!form) return false;
@@ -1142,17 +1435,32 @@ async function driveDecisionToStep3(page) {
     nextBtn.click();
     return true;
   })()`);
-  if (!clicked) return { ok: false, reason: "step2-next-not-found" };
+  if (!clicked) {
+    throw new Error("Could not advance from Step 2 to Step 3: Next button not found or disabled.");
+  }
+
+  await waitUntilCondition(
+    async () => {
+      const current = await readCaptureState(page);
+      const errors = await page.evaluate(`(() => {
+        const form = document.querySelector("#review-decision");
+        if (!form) return "";
+        return Array.from(form.querySelectorAll(".form-error, [role='alert']"))
+          .map((el) => (el.textContent || "").trim())
+          .filter(Boolean)
+          .join("; ");
+      })()`);
+      return {
+        done: current.activeDecisionStep === "confirm" && current.openDialogs.length === 0,
+        value: current,
+        detail: `active step=${current.activeDecisionStep ?? "none"}, dialogs=${current.openDialogs.length}${errors ? `, errors=${errors}` : ""}`,
+      };
+    },
+    Math.min(timeoutMs, 5000),
+    "Decision form did not reach unobstructed Step 3 (confirm) after clicking Next",
+  );
   await waitForLayoutSettle(page);
-  const onStep3 = await page.evaluate(`(() => {
-    const form = document.querySelector("#review-decision");
-    if (!form) return false;
-    return Boolean(
-      form.querySelector(".decision-summary")
-      || Array.from(form.querySelectorAll("button")).some((btn) => /confirm decision/i.test(btn.textContent || ""))
-    );
-  })()`);
-  return onStep3 ? { ok: true } : { ok: false, reason: "step3-not-reached" };
+  return { ok: true };
 }
 
 async function runPreset(chromium, targetUrl, preset, options) {
@@ -1175,9 +1483,11 @@ async function runPreset(chromium, targetUrl, preset, options) {
     await page.send("Page.navigate", { url: targetUrl });
     await loadFired;
     await waitForCaseReviewReady(page, options.timeoutMs);
-    await dismissAutoTourIfPresent(page);
+    await dismissAutoTourIfPresent(page, options.timeoutMs);
 
-    measurements.push(await captureMeasurement(page, preset, effectiveViewport, "initial", options));
+    measurements.push(
+      await captureMeasurement(page, preset, effectiveViewport, "initial", options, { allowDialog: false }),
+    );
 
     if (preset.checkTabs) {
       const tabs = await page.evaluate(`(() => {
@@ -1198,7 +1508,14 @@ async function runPreset(chromium, targetUrl, preset, options) {
           if (el) el.click();
         })()`);
         measurements.push(
-          await captureMeasurement(page, preset, effectiveViewport, `tab-${slugifyLabel(tab.label)}`, options),
+          await captureMeasurement(
+            page,
+            preset,
+            effectiveViewport,
+            `tab-${slugifyLabel(tab.label)}`,
+            options,
+            { allowDialog: false },
+          ),
         );
       }
 
@@ -1215,12 +1532,30 @@ async function runPreset(chromium, targetUrl, preset, options) {
     }
 
     if (preset.checkSteps) {
-      const step2 = await driveDecisionToStep2(page);
+      const step2 = await driveDecisionToStep2(page, options.timeoutMs);
       if (step2?.ok) {
-        measurements.push(await captureMeasurement(page, preset, effectiveViewport, "step-2-details", options));
-        const step3 = await driveDecisionToStep3(page);
+        measurements.push(
+          await captureMeasurement(
+            page,
+            preset,
+            effectiveViewport,
+            "step-2-details",
+            options,
+            { expectedStep: "details", allowDialog: false },
+          ),
+        );
+        const step3 = await driveDecisionToStep3(page, options.timeoutMs);
         if (step3?.ok) {
-          measurements.push(await captureMeasurement(page, preset, effectiveViewport, "step-3-confirm", options));
+          measurements.push(
+            await captureMeasurement(
+              page,
+              preset,
+              effectiveViewport,
+              "step-3-confirm",
+              options,
+              { expectedStep: "confirm", allowDialog: false },
+            ),
+          );
         }
       }
     }
@@ -1236,8 +1571,22 @@ async function runPreset(chromium, targetUrl, preset, options) {
         return true;
       })()`);
       if (openedGuide) {
-        measurements.push(await captureMeasurement(page, preset, effectiveViewport, "guide-open", options));
-        await dismissAutoTourIfPresent(page);
+        await waitUntilCondition(
+          async () => {
+            const current = await readCaptureState(page);
+            return {
+              done: current.openDialogs.length > 0,
+              value: current,
+              detail: "waiting for guide dialog to open",
+            };
+          },
+          Math.min(options.timeoutMs, 3000),
+          "Guide trigger did not open a dialog",
+        );
+        measurements.push(
+          await captureMeasurement(page, preset, effectiveViewport, "guide-open", options, { allowDialog: true }),
+        );
+        await closeTopDialogAndWait(page, options.timeoutMs);
       }
     }
   } finally {
