@@ -168,12 +168,13 @@ export function ClusterQueuePanel({
         {orderQueue(members).map((feature) => (
           <li key={feature.properties.uuid}>
             <button type="button" className="map-sidebar__queue-entry" onClick={() => onSelectCase(feature)}>
+              <strong className="map-sidebar__queue-code">{feature.properties.referenceCode}</strong>
               <span className="map-sidebar__queue-line">
-                <strong>{feature.properties.referenceCode}</strong>
                 <QueueStatusCell row={feature.properties} showIcon hideTrack />
-              </span>
-              <span className="map-sidebar__queue-meta">
-                {feature.properties.predictedDisease ? "AI · " : ""}{conditionLabel(feature)} · {feature.properties.barangay} · <time>{formatValidationDate(feature.properties.observedAt)}</time>
+                <span className="map-sidebar__queue-meta">
+                  · {feature.properties.predictedDisease ? "AI · " : ""}{conditionLabel(feature)} · {feature.properties.barangay}
+                  {feature.properties.observedAt ? <> · <time>{formatValidationDate(feature.properties.observedAt)}</time></> : null}
+                </span>
               </span>
             </button>
           </li>
