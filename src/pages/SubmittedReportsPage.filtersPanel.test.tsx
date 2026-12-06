@@ -123,10 +123,10 @@ describe("QF-6 reports filters", () => {
     ).toEqual([
       "All",
       "Review",
-      "Send someone",
+      "Assign field visit",
       "Visit overdue",
       "Upcoming",
-      "Unverified",
+      "Waiting for inspector",
     ]);
     expect(within(line).getByLabelText("Search reports")).toBeInTheDocument();
     expect(within(line).getByLabelText("Sort by")).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe("QF-6 reports filters", () => {
       "false",
     );
 
-    await user.click(screen.getByRole("tab", { name: "Send someone" }));
+    await user.click(screen.getByRole("tab", { name: "Assign field visit" }));
     expect(screen.getByTestId("location")).toHaveTextContent("queue=needs_visit");
 
     await user.click(screen.getByRole("tab", { name: "All" }));

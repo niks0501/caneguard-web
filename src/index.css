@@ -6485,89 +6485,6 @@ body {
 .kpi-bar__segment {
   min-width: 4px;
 }
-.kpi-radial {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  max-width: 100%;
-}
-.kpi-radial__chart {
-  width: 64px;
-  height: 64px;
-  flex: 0 0 auto;
-}
-.kpi-radial__track {
-  fill: none;
-  stroke: var(--color-surface-tint);
-  stroke-width: 9;
-}
-/* A --color-surface ring drawn under each band, 2px wider on every side: the
-   separator stroke §3.8 requires between neighbouring bands. */
-.kpi-radial__separator {
-  fill: none;
-  stroke: var(--color-surface);
-  stroke-width: calc(9px + 2 * var(--kpi-band-separator));
-  stroke-linecap: butt;
-}
-/* Each band class supplies the slice's flat solid paint, so a radial slice
-   can never fall back to an invented colour and the ring uses the same four
-   fills as every other dashboard mark. */
-.kpi-radial__slice {
-  fill: none;
-  stroke-width: 9;
-  stroke-linecap: butt;
-}
-.kpi-radial__slice--band-1 {
-  stroke: var(--kpi-band-1);
-}
-.kpi-radial__slice--band-2 {
-  stroke: var(--kpi-band-2);
-}
-.kpi-radial__slice--band-3 {
-  stroke: var(--kpi-band-3);
-}
-.kpi-radial__slice--band-4 {
-  stroke: var(--kpi-band-4);
-}
-.kpi-status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex: 1 1 auto;
-  min-height: 0;
-  min-width: 0;
-  max-width: 100%;
-}
-.kpi-status__mark {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
-  border: 2px solid var(--color-warning);
-  border-radius: var(--radius-pill);
-}
-.kpi-status__mark svg {
-  width: 18px;
-  height: 18px;
-}
-/* The lane is the mark's near-white neighbour. Both are flat solids now, so
-   the two are told apart by hue (greenish lane tint against the cream mark
-   chip) and by their rings, never by a texture. */
-.kpi-status__lane {
-  flex: 1 1 auto;
-  align-self: stretch;
-  min-height: 12px;
-  background-color: var(--color-surface-tint);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-pill);
-}
 .kpi-sparkline {
   flex: 1 1 auto;
   width: 100%;
@@ -10208,23 +10125,13 @@ button.monitoring-calendar__day-number:focus-visible {
   font-weight: 400;
 }
 
-.dashboard-page .kpi-radial__chart {
-  width: 48px;
-  height: 48px;
-}
-
-.dashboard-page .kpi-bar__track,
-.dashboard-page .kpi-status__lane {
+.dashboard-page .kpi-bar__track {
   height: 24px;
 }
 
 .dashboard-page .kpi-bar__track {
   flex: 0 0 auto;
   margin-block: auto;
-}
-
-.dashboard-page .kpi-status__lane {
-  align-self: center;
 }
 
 .dashboard-page .decision-chart-card__title {
@@ -13481,4 +13388,327 @@ input[type="checkbox"] {
   background: var(--color-surface-muted);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
+}
+
+/* BAT 405 Home dashboard: compact header, filters, Needs attention strip,
+   KPI status/target/action lines, targets editor and chart drill lists.
+   Flat solids and design tokens only; status is always icon plus text. */
+.dashboard-page .dashboard-header--compact {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding: 8px 16px;
+  margin-bottom: 12px;
+  gap: 8px 16px;
+}
+
+.dashboard-page .dashboard-header--compact .dashboard-header__identity h1 {
+  font-size: clamp(1.25rem, 1.8vw, 1.5rem);
+}
+
+.dashboard-page .dashboard-header--compact .dashboard-header__description {
+  margin-top: 0;
+}
+
+.dashboard-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+  padding: 10px 16px;
+  margin-bottom: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.dashboard-filters__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.dashboard-filters__active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.dashboard-filters__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-filters__chip {
+  max-width: 100%;
+  padding: 2px 10px;
+  overflow-wrap: anywhere;
+  background: var(--color-surface-tint);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  color: var(--color-text);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.dashboard-filters__note {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-body-sm);
+}
+
+.attention-strip {
+  min-width: 0;
+  max-width: 100%;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-inline-start: 4px solid var(--color-warning);
+  border-radius: var(--radius-lg);
+}
+
+.attention-strip__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+  color: var(--color-primary-dark);
+  font-size: var(--text-dashboard-section);
+}
+
+.attention-strip__heading svg {
+  width: 18px;
+  height: 18px;
+  color: var(--color-warning);
+}
+
+.attention-strip__groups {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+@media (max-width: 1100px) {
+  .attention-strip__groups {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.attention-group {
+  min-width: 0;
+}
+
+.attention-group__title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-body-sm);
+  font-weight: 700;
+}
+
+.attention-group__count {
+  min-width: 1.75em;
+  padding: 0 8px;
+  background: var(--color-surface-tint);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 999px;
+  text-align: center;
+}
+
+.attention-group__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.attention-group__empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--color-muted);
+  font-size: var(--text-body-sm);
+}
+
+.attention-group__empty svg {
+  width: 16px;
+  height: 16px;
+  color: var(--color-success);
+}
+
+.attention-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 4px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.attention-item__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.attention-item__meta {
+  color: var(--color-secondary-text);
+  font-size: var(--text-body-sm);
+}
+
+.attention-item__open {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.attention-group__all {
+  display: inline-block;
+  margin-top: var(--space-1);
+  color: var(--color-primary-dark);
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.kpi-card__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: var(--text-dashboard-support);
+  font-weight: 700;
+}
+
+.kpi-card__status-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.kpi-card__status-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.kpi-card__status--ok {
+  color: var(--color-success);
+}
+
+.kpi-card__status--behind {
+  color: var(--color-danger);
+}
+
+.kpi-card__status--unset {
+  color: var(--color-warning);
+}
+
+.kpi-card__target {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-secondary-text);
+  font-size: var(--text-dashboard-support);
+}
+
+.kpi-card__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-primary-dark);
+  font-size: var(--text-dashboard-support);
+  font-weight: 700;
+}
+
+.kpi-card__action svg {
+  width: 14px;
+  height: 14px;
+}
+
+.targets-editor {
+  margin-top: var(--space-3);
+  color: var(--color-text);
+  font-size: var(--text-body-sm);
+}
+
+.targets-editor summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.targets-editor__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.targets-editor__status {
+  flex: 1 1 100%;
+  min-height: 1.35em;
+  margin: 0;
+  color: var(--color-secondary-text);
+}
+
+.dashboard-scope-limits {
+  margin: var(--space-3) 0 0;
+  color: var(--color-secondary-text);
+  font-size: var(--text-body-sm);
+}
+
+.dashboard-report-table__waiting {
+  display: block;
+  margin-top: 2px;
+}
+
+.decision-chart__drill {
+  margin-top: var(--space-2);
+  font-size: var(--text-body-sm);
+}
+
+.decision-chart__drill summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.decision-chart__drill .decision-chart__rows a {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--color-primary-dark);
+}
+
+.chart-drill-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-body-sm);
+}
+
+.chart-drill-list a {
+  color: var(--color-primary-dark);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .dashboard-page .dashboard-header--compact {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

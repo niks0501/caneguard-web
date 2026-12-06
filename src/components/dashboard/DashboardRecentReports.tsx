@@ -1,5 +1,7 @@
 import { useNavigate } from "react-router";
 import { routes } from "../../app/routes";
+import { manilaDateAt } from "../../domain/reportingTime";
+import { deriveWorkflowStatus } from "../../domain/workflowStatus";
 import type { DiseaseReport } from "../../domain/report.types";
 import {
   QueueAffectedAreaCell,
@@ -21,9 +23,19 @@ const QUEUE_HEADERS = [
   "Location",
   "Possible Condition (AI)",
   "Affected Area",
-  "Case Status",
-  "Review",
+  "Status",
+  "Action",
 ] as const;
+
+/** Whole Manila calendar days a report has waited since submission. */
+function waitingDays(submittedAt: string): number {
+  const submitted = manilaDateAt(new Date(submittedAt));
+  const days = Math.round(
+    (new Date(`${manilaDateAt()}T00:00:00Z`).getTime() - new Date(`${submitted}T00:00:00Z`).getTime()) /
+      86_400_000,
+  );
+  return Math.max(0, days);
+}
 
 export function DashboardRecentReports({
   reports,
@@ -70,7 +82,7 @@ export function DashboardRecentReports({
                 className={
                   header === "Possible Condition (AI)"
                     ? "dashboard-report-table__cell-condition"
-                    : header === "Case Status"
+                    : header === "Status"
                       ? "dashboard-report-table__cell-status"
                       : undefined
                 }
@@ -109,11 +121,16 @@ export function DashboardRecentReports({
                 <td data-label="Affected Area">
                   <QueueAffectedAreaCell row={row} />
                 </td>
-                <td className="dashboard-report-table__cell-status" data-label="Case Status">
-                  <QueueStatusCell row={row} />
+                <td className="dashboard-report-table__cell-status" data-label="Status">
+                  <QueueStatusCell row={row} showIcon hideTrack />
+                  {deriveWorkflowStatus(report) === "needs_review" ? (
+                    <span className="table-secondary dashboard-report-table__waiting">
+                      {`Waiting ${waitingDays(report.submittedAt)} ${waitingDays(report.submittedAt) === 1 ? "day" : "days"}`}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="report-review-cell">
-                  <QueueReviewLink row={row} state={queueState(report.uuid)} />
+                  <QueueReviewLink row={row} state={queueState(report.uuid)} label="Open case" />
                 </td>
               </tr>
             );

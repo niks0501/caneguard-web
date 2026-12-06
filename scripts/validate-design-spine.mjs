@@ -598,35 +598,6 @@ export function validateKpiBandDistinction(
     );
   });
 
-  // The radial: a --color-surface separator ring under every band, and one
-  // flat band solid on each slice band class instead of a pattern paint.
-  const separator = blockForSelector(cssContent, ".kpi-radial__separator");
-  if (
-    separator === null ||
-    !/stroke\s*:\s*var\(--color-surface\)/.test(separator)
-  ) {
-    errors.push(
-      "'.kpi-radial__separator' must draw a '--color-surface' separator ring",
-    );
-  }
-  const slice = blockForSelector(cssContent, ".kpi-radial__slice");
-  if (slice === null) {
-    errors.push("Missing '.kpi-radial__slice' rule");
-  } else if (/(?:^|[;{\s])stroke\s*:/.test(slice)) {
-    errors.push(
-      "'.kpi-radial__slice' must not paint its own colour; each band class supplies the band solid",
-    );
-  }
-  KPI_BAND_FILL_TOKENS.forEach((token, index) => {
-    const selector = `.kpi-radial__slice--band-${index + 1}`;
-    const block = blockForSelector(cssContent, selector);
-    if (block === null) {
-      errors.push(`Missing '${selector}' rule`);
-    } else if (!block.includes(`var(${token})`)) {
-      errors.push(`'${selector}' must paint the flat solid 'var(${token})'`);
-    }
-  });
-
   // The sibling KPI graphics: the sparkline's tone pair is separated by a
   // surface halo, and the status lane is a flat solid rather than a hatch.
   const halo = blockForSelector(cssContent, ".kpi-sparkline__halo");
@@ -634,16 +605,6 @@ export function validateKpiBandDistinction(
     errors.push(
       "'.kpi-sparkline__halo' must separate the sparkline line from its area",
     );
-  }
-  assertSolidFill(
-    errors,
-    cssContent,
-    ".kpi-status__lane",
-    "--color-surface-tint",
-  );
-  const statusMark = blockForSelector(cssContent, ".kpi-status__mark");
-  if (statusMark === null || !/var\(--color-warning\)/.test(statusMark)) {
-    errors.push("'.kpi-status__mark' must ring its icon in '--color-warning'");
   }
 
   return errors;
@@ -753,8 +714,6 @@ export function validateNoPatternEncoding(
 
   const solidSelectors = [
     ...KPI_BAND_FILL_CLASSES,
-    ...KPI_BAND_FILL_TOKENS.map((_, index) => `.kpi-radial__slice--band-${index + 1}`),
-    ".kpi-status__lane",
   ];
   for (const selector of solidSelectors) {
     const block = blockForSelector(cssContent, selector);

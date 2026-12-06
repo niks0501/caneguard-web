@@ -4,13 +4,20 @@ import { Link, useSearchParams } from "react-router";
 import { ZodError } from "zod";
 import { ApiError, isApiConnectionError } from "../api/ApiError";
 import { routes } from "../app/routes";
+import { useAuth } from "../auth/useAuth";
 import { DASHBOARD_TIMEZONE_LABEL } from "../components/dashboard/analyticsCopy";
 import { serviceUnreachableMessage, serviceUnreachableWhileShowingData } from "../lib/serviceMessages";
-import { morningNote } from "../components/dashboard/morningNote";
 import { DashboardRecentReports } from "../components/dashboard/DashboardRecentReports";
-import { OperationalSnapshot } from "../components/dashboard/OperationalSnapshot";
-import { ScopeRuler } from "../components/dashboard/ScopeRuler";
+import { DashboardFilterBar } from "../components/dashboard/DashboardFilterBar";
 import {
+  parseDashboardFilters,
+  type DashboardFilters,
+} from "../components/dashboard/dashboardFilters";
+import { NeedsAttentionStrip } from "../components/dashboard/NeedsAttentionStrip";
+import { OperationalSnapshot } from "../components/dashboard/OperationalSnapshot";
+import { TargetsEditor } from "../components/dashboard/TargetsEditor";
+import {
+  defaultDashboardPreferences,
   readDashboardPreferences,
   saveDashboardScope,
 } from "../components/dashboard/dashboardPreferences";
@@ -56,6 +63,11 @@ const ConditionTrends = lazy(() =>
     default: module.ConditionTrends,
   })),
 );
+const WorkloadByStageBars = lazy(() =>
+  import("../components/dashboard/WorkloadByStageBars").then((module) => ({
+    default: module.WorkloadByStageBars,
+  })),
+);
 const TeamThroughput = lazy(() =>
   import("../components/dashboard/TeamThroughput").then((module) => ({
     default: module.TeamThroughput,
@@ -76,6 +88,22 @@ export function DashboardPage() {
   );
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab: DashboardTab = searchParams.get("tab") === "trends" ? "trends" : "today";
+  // Barangay and Status live in the URL so a filtered view can be shared or reloaded.
+  const filters = useMemo(() => parseDashboardFilters(searchParams), [searchParams]);
+  const setFilters = (next: DashboardFilters) => {
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      if (next.barangay) params.set("barangay", next.barangay); else params.delete("barangay");
+      if (next.workflowStatus) params.set("workflow_status", next.workflowStatus);
+      else params.delete("workflow_status");
+      return params;
+    }, { replace: true });
+  };
+  const isAdmin = useAuth().user?.role === "admin";
+  const queueScope = {
+    ...(filters.barangay ? { barangay: filters.barangay } : {}),
+    ...(filters.workflowStatus ? { workflowStatus: filters.workflowStatus } : {}),
+  };
   const selectTab = (nextTab: DashboardTab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
@@ -93,7 +121,10 @@ export function DashboardPage() {
   }, [selection]);
 
   const scope = resolveScope(selection);
-  const dashboard = useDashboard(scope.month, dashboardSummaryOptions);
+  const dashboard = useDashboard(scope.month, {
+    ...dashboardSummaryOptions,
+    filters: { ...queueScope, dateFrom: scope.from, dateTo: scope.to },
+  });
   const rangeDays = dateDifferenceInDays(scope.from, scope.to) + 1;
   const rangeTooLong = rangeDays > MAX_ANALYTICS_RANGE_DAYS;
   const analytics = useAnalytics(
@@ -102,6 +133,8 @@ export function DashboardPage() {
       to: scope.to,
       granularity: scope.granularity,
       ...(scope.comparison ? { comparison: scope.comparison } : {}),
+      ...(filters.barangay ? { barangay: filters.barangay } : {}),
+      ...(filters.workflowStatus ? { workflowStatus: filters.workflowStatus } : {}),
     },
     { enabled: !rangeTooLong },
   );
@@ -123,6 +156,10 @@ export function DashboardPage() {
     if (!rangeTooLong) void analytics.refetch();
   };
   const scopeLabel = `${formatWindow(scope.from, scope.to)}${scope.comparison ? " · month to date" : ""}`;
+  const resetFilters = () => {
+    setSelection(defaultDashboardPreferences().selection);
+    setFilters({});
+  };
   const printableScope = useMemo(
     () => printableScopeFromReportFilters({ dateFrom: scope.from, dateTo: scope.to }),
     [scope.from, scope.to],
@@ -153,37 +190,43 @@ export function DashboardPage() {
 
   return (
     <PageContent className="dashboard-page">
-      <header className="page-header dashboard-header">
-        <div className="dashboard-header__main">
-          <div className="dashboard-header__identity">
-            <h1>SRA Don Pedro Mill District Office</h1>
-            <p className="dashboard-header__description">
-              {`Nasugbu, Batangas · times ${DASHBOARD_TIMEZONE_LABEL}`}
-            </p>
-          </div>
-          <div className="dashboard-header__context">
-            <p className="dashboard-last-updated" aria-live="polite">
-              <RefreshCw
-                className={isRefreshing ? "spin" : ""}
-                aria-hidden="true"
-              />
-              <span>Last updated</span>
-              <strong>{asOf}</strong>
-              {summaryOnlyStamp ? <span>· Summary</span> : null}
-            </p>
-          </div>
+      <header className="page-header dashboard-header dashboard-header--compact">
+        <div className="dashboard-header__identity">
+          <h1>SRA Don Pedro Mill District Office</h1>
+          <p className="dashboard-header__description">
+            {`Nasugbu, Batangas · times ${DASHBOARD_TIMEZONE_LABEL}`}
+          </p>
         </div>
-        <div className="dashboard-header__actions">
-          <Button
-            type="button"
-            icon={<RefreshCw className={isRefreshing ? "spin" : ""} aria-hidden="true" />}
-            disabled={isRefreshing}
-            onClick={refreshDashboard}
-          >
-            {isRefreshing ? "Refreshing..." : "Refresh dashboard"}
-          </Button>
-        </div>
+        <p className="dashboard-last-updated" aria-live="polite">
+          <RefreshCw
+            className={isRefreshing ? "spin" : ""}
+            aria-hidden="true"
+          />
+          <span>Last updated</span>
+          <strong>{asOf}</strong>
+          {summaryOnlyStamp ? <span>· Summary</span> : null}
+        </p>
+        <Button
+          type="button"
+          icon={<RefreshCw className={isRefreshing ? "spin" : ""} aria-hidden="true" />}
+          disabled={isRefreshing}
+          onClick={refreshDashboard}
+        >
+          {isRefreshing ? "Refreshing..." : "Refresh dashboard"}
+        </Button>
       </header>
+
+      {initialLoadFailed ? null : (
+        <DashboardFilterBar
+          selection={selection}
+          onSelectionChange={setSelection}
+          filters={filters}
+          onFiltersChange={setFilters}
+          dateLabel={formatWindow(scope.from, scope.to)}
+          dateIsDefault={selection.mode === "last30"}
+          onReset={resetFilters}
+        />
+      )}
 
       {scopedAnalytics && analytics.isRefetchError ? (
         <p className="queue-refresh-warning" role="status">
@@ -238,17 +281,17 @@ export function DashboardPage() {
           id="dashboard-panel-today"
           aria-labelledby="dashboard-tab-today"
         >
-          {summary ? (
-            <p className="dashboard-note">{morningNote(summary.queues)}</p>
+          {summary?.attention ? (
+            <NeedsAttentionStrip attention={summary.attention} scope={queueScope} />
+          ) : !summary ? (
+            <div aria-hidden="true">
+              <Skeleton label="Loading items that need attention" />
+            </div>
           ) : null}
-          <p className="dashboard-section__meta" data-testid="today-scope">
-            {`Scope: ${scopeLabel}. `}
-            <Link to={routes.dashboardTab("trends")}>Change scope</Link>
-          </p>
           {rangeTooLong ? (
             <p className="dashboard-scope-note" role="alert">
               Custom range cannot exceed 366 days, so the period comparison is
-              unavailable. Shorten the range on Trends.
+              unavailable. Shorten the range in the filters above.
             </p>
           ) : null}
           <section
@@ -275,8 +318,10 @@ export function DashboardPage() {
                 analytics={scopedAnalytics}
                 analyticsFailed={analyticsUnavailable}
                 monthToDate={scope.comparison !== undefined}
+                scope={queueScope}
               />
             )}
+            {isAdmin && summary?.targets ? <TargetsEditor targets={summary.targets} /> : null}
           </section>
 
           <section
@@ -323,7 +368,6 @@ export function DashboardPage() {
           aria-labelledby="dashboard-tab-trends"
         >
           <div className="dashboard-trends-controls">
-            <ScopeRuler selection={selection} onChange={setSelection} />
             <Link
               className="button button--secondary"
               to={{ pathname: routes.printableReports, search: printableScopeToSearch(printableScope) }}
@@ -333,7 +377,7 @@ export function DashboardPage() {
             </Link>
             {rangeTooLong ? (
               <p className="dashboard-scope-note" role="alert">
-                Custom range cannot exceed 366 days. Shorten the range to load
+                Custom range cannot exceed 366 days. Shorten the range in the filters above to load
                 the period comparison.
               </p>
             ) : null}
@@ -402,6 +446,19 @@ export function DashboardPage() {
                 </Suspense>
                 <Suspense
                   fallback={
+                    <div className="col-6" aria-hidden="true">
+                      <Skeleton label="Loading workload by stage" />
+                    </div>
+                  }
+                >
+                  <WorkloadByStageBars
+                    analytics={scopedAnalytics}
+                    scopeLabel={scopeLabel}
+                    barangay={filters.barangay}
+                  />
+                </Suspense>
+                <Suspense
+                  fallback={
                     <div className="col-12" aria-hidden="true">
                       <Skeleton label="Loading field-report map" />
                     </div>
@@ -412,6 +469,8 @@ export function DashboardPage() {
                     scopeLabel={scopeLabel}
                     from={scope.from}
                     to={scope.to}
+                    barangay={filters.barangay}
+                    workflowStatus={filters.workflowStatus}
                   />
                 </Suspense>
               </div>
@@ -428,7 +487,7 @@ export function DashboardPage() {
               <ConditionTrends analytics={scopedAnalytics} scopeLabel={scopeLabel} />
             </Suspense>
           ) : null}
-          {scopedAnalytics ? (
+          {scopedAnalytics && isAdmin ? (
             <Suspense
               fallback={
                 <div aria-hidden="true">
@@ -439,6 +498,10 @@ export function DashboardPage() {
               <TeamThroughput analytics={scopedAnalytics} scopeLabel={scopeLabel} />
             </Suspense>
           ) : null}
+          <p className="dashboard-scope-limits" data-testid="scope-limitations">
+            <strong>Scope and limitations:</strong> These figures describe submitted CaneGuard
+            reports and office workflow, not disease prevalence across all farms.
+          </p>
         </div>
       )}
 

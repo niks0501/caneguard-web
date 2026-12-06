@@ -3,6 +3,7 @@ import type {
   DashboardSummaryOptions,
 } from "../contracts/DashboardRepository";
 import type {
+  AttentionGroup,
   DashboardSummary,
   ReportAnalytics,
   ReportAnalyticsParams,
@@ -11,6 +12,7 @@ import type {
 import type { DiseaseReport, ReviewStatus } from "../../domain/report.types";
 import { manilaDateAt } from "../../domain/reportingTime";
 import { operationalQueueValues } from "../../domain/operationalQueue";
+import { deriveWorkflowStatus, workflowStatusValues } from "../../domain/workflowStatus";
 import {
   legacyLifecycleForReviewStatus,
 } from "../api/mappers/lifecycle.mapper";
@@ -44,6 +46,30 @@ function reportDate(report: DiseaseReport) {
 }
 
 const REVIEW_TARGET_DAYS = 3;
+
+function daysBetween(from: string, to: string) {
+  return Math.max(0, dateDifference(from, to));
+}
+
+function attentionGroup(
+  reports: DiseaseReport[],
+  daysFor: (report: DiseaseReport) => number | null,
+): AttentionGroup {
+  const items = reports
+    .map((report) => ({
+      reportUuid: report.uuid,
+      referenceCode: report.referenceCode,
+      barangay: report.barangay,
+      days: daysFor(report),
+    }))
+    .sort((first, second) => (second.days ?? -1) - (first.days ?? -1));
+  const measured = items.flatMap((item) => (item.days === null ? [] : [item.days]));
+  return {
+    total: items.length,
+    oldestDays: measured.length > 0 ? Math.max(...measured) : null,
+    items: items.slice(0, 5),
+  };
+}
 const VISIT_TARGET_DAYS = 7;
 
 /** Submitted-to-reviewed durations for the reports in one window. */
@@ -90,17 +116,51 @@ export class MockDashboardRepository implements DashboardRepository {
       counts[report.reviewStatus] += 1;
     });
     const today = manilaDateAt();
+    const filters = options?.filters;
+    // Barangay and status narrow the live queues; dates narrow only the recent table.
+    const queueScope = canonicalReports.filter((report) =>
+      (!filters?.barangay || report.barangay === filters.barangay)
+      && (!filters?.workflowStatus || deriveWorkflowStatus(report) === filters.workflowStatus));
+    const recentScope = queueScope.filter((report) => {
+      const date = reportDate(report);
+      return (!filters?.dateFrom || date >= filters.dateFrom)
+        && (!filters?.dateTo || date <= filters.dateTo);
+    });
     const queues = Object.fromEntries(operationalQueueValues.map((queue) => [
       queue,
-      filterMockOperationalQueue(canonicalReports, queue, today).length,
+      filterMockOperationalQueue(queueScope, queue, today).length,
     ])) as DashboardSummary["queues"];
+    const waitingDaysFor = (report: DiseaseReport) => daysBetween(reportDate(report), today);
 
     return {
       totalSubmitted: canonicalReports.length,
       counts,
       queues,
-      recentReports: canonicalReports.slice(0, options?.recentLimit ?? 10),
+      attention: {
+        overdueVisits: attentionGroup(
+          filterMockOperationalQueue(queueScope, "follow_up_due", today),
+          (report) => {
+            const target = report.fieldValidationAssignment?.targetVisitDate;
+            return target ? daysBetween(target, today) : null;
+          },
+        ),
+        unreviewed: attentionGroup(filterMockOperationalQueue(queueScope, "needs_review", today), waitingDaysFor),
+        unassigned: attentionGroup(
+          filterMockOperationalQueue(queueScope, "unverified_no_active_work", today),
+          waitingDaysFor,
+        ),
+      },
+      targets: {
+        reviewDays: REVIEW_TARGET_DAYS,
+        reviewDaysConfigured: false,
+        unassignedDays: null,
+      },
+      recentReports: recentScope.slice(0, options?.recentLimit ?? 10),
     };
+  }
+
+  async updateTargets(): Promise<void> {
+    // Mock data has no office settings to persist.
   }
 
   async getAnalytics(params: ReportAnalyticsParams): Promise<ReportAnalytics> {
@@ -115,10 +175,14 @@ export class MockDashboardRepository implements DashboardRepository {
     const reportsInRange = mockReports.filter((report) =>
       isInRange(report, params.from, params.to),
     );
-    const reports = reportsInRange.filter(isCanonicalWorkReport);
+    const inScope = (report: DiseaseReport) =>
+      (!params.barangay || report.barangay === params.barangay)
+      && (!params.workflowStatus || deriveWorkflowStatus(report) === params.workflowStatus);
+    const reports = reportsInRange.filter(isCanonicalWorkReport).filter(inScope);
     const previousReports = mockReports
       .filter((report) => isInRange(report, previousFrom, previousTo))
-      .filter(isCanonicalWorkReport);
+      .filter(isCanonicalWorkReport)
+      .filter(inScope);
     const lifecycleFor = (report: DiseaseReport) =>
       report.lifecycle ?? legacyLifecycleForReviewStatus(report.reviewStatus);
 
@@ -332,6 +396,10 @@ export class MockDashboardRepository implements DashboardRepository {
         assignees: [...workload.values()].sort((first, second) => first.name.localeCompare(second.name)),
         unassigned,
       },
+      workloadByStage: workflowStatusValues.map((status) => ({
+        status,
+        count: reports.filter((report) => deriveWorkflowStatus(report) === status).length,
+      })),
       reviewBacklog: {
         totalWaiting: waitingReports.length,
         pastTarget: waitingDays.filter((age) => age > REVIEW_TARGET_DAYS).length,

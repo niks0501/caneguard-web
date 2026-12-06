@@ -98,19 +98,19 @@ function isMalformedDataError(error: unknown) {
 
 const queueLabels = {
   needs_review: "Review",
-  needs_visit: "Send someone",
+  needs_visit: "Assign field visit",
   follow_up_due: "Visit overdue",
   upcoming: "Upcoming Visits",
-  unverified_no_active_work: "Unverified, no active work",
+  unverified_no_active_work: "Waiting for an inspector",
 } as const;
 
 /** Tab labels stay short so every queue fits on the one control line. */
 const queueTabLabels: Record<keyof typeof queueLabels, string> = {
   needs_review: "Review",
-  needs_visit: "Send someone",
+  needs_visit: "Assign field visit",
   follow_up_due: "Visit overdue",
   upcoming: "Upcoming",
-  unverified_no_active_work: "Unverified",
+  unverified_no_active_work: "Waiting for inspector",
 };
 
 const queueTabs: QueueTabOption[] = [

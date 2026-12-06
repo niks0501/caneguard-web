@@ -1,7 +1,7 @@
 import {
-  Bar,
-  BarChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -80,7 +80,7 @@ export function InflowComparisonBars({
     >
       <div className="decision-chart__canvas decision-chart__canvas--md">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <LineChart data={rows} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.border} vertical={false} />
             <XAxis
               dataKey="label"
@@ -90,6 +90,7 @@ export function InflowComparisonBars({
             />
             <YAxis
               allowDecimals={false}
+              domain={[0, (max: number) => Math.max(max, 1)]}
               tick={{ fontSize: chartTheme.tickFontSize, fill: chartTheme.secondaryText }}
             />
             <Tooltip {...chartTooltipProps()}
@@ -104,21 +105,26 @@ export function InflowComparisonBars({
                   : `Bucket ${point?.label ?? "unavailable"}`;
               }}
             />
-            <Bar
+            <Line
+              type="monotone"
               dataKey="current"
               name="current"
-              fill={bandColor(CURRENT_BAND)}
-              radius={[4, 4, 0, 0]}
+              stroke={bandColor(CURRENT_BAND)}
+              strokeWidth={2.5}
+              dot={{ r: 3 }}
               isAnimationActive={false}
             />
-            {comparisonAvailable ? <Bar
+            {comparisonAvailable ? <Line
+              type="monotone"
               dataKey="previous"
               name="previous"
-              fill={bandColor(PREVIOUS_BAND)}
-              radius={[4, 4, 0, 0]}
+              stroke={bandColor(PREVIOUS_BAND)}
+              strokeWidth={2}
+              strokeDasharray="6 4"
+              dot={{ r: 3 }}
               isAnimationActive={false}
             /> : null}
-          </BarChart>
+          </LineChart>
         </ResponsiveContainer>
       </div>
       <ul className="decision-chart__legend">

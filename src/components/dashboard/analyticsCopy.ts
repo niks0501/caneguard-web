@@ -11,9 +11,11 @@
  * target (3 days from submission) and the field-visit target (7 days from
  * assignment) are the only two, defined as `REVIEW_TARGET_DAYS` and
  * `VISIT_TARGET_DAYS` in `BuildReportAnalytics.php` and printed beside the
- * measured values on the Team throughput cards. The words "sla" and
- * "overdue" stay forbidden: a target is a reference, never a verdict or a
- * ranking of people.
+ * measured values on the Team throughput cards. The word "sla" stays
+ * forbidden: a target is a reference, never a ranking of people. "Overdue"
+ * is allowed only as the factual days-past-target-date count on the Home
+ * attention strip (BAT 405). The page's one scope sentence names
+ * "prevalence" to disclaim it; tests remove that sentence before scanning.
  */
 
 /**
@@ -40,7 +42,6 @@ export const ANALYTICS_FORBIDDEN_WORDS = [
   "slowest",
   "best validator",
   "worst",
-  "overdue",
   "sla",
   "total affected area",
   "risk score",

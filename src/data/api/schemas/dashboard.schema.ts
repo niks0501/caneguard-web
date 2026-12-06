@@ -25,6 +25,17 @@ const riskTriageSchema = z.object({
   }),
 });
 
+const attentionGroupSchema = z.object({
+  total: z.number().int().nonnegative(),
+  oldest_days: z.number().int().nonnegative().nullable(),
+  items: z.array(z.object({
+    report_uuid: z.string(),
+    reference_code: z.string().nullable(),
+    barangay: z.string().nullable(),
+    days: z.number().int().nonnegative().nullable(),
+  })),
+});
+
 export const dashboardResponseSchema = z.object({
   data: z.object({
     counts: z.object({
@@ -36,6 +47,16 @@ export const dashboardResponseSchema = z.object({
       resolved: z.number().int().nonnegative(),
     }),
     queues: dashboardQueueCountsSchema.optional(),
+    attention: z.object({
+      overdue_visits: attentionGroupSchema,
+      unreviewed: attentionGroupSchema,
+      unassigned: attentionGroupSchema,
+    }).optional(),
+    targets: z.object({
+      review_days: z.number().int().positive(),
+      review_days_configured: z.boolean(),
+      unassigned_days: z.number().int().positive().nullable(),
+    }).optional(),
     risk_triage: riskTriageSchema.optional(),
     // Payload split (overhaul P1): slices without `recent` omit the key.
     recent_reports: z.array(reportListItemSchema).optional().default([]),

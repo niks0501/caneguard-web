@@ -209,7 +209,7 @@ describe("InflowComparisonBars", () => {
       />,
     );
 
-    expect(screen.getByText("Inflow: this period vs the previous period")).toBeInTheDocument();
+    expect(screen.getByText("Reports over time (reports per bucket)")).toBeInTheDocument();
     expect(
       container.querySelector(".decision-chart-card__period"),
     ).toHaveTextContent("1–24 Sep 2026 vs 8–31 Aug 2026");
@@ -386,7 +386,7 @@ describe("BarangayValidationBars", () => {
     );
 
     expect(
-      screen.getByText("Validation attention by barangay"),
+      screen.getByText("Barangay comparison (number of reports)"),
     ).toBeInTheDocument();
     // Explanatory hint copy is removed from visualization components.
     expect(

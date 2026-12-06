@@ -62,7 +62,7 @@ function renderTable(reports: DiseaseReport[]) {
 }
 
 describe("dashboard surface contract (SURFACE)", () => {
-  it("SURFACE: renders the same six queue columns as the register", () => {
+  it("SURFACE: renders the six queue columns in plain wording", () => {
     renderTable([report()]);
 
     const headers = screen
@@ -74,8 +74,8 @@ describe("dashboard surface contract (SURFACE)", () => {
       "Location",
       "Possible Condition (AI)",
       "Affected Area",
-      "Case Status",
-      "Review",
+      "Status",
+      "Action",
     ]);
   });
 

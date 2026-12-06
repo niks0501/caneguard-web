@@ -144,15 +144,7 @@ const KPI_BAND_CSS = `
     background-color: var(--kpi-band-4);
     border: var(--kpi-band-stroke) solid var(--color-surface);
   }
-  .kpi-radial__separator { stroke: var(--color-surface); }
-  .kpi-radial__slice { fill: none; stroke-width: 9; }
-  .kpi-radial__slice--band-1 { stroke: var(--kpi-band-1); }
-  .kpi-radial__slice--band-2 { stroke: var(--kpi-band-2); }
-  .kpi-radial__slice--band-3 { stroke: var(--kpi-band-3); }
-  .kpi-radial__slice--band-4 { stroke: var(--kpi-band-4); }
   .kpi-sparkline__halo { stroke: var(--color-surface); }
-  .kpi-status__lane { background-color: var(--color-surface-tint); border: 1px solid var(--color-border-strong); }
-  .kpi-status__mark { border: 2px solid var(--color-warning); }
 `;
 
 function bandTokens(bands) {
@@ -205,39 +197,6 @@ test("validateKpiBandDistinction rejects colour-only or textured bands", () => {
   assert.ok(
     validateKpiBandDistinction(SHIPPED_BANDS, texturedBand).some((error) =>
       /kpi-band-fill--2.*flat solid/.test(error),
-    ),
-  );
-
-  // The radial: a flat colour creeping onto the base slice, and a band class
-  // that stops naming its own solid.
-  const flatSlice = KPI_BAND_CSS.replace(
-    ".kpi-radial__slice { fill: none; stroke-width: 9; }",
-    ".kpi-radial__slice { fill: none; stroke: var(--color-primary); }",
-  );
-  assert.ok(
-    validateKpiBandDistinction(SHIPPED_BANDS, flatSlice).some((error) =>
-      /kpi-radial__slice' must not paint its own colour/.test(error),
-    ),
-  );
-
-  const missingBandSlice = KPI_BAND_CSS.replace(
-    ".kpi-radial__slice--band-1 { stroke: var(--kpi-band-1); }",
-    "",
-  );
-  assert.ok(
-    validateKpiBandDistinction(SHIPPED_BANDS, missingBandSlice).some((error) =>
-      /Missing '.kpi-radial__slice--band-1' rule/.test(error),
-    ),
-  );
-
-  // The status lane must stay a flat solid rather than a hatch.
-  const texturedLane = KPI_BAND_CSS.replace(
-    ".kpi-status__lane { background-color: var(--color-surface-tint); border: 1px solid var(--color-border-strong); }",
-    ".kpi-status__lane { background-image: repeating-linear-gradient(45deg, var(--color-border-strong) 0 1px, transparent 1px 7px); }",
-  );
-  assert.ok(
-    validateKpiBandDistinction(SHIPPED_BANDS, texturedLane).some((error) =>
-      /kpi-status__lane.*flat solid/.test(error),
     ),
   );
 

@@ -1,4 +1,14 @@
-import { CircleSlash, ClipboardCheck, CircleHelp, Rows3, ShieldCheck } from "lucide-react";
+import {
+  CheckCircle2,
+  CircleHelp,
+  ClipboardCheck,
+  Minus,
+  Rows3,
+  ShieldCheck,
+  TriangleAlert,
+  UserRoundX,
+} from "lucide-react";
+import type { ReactNode } from "react";
 import { routes } from "../../app/routes";
 import type {
   DashboardSummary,
@@ -7,72 +17,66 @@ import type {
 import { KpiCard } from "./KpiCard";
 import {
   COMPARISON_UNAVAILABLE,
-  UNVERIFIED_SUPPORT_LINE,
   comparisonWindowTooltip,
   deltaSupportLine,
-  noActiveWorkGraphicName,
-  pastTargetDateSupportLine,
-  waitingAgeSupportLine,
 } from "./kpiSupport";
-import { RadialMeter } from "./RadialMeter";
+import {
+  REVIEW_TOOLTIP,
+  UNASSIGNED_TOOLTIP,
+  VISIT_TOOLTIP,
+  queueCasesHref,
+  reviewKpi,
+  scopeCaption,
+  submittedTooltip,
+  unassignedKpi,
+  visitKpi,
+  type KpiStatus,
+  type QueueScope,
+} from "./kpiModels";
 import { SegmentedBar } from "./SegmentedBar";
 import { Sparkline } from "./Sparkline";
-import { StatusIndicator } from "./StatusIndicator";
 import { formatWindow } from "./dashboardScope";
 import type { MetricSegment } from "./metricSegments";
 
+function statusIcon(status: KpiStatus): ReactNode {
+  if (status.tone === "ok") return <CheckCircle2 strokeWidth={1.75} />;
+  if (status.tone === "behind") return <TriangleAlert strokeWidth={1.75} />;
+  return <CircleHelp strokeWidth={1.75} />;
+}
+
 /**
- * Section A — Current operations (overhaul §3.2). Four compact KPI cards, one
- * per metric, each composed as its header row, one large value, one supporting
- * line and one graphic: a submission sparkline, a waiting-age radial, the
- * field-validation schedule bar and a status indicator. Only the
- * submissions card captions its period; KPI 2 reads the unscoped
- * needs-review queue like the other current-state queue cards, so it carries
- * no period and links to the corresponding To do lane. KPI 1 opens Cases on
- * its own period, KPI 3 opens the Assignments tab of Field visits (the whole
- * needs-visit workload, which To do splits into lanes), and KPI 4 opens the
- * Needs Inspector lane. The card itself links to its destination, so no separate action row
- * sits on the card. Every supporting figure is
- * read from the population and window the card already shows (`kpiSupport`):
- * KPI 1's delta from the same analytics request, KPI 2's oldest wait from the
- * same unscoped review backlog it counts, KPI 3's past-target count from the same
- * current-state queue. KPI 1 alone also carries the page's single tooltip,
- * defining what "previous period" means for the window the request returned
- * (the retired header scope note used to say it in prose). The two calendar
- * subsets of the field-validation queue
- * are encoded inside KPI 3's bar only, never as peer cards or chip lists, and
- * freshness is stamped once in the page header.
+ * Level 2: the four KPI cards (BAT 405). Each card names its figure in plain
+ * words and shows the value, the target or a marked placeholder, the period,
+ * a status as icon plus text, a tooltip defining how it is computed, and the
+ * Cases list it opens. The three queue cards read the live queues with the
+ * page's Barangay and Status filters, the same population the drill-down
+ * lists, so the number on the card equals the rows behind it. The decorative
+ * waiting-age donut and the zero-value progress bar are gone: a value of zero
+ * prints "Nothing waiting" instead of an empty graphic.
  */
 export function OperationalSnapshot({
   summary,
   analytics,
   analyticsFailed,
   monthToDate,
+  scope,
 }: {
   summary: DashboardSummary;
   analytics?: ReportAnalytics;
   analyticsFailed: boolean;
   /** True while the scoped window stops at today (month-to-date scope). */
   monthToDate: boolean;
+  scope: QueueScope;
 }) {
+  const review = reviewKpi(summary);
+  const visits = visitKpi(summary);
+  const unassigned = unassignedKpi(summary);
+  const caption = scopeCaption(scope);
+
   const unscheduled = Math.max(
     0,
-    summary.queues.needs_visit -
-      summary.queues.follow_up_due -
-      summary.queues.upcoming,
+    summary.queues.needs_visit - summary.queues.follow_up_due - summary.queues.upcoming,
   );
-
-  // An empty backlog has no split to draw: the meter keeps its track and names
-  // the empty split rather than printing zero-count slices.
-  const waitingAge: MetricSegment[] | undefined = analytics
-    ? analytics.reviewBacklog.totalWaiting > 0
-      ? analytics.reviewBacklog.buckets.map((bucket) => ({
-          label: bucket.label,
-          count: bucket.count,
-        }))
-      : []
-    : undefined;
-
   const scheduleSplit: MetricSegment[] =
     summary.queues.needs_visit === 0
       ? []
@@ -83,13 +87,20 @@ export function OperationalSnapshot({
         ];
 
   // The count covers the scoped period, so its Cases list opens on exactly that period.
-  const submittedCasesHref = analytics
-    ? `${routes.reports}?${new URLSearchParams({ date_from: analytics.period.from, date_to: analytics.period.to })}`
-    : routes.reports;
+  const submittedParams = new URLSearchParams(
+    analytics ? { date_from: analytics.period.from, date_to: analytics.period.to } : {},
+  );
+  if (scope.barangay) submittedParams.set("barangay", scope.barangay);
+  if (scope.workflowStatus) submittedParams.set("workflow_status", scope.workflowStatus);
+  const submittedQuery = submittedParams.toString();
+  const submittedCasesHref = submittedQuery ? `${routes.reports}?${submittedQuery}` : routes.reports;
 
-  const periodCaption = analytics
-    ? `Period ${formatWindow(analytics.period.from, analytics.period.to)}`
-    : undefined;
+  const delta = analytics?.comparison.delta ?? 0;
+  const submittedStatus: KpiStatus & { icon: ReactNode } = {
+    text: analytics ? deltaSupportLine(delta, monthToDate) : COMPARISON_UNAVAILABLE,
+    tone: "unset",
+    icon: <Minus strokeWidth={1.75} />,
+  };
 
   return (
     <div className="dashboard-grid">
@@ -98,85 +109,85 @@ export function OperationalSnapshot({
           label="Submitted reports"
           value={analytics ? String(analytics.totalSubmitted) : "—"}
           unavailable={!analytics}
-          support={
-            analytics
-              ? deltaSupportLine(analytics.comparison.delta, monthToDate)
-              : COMPARISON_UNAVAILABLE
-          }
+          status={submittedStatus}
+          support="Target: none, shown for context"
           supportTooltip={
             analytics
-              ? comparisonWindowTooltip(
+              ? `${submittedTooltip(analytics)} ${comparisonWindowTooltip(
                   analytics.comparison.previousFrom,
                   analytics.comparison.previousTo,
                   monthToDate,
-                )
-              : undefined
+                )}`
+              : submittedTooltip(undefined)
           }
+          period={analytics ? `Period ${formatWindow(analytics.period.from, analytics.period.to)}` : undefined}
           icon={<Rows3 aria-hidden="true" strokeWidth={1.75} />}
           href={submittedCasesHref}
           linkLabel={analytics ? "Open this period's cases" : "Open Cases"}
+          actionLabel="Open cases"
         >
           {analytics ? (
-            <>
-              <span className="kpi-card__window">{periodCaption}</span>
-              <Sparkline
-                points={analytics.series.map((point) => point.count)}
-                label={`Submissions ${formatWindow(analytics.period.from, analytics.period.to)}`}
-              />
-            </>
+            <Sparkline
+              points={analytics.series.map((point) => point.count)}
+              label={`Submissions ${formatWindow(analytics.period.from, analytics.period.to)}`}
+            />
           ) : null}
         </KpiCard>
       </div>
       <div className="col-3">
         <KpiCard
-          label="Review"
-          value={analytics ? String(analytics.reviewBacklog.totalWaiting) : "—"}
-          unavailable={!analytics}
-          support={waitingAgeSupportLine(analytics?.reviewBacklog)}
+          label="Waiting for review"
+          value={String(review.value)}
+          status={{ ...review.status, icon: statusIcon(review.status) }}
+          support={review.detail}
+          target={review.target}
+          supportTooltip={REVIEW_TOOLTIP}
+          period={caption}
           icon={<ShieldCheck aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.todoLane("review")}
-          linkLabel="Open Review on the To do page"
-        >
-          {waitingAge ? (
-            <RadialMeter label="Waiting age" segments={waitingAge} />
-          ) : null}
-          {!analytics && !analyticsFailed ? (
-            <div className="skeleton skeleton--ladder" aria-hidden="true" />
-          ) : null}
-        </KpiCard>
+          href={queueCasesHref("needs_review", scope)}
+          linkLabel="Open reports waiting for review in Cases"
+          actionLabel="Open reports to review"
+        />
       </div>
       <div className="col-3">
         <KpiCard
-          label="Field visits"
-          value={String(summary.queues.needs_visit)}
-          support={pastTargetDateSupportLine(summary.queues.follow_up_due)}
+          label="Field visits past target date"
+          value={String(visits.value)}
+          status={{ ...visits.status, icon: statusIcon(visits.status) }}
+          support={visits.detail}
+          target={visits.target}
+          supportTooltip={VISIT_TOOLTIP}
+          period={caption}
           icon={<ClipboardCheck aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.fieldOperations}
-          linkLabel="Open Assignments in Field visits"
+          href={queueCasesHref("follow_up_due", scope)}
+          linkLabel="Open overdue field visits in Cases"
+          actionLabel="Open overdue visits"
         >
-          <SegmentedBar
-            label="Field-validation schedule"
-            segments={scheduleSplit}
-          />
+          {scheduleSplit.length > 0 ? (
+            <SegmentedBar label="Open field visits by schedule" segments={scheduleSplit} />
+          ) : null}
         </KpiCard>
       </div>
       <div className="col-3">
         <KpiCard
-          label="Not checked, nobody assigned"
-          value={String(summary.queues.unverified_no_active_work)}
-          support={UNVERIFIED_SUPPORT_LINE}
+          label="Waiting for an inspector"
+          value={String(unassigned.value)}
+          status={{ ...unassigned.status, icon: unassigned.value === 0 ? statusIcon(unassigned.status) : <UserRoundX strokeWidth={1.75} /> }}
+          support={unassigned.detail}
+          target={unassigned.target}
+          supportTooltip={UNASSIGNED_TOOLTIP}
+          period={caption}
           icon={<CircleHelp aria-hidden="true" strokeWidth={1.75} />}
-          href={routes.todoLane("inspector")}
-          linkLabel="Open Needs Inspector on the To do page"
-        >
-          <StatusIndicator
-            icon={<CircleSlash aria-hidden="true" strokeWidth={1.75} />}
-            name={noActiveWorkGraphicName(
-              summary.queues.unverified_no_active_work,
-            )}
-          />
-        </KpiCard>
+          href={queueCasesHref("unverified_no_active_work", scope)}
+          linkLabel="Open reports waiting for an inspector in Cases"
+          actionLabel="Open reports to assign"
+        />
       </div>
+      {analyticsFailed && !analytics ? (
+        <p className="dashboard-section__meta col-12" role="status">
+          Period figures are unavailable right now. The live queue cards above are current.
+        </p>
+      ) : null}
     </div>
   );
 }

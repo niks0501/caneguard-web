@@ -1,4 +1,5 @@
 import type {
+  AttentionGroup,
   ConditionTrend,
   ConditionTrendGroup,
   DashboardSummary,
@@ -93,11 +94,13 @@ export function mapReportAnalytics(dto: AnalyticsResponseDto): ReportAnalytics {
     validationWorkload: {
       assignees: data.validation_workload.assignees.map((item) => ({
         assigneeId: item.assignee_id,
+        assigneeUuid: item.assignee_uuid ?? null,
         name: item.name,
         openReports: item.open_reports,
       })),
       unassigned: data.validation_workload.unassigned,
     },
+    workloadByStage: data.workload_by_stage.map((stage) => ({ ...stage })),
     reviewBacklog: {
       totalWaiting: data.review_backlog.total_waiting,
       pastTarget: data.review_backlog.past_target,
@@ -141,11 +144,40 @@ function mapReviewTime(dto: AnalyticsResponseDto["data"]["review_time"]["current
   };
 }
 
+function mapAttentionGroup(
+  group: NonNullable<DashboardResponseDto["data"]["attention"]>["overdue_visits"],
+): AttentionGroup {
+  return {
+    total: group.total,
+    oldestDays: group.oldest_days,
+    items: group.items.map((item) => ({
+      reportUuid: item.report_uuid,
+      referenceCode: item.reference_code,
+      barangay: item.barangay,
+      days: item.days,
+    })),
+  };
+}
+
 export function mapDashboard(dto: DashboardResponseDto): DashboardSummary {
   const { counts } = dto.data;
 
   return {
     totalSubmitted: counts.total_submitted,
+    attention: dto.data.attention
+      ? {
+          overdueVisits: mapAttentionGroup(dto.data.attention.overdue_visits),
+          unreviewed: mapAttentionGroup(dto.data.attention.unreviewed),
+          unassigned: mapAttentionGroup(dto.data.attention.unassigned),
+        }
+      : undefined,
+    targets: dto.data.targets
+      ? {
+          reviewDays: dto.data.targets.review_days,
+          reviewDaysConfigured: dto.data.targets.review_days_configured,
+          unassignedDays: dto.data.targets.unassigned_days,
+        }
+      : undefined,
     queues: {
       needs_review: dto.data.queues?.needs_review ?? counts.submitted_unverified,
       needs_visit: dto.data.queues?.needs_visit ?? counts.for_field_validation,

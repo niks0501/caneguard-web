@@ -23,8 +23,22 @@ import { DashboardPage } from "./DashboardPage";
 vi.mock("../hooks/useDashboard", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("../hooks/useDashboard")>();
-  return { ...actual, useDashboard: vi.fn() };
+  return {
+    ...actual,
+    useDashboard: vi.fn(),
+    useUpdateDashboardTargets: () => ({
+      mutate: vi.fn(),
+      isPending: false,
+      isError: false,
+      isSuccess: false,
+    }),
+  };
 });
+
+const auth = vi.hoisted(() => ({ role: "reviewer" as "reviewer" | "admin" }));
+vi.mock("../auth/useAuth", () => ({
+  useAuth: () => ({ user: { role: auth.role } }),
+}));
 
 vi.mock("../hooks/useAnalytics", () => ({
   useAnalytics: vi.fn(),
@@ -57,6 +71,30 @@ const summary = {
     resolved: 1,
   },
   recentReports: mockReports.slice(0, 5),
+  attention: {
+    overdueVisits: {
+      total: 1,
+      oldestDays: 4,
+      items: [
+        { reportUuid: mockReports[0].uuid, referenceCode: "CG-2026-0718", barangay: "Balaytigui", days: 4 },
+      ],
+    },
+    unreviewed: {
+      total: 3,
+      oldestDays: 5,
+      items: [
+        { reportUuid: mockReports[1].uuid, referenceCode: "CG-2026-0719", barangay: "Bucana", days: 5 },
+      ],
+    },
+    unassigned: {
+      total: 1,
+      oldestDays: 2,
+      items: [
+        { reportUuid: mockReports[2].uuid, referenceCode: "CG-2026-0720", barangay: "Balaytigui", days: 2 },
+      ],
+    },
+  },
+  targets: { reviewDays: 3, reviewDaysConfigured: false, unassignedDays: null },
 };
 
 const analytics = {
@@ -88,6 +126,14 @@ const analytics = {
     delta: 3,
   },
   validationWorkload: { assignees: [], unassigned: 0 },
+  workloadByStage: [
+    { status: "needs_review", count: 3 },
+    { status: "under_review", count: 0 },
+    { status: "field_validation", count: 4 },
+    { status: "referred", count: 0 },
+    { status: "follow_up", count: 1 },
+    { status: "resolved", count: 1 },
+  ],
   validationTurnaround: {
     source: "activated_at_to_visited_at",
     completed: 0,
@@ -214,6 +260,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  auth.role = "reviewer";
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-09-24T05:30:00.000Z"));
   vi.mocked(useDashboard).mockReturnValue(dashboardResult());
@@ -254,8 +301,9 @@ describe("DashboardPage", () => {
     vi.setSystemTime(new Date("2026-09-24T05:30:00.000Z"));
     renderTrends();
     expect(useDashboard).toHaveBeenLastCalledWith("2026-09", {
-      include: "counts,queues,recent",
+      include: "counts,queues,recent,attention",
       recentLimit: 10,
+      filters: expect.objectContaining({ dateTo: expect.any(String) }),
     });
     expect(useAnalytics).toHaveBeenCalledWith(
       { from: "2026-09-01", to: "2026-09-24", granularity: "day", comparison: "previous_month" },
@@ -266,8 +314,9 @@ describe("DashboardPage", () => {
       target: { value: "2026-08" },
     });
     expect(useDashboard).toHaveBeenLastCalledWith("2026-08", {
-      include: "counts,queues,recent",
+      include: "counts,queues,recent,attention",
       recentLimit: 10,
+      filters: expect.objectContaining({ dateTo: expect.any(String) }),
     });
     expect(useAnalytics).toHaveBeenCalledWith(
       { from: "2026-08-01", to: "2026-08-31", granularity: "day" },
@@ -326,10 +375,13 @@ describe("DashboardPage", () => {
   it("defines the previous-period comparison in one tooltip reachable by hover and keyboard focus", () => {
     renderDashboard();
 
-    // The retired header note explained the comparison in visible prose; the
-    // definition now lives in exactly one tooltip on KPI 1's supporting line.
+    // Every KPI defines itself in a tooltip on its supporting line (BAT 405);
+    // KPI 1 also defines the previous-period window it compares against.
     const card = screen.getByText("Submitted reports").closest("article")!;
-    const support = within(card).getByText("+3 reports vs previous period · month to date");
+    expect(
+      within(card).getByText("+3 reports vs previous period · month to date"),
+    ).toBeInTheDocument();
+    const support = within(card).getByText("Target: none, shown for context");
     expect(support).toHaveClass("kpi-card__support--annotated");
 
     const tooltip = within(card).getByRole("tooltip");
@@ -342,7 +394,8 @@ describe("DashboardPage", () => {
     // asserted by the design-spine validator.
     const link = within(card).getByRole("link");
     expect(link).toHaveAttribute("aria-describedby", tooltip.id);
-    expect(screen.getAllByRole("tooltip")).toHaveLength(1);
+    // One tooltip per KPI card: four in all.
+    expect(screen.getAllByRole("tooltip")).toHaveLength(4);
   });
 
   it("drops the comparison tooltip when no previous window was returned", () => {
@@ -353,8 +406,8 @@ describe("DashboardPage", () => {
 
     const card = screen.getByText("Submitted reports").closest("article")!;
     expect(within(card).getByText("Previous period unavailable")).toBeInTheDocument();
-    expect(within(card).queryByRole("tooltip")).not.toBeInTheDocument();
-    expect(within(card).getByRole("link")).not.toHaveAttribute("aria-describedby");
+    // The KPI definition stays; the previous-window sentence does not.
+    expect(within(card).getByRole("tooltip")).not.toHaveTextContent("Previous period:");
   });
 
   it("reports an unavailable analytics window instead of showing an endless loading frame", () => {
@@ -374,9 +427,7 @@ describe("DashboardPage", () => {
       target: { value: "2026-01-01" },
     });
 
-    const controls = screen.getByRole("group", { name: "Report scope" })
-      .parentElement!;
-    expect(within(controls).getByRole("alert")).toHaveTextContent(
+    expect(screen.getByRole("alert")).toHaveTextContent(
       "Custom range cannot exceed 366 days.",
     );
 
@@ -396,7 +447,6 @@ describe("DashboardPage", () => {
     // unavailable, instead of silently carrying the hidden ruler's range.
     openTab("Today");
     expect(screen.getByRole("alert")).toHaveTextContent("Custom range cannot exceed 366 days");
-    expect(screen.getByTestId("today-scope")).toBeInTheDocument();
     expect(
       screen.getByRole("region", { name: "Current operations" }),
     ).toHaveAttribute("aria-busy", "false");
@@ -421,64 +471,60 @@ describe("DashboardPage", () => {
     expect(screen.queryByRole("img", { name: /Inflow: this period/ })).not.toBeInTheDocument();
   });
 
-  it("uses the same review population for the KPI and waiting-age breakdown", () => {
-    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ data: {
-      ...analytics, reviewBacklog: { totalWaiting: 1, buckets: [{ label: "0–2 days waiting", count: 1 }], oldestWaitingDays: 2 },
-    } }));
+  it("shows the review value, oldest wait, target and status on one card", () => {
     renderDashboard();
-    const card = screen.getByRole("article", { name: "Review" });
-    expect(within(card).getByText("1")).toBeInTheDocument();
-    expect(within(card).getByText("Oldest: 2 days")).toBeInTheDocument();
-    expect(within(card).getByRole("img", { name: "Waiting age: 0–2 days waiting 1 report" })).toBeInTheDocument();
-  });
-
-  it("reads the same count as the morning note, however old the waiting reports are", () => {
-    vi.mocked(useDashboard).mockReturnValue(dashboardResult({
-      data: { ...summary, queues: { ...summary.queues, follow_up_due: 0 } },
-    }));
-    renderDashboard();
-    const card = screen.getByRole("article", { name: "Review" });
+    const card = screen.getByRole("article", { name: "Waiting for review" });
     expect(within(card).getByText("3")).toBeInTheDocument();
+    expect(within(card).getByText(/Oldest waiting: 5 days/)).toBeInTheDocument();
     expect(
-      screen.getByText("3 reports are waiting for your review."),
+      within(card).getByText("Target: reviewed within 3 days (system default)"),
     ).toBeInTheDocument();
+    // Status is an icon plus text, never colour alone.
+    expect(within(card).getByText("Behind target")).toBeInTheDocument();
+    expect(within(card).getByText("Live queue, all submission dates")).toBeInTheDocument();
+    expect(within(card).getByText("Open reports to review")).toBeInTheDocument();
+    // The decorative waiting-age donut is retired.
+    expect(within(card).queryByRole("img")).not.toBeInTheDocument();
   });
 
-  it("labels an empty or unmeasurable waiting backlog honestly", () => {
-    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ data: {
-      ...analytics,
-      reviewBacklog: {
-        totalWaiting: 0,
-        buckets: analytics.reviewBacklog.buckets.map((bucket) => ({ ...bucket, count: 0 })),
-        oldestWaitingDays: null,
-      },
-    } }));
-    const { rerender } = renderDashboard();
-
-    const card = screen.getByRole("article", { name: "Review" });
-    expect(within(card).getByText("0")).toBeInTheDocument();
-    // Nothing waiting has no oldest age, and the empty split draws no slices.
-    expect(within(card).getByText("No reports awaiting review")).toBeInTheDocument();
+  it("shows the same count on the card, the attention strip and the Cases link", () => {
+    renderDashboard();
+    const card = screen.getByRole("article", { name: "Waiting for review" });
+    expect(within(card).getByText("3")).toBeInTheDocument();
+    const strip = screen.getByRole("region", { name: "Needs attention" });
+    const group = within(strip).getByRole("region", { name: /Oldest reports waiting for review/ });
+    expect(group).toHaveTextContent("3");
     expect(
-      within(card).getByRole("img", { name: "Waiting age: nothing recorded" }),
-    ).toBeInTheDocument();
-    expect(card.querySelectorAll(".kpi-radial__slice")).toHaveLength(0);
+      within(card).getByRole("link", { name: "Open reports waiting for review in Cases" }),
+    ).toHaveAttribute("href", "/reports?queue=needs_review");
+  });
 
-    // A counted backlog without a measured wait stays unavailable, never "0 days".
-    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ data: {
-      ...analytics,
-      reviewBacklog: { ...analytics.reviewBacklog, oldestWaitingDays: null },
-    } }));
-    rerender(
-      <MemoryRouter>
-        <DashboardPage />
-      </MemoryRouter>,
+  it("labels an empty queue as nothing waiting and an unset target as a placeholder", () => {
+    vi.mocked(useDashboard).mockReturnValue(
+      dashboardResult({
+        data: {
+          ...summary,
+          queues: {
+            needs_review: 0,
+            needs_visit: 0,
+            follow_up_due: 0,
+            upcoming: 0,
+            unverified_no_active_work: 0,
+          },
+        },
+      }),
     );
-    expect(
-      within(screen.getByRole("article", { name: "Review" })).getByText(
-        "Oldest waiting age unavailable",
-      ),
-    ).toBeInTheDocument();
+    renderDashboard();
+
+    const review = screen.getByRole("article", { name: "Waiting for review" });
+    expect(within(review).getByText("0")).toBeInTheDocument();
+    expect(within(review).getByText("Nothing waiting")).toBeInTheDocument();
+    expect(within(review).getByText("On track")).toBeInTheDocument();
+
+    // No inspector target is defined, so the card says so instead of inventing one.
+    const unassigned = screen.getByRole("article", { name: "Waiting for an inspector" });
+    expect(within(unassigned).getByText("Target not set (placeholder)")).toBeInTheDocument();
+    expect(within(unassigned).getByText("No target set")).toBeInTheDocument();
   });
 
   it("renders the four-KPI operational snapshot with honest windows", () => {
@@ -489,96 +535,49 @@ describe("DashboardPage", () => {
     const snapshot = within(
       screen.getByRole("region", { name: "Current operations" }),
     );
-    expect(snapshot.getByText("Submitted reports")).toBeInTheDocument();
-    expect(snapshot.getByRole("article", { name: "Review" })).toBeInTheDocument();
-    expect(snapshot.getByRole("article", { name: "Field visits" })).toBeInTheDocument();
-    expect(snapshot.getByText("Not checked, nobody assigned")).toBeInTheDocument();
-
-    // KPI 1: comparison and hint paragraphs are stripped.
-    expect(snapshot.queryByText(/▲ Up from/)).not.toBeInTheDocument();
-    expect(snapshot.queryByText("Synchronized only")).not.toBeInTheDocument();
-
-    // Queue KPIs carry no point-in-time pill: the card is header, value,
-    // supporting line, graphic and its own link.
-    expect(snapshot.queryByText("now")).not.toBeInTheDocument();
-
-    // Four compact cards in one band, each with one named graphic and no
-    // comparison/hint paragraphs.
     const cards = snapshot.getAllByRole("article");
-    expect(cards).toHaveLength(4);
-    // Nothing but the four assigned slots: no paragraph inside a card and no
-    // chip list anywhere in the band.
-    expect(
-      cards.flatMap((card) => within(card).queryAllByRole("paragraph")),
-    ).toHaveLength(0);
-    expect(snapshot.queryAllByRole("list")).toHaveLength(0);
+    expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual([
+      "Submitted reports",
+      "Waiting for review",
+      "Field visits past target date",
+      "Waiting for an inspector",
+    ]);
+
     expect(
       snapshot.getByRole("img", { name: "Submissions 1–24 Sep 2026" }),
     ).toBeInTheDocument();
     expect(
       snapshot.getByRole("img", {
-        name: "Waiting age: 0–2 days waiting 1 report, 3–6 days waiting 2 reports",
+        name: "Open field visits by schedule: Past target date 1 report, Scheduled ahead 2 reports, Unscheduled 1 report",
       }),
     ).toBeInTheDocument();
-    expect(
-      snapshot.getByRole("img", {
-        name: "Field-validation schedule: Past target date 1 report, Scheduled ahead 2 reports, Unscheduled 1 report",
-      }),
-    ).toBeInTheDocument();
-    expect(
-      snapshot.getByRole("img", {
-        name: "1 unverified report with no validation underway",
-      }),
-    ).toBeInTheDocument();
+    // The decorative donut and zero-value progress bars are gone.
+    expect(document.querySelector(".kpi-radial")).toBeNull();
+    expect(document.querySelector(".kpi-status")).toBeNull();
 
-    // Each supporting line carries the figure of its own population: the
-    // scoped comparison delta, the same backlog's oldest wait, the same
-    // queue's past-target subset, and the queue's own state.
+    expect(within(cards[0]).getByText("Period 1–24 Sep 2026")).toBeInTheDocument();
     expect(
       within(cards[0]).getByText("+3 reports vs previous period · month to date"),
     ).toBeInTheDocument();
-    expect(within(cards[1]).getByText("Oldest: 5 days")).toBeInTheDocument();
-    expect(
-      within(cards[2]).getByText("1 report past target date"),
-    ).toBeInTheDocument();
-    expect(
-      within(cards[3]).getByText("No validation underway"),
-    ).toBeInTheDocument();
+    expect(within(cards[2]).getByText("Behind target")).toBeInTheDocument();
+    expect(within(cards[2]).getByText(/of 4 open field visits · longest 4 days past/)).toBeInTheDocument();
+    expect(within(cards[3]).getByText("Target not set (placeholder)")).toBeInTheDocument();
+    expect(within(cards[3]).getByText(/Oldest waiting: 2 days/)).toBeInTheDocument();
 
-    // KPI 3 encodes the two calendar subsets inside its bar: the removed chip
-    // list leaves no text row behind, and the bar's accessible name still
-    // prints every label and count for assistive technology.
-    expect(snapshot.queryByText("Past target date")).not.toBeInTheDocument();
-    expect(snapshot.queryByText("Scheduled ahead")).not.toBeInTheDocument();
-    expect(snapshot.queryByText("Unscheduled")).not.toBeInTheDocument();
-    expect(
-      snapshot.queryByText("1 unassigned · 2 assigned · 1 in progress"),
-    ).not.toBeInTheDocument();
-
-    // Waiting-age rows are gone too: the radial meter's name is the only
-    // remaining text alternative, and it keeps the split.
-    expect(snapshot.queryByText("0–2 days waiting")).not.toBeInTheDocument();
-    expect(snapshot.queryByText("Oldest wait 5 days.")).not.toBeInTheDocument();
-
-    // One link per card and nothing else clickable: the whole card is the
-    // action, so every per-card target survives without an Open row.
+    // One link per card, each opening Cases already filtered to its population.
     expect(snapshot.getAllByRole("link")).toHaveLength(4);
     expect(
       snapshot.getByRole("link", { name: "Open this period's cases" }),
     ).toHaveAttribute("href", "/reports?date_from=2026-09-01&date_to=2026-09-24");
     expect(
-      snapshot.getByRole("link", { name: "Open Review on the To do page" }),
-    ).toHaveAttribute("href", "/todo#lane-review");
+      snapshot.getByRole("link", { name: "Open reports waiting for review in Cases" }),
+    ).toHaveAttribute("href", "/reports?queue=needs_review");
     expect(
-      snapshot.getByRole("link", {
-        name: "Open Assignments in Field visits",
-      }),
-    ).toHaveAttribute("href", "/monitoring?view=field-operations");
+      snapshot.getByRole("link", { name: "Open overdue field visits in Cases" }),
+    ).toHaveAttribute("href", "/reports?queue=follow_up_due");
     expect(
-      snapshot.getByRole("link", {
-        name: "Open Needs Inspector on the To do page",
-      }),
-    ).toHaveAttribute("href", "/todo#lane-inspector");
+      snapshot.getByRole("link", { name: "Open reports waiting for an inspector in Cases" }),
+    ).toHaveAttribute("href", "/reports?queue=unverified_no_active_work");
   });
 
   it("prints the signed delta from the same comparison window on KPI 1", () => {
@@ -640,22 +639,14 @@ describe("DashboardPage", () => {
       within(submitted).getByText("Previous period unavailable"),
     ).toBeInTheDocument();
 
-    const awaiting = screen.getByRole("article", { name: "Review" });
-    expect(within(awaiting).getByText("—")).toBeInTheDocument();
-    expect(
-      within(awaiting).getByText("Waiting age unavailable"),
-    ).toBeInTheDocument();
-    // No graphic at all when the split was never loaded, never an empty ring
-    // that reads as zero work.
-    expect(within(awaiting).queryByRole("img")).not.toBeInTheDocument();
-
     // The summary-backed cards still count: their population is current state.
-    const validation = screen.getByRole("article", { name: "Field visits" });
-    expect(within(validation).getByText("4")).toBeInTheDocument();
-    expect(within(validation).getByText("1 report past target date")).toBeInTheDocument();
+    const visits = screen.getByRole("article", { name: "Field visits past target date" });
+    expect(within(visits).getByText("1")).toBeInTheDocument();
+    const review = screen.getByRole("article", { name: "Waiting for review" });
+    expect(within(review).getByText("3")).toBeInTheDocument();
   });
 
-  it("shows no empty-state sentence when a queue is empty", () => {
+  it("prints zero with a plain status when a queue is empty", () => {
     vi.mocked(useDashboard).mockReturnValue(
       dashboardResult({
         data: {
@@ -672,48 +663,24 @@ describe("DashboardPage", () => {
     );
     renderDashboard();
 
-    // The value and its supporting line carry the empty state; the deleted
-    // good-outcome sentences are not relocated anywhere on the cards.
     const snapshot = within(
       screen.getByRole("region", { name: "Current operations" }),
     );
-    expect(snapshot.queryByText("Nothing awaiting review.")).not.toBeInTheDocument();
+    expect(snapshot.getAllByText("0")).toHaveLength(3);
+    expect(snapshot.getAllByText("Nothing waiting").length).toBeGreaterThanOrEqual(3);
+    // An empty field-visit queue draws no bar at all, never three equal shares of nothing.
     expect(
-      snapshot.queryByText("No open field-validation work."),
+      snapshot.queryByRole("img", { name: /Open field visits by schedule/ }),
     ).not.toBeInTheDocument();
-    expect(snapshot.queryByText("No unverified report is without active work.")).not.toBeInTheDocument();
-    expect(snapshot.getAllByText("0")).toHaveLength(2);
-    // An empty field-validation queue draws an empty track, never three equal
-    // shares of nothing.
-    expect(
-      snapshot.getByRole("img", {
-        name: "Field-validation schedule: nothing recorded",
-      }),
-    ).toBeInTheDocument();
-    expect(snapshot.queryAllByText("Past target date")).toHaveLength(0);
-    expect(snapshot.getByText("0 reports past target date")).toBeInTheDocument();
-    expect(
-      snapshot.getByText("No validation underway"),
-    ).toBeInTheDocument();
-    expect(
-      snapshot.getByRole("img", {
-        name: "0 unverified reports with no validation underway",
-      }),
-    ).toBeInTheDocument();
   });
 
   it("keeps long queue identifiers inside the KPI grid without sideways push", () => {
-    // §13.2: the 4-up KPI track exposes unbreakable identifiers such as
-    // summary.queues.unverified_no_active_work. The wrap and track rules are
-    // enforced against index.css by the design-spine validator
-    // (validateDashboardWrapRules: min-width 0, max-width 100%, wrap
-    // anywhere); this fixture proves the longest real labels still mount and
-    // that the removed explanatory prose is gone rather than shortened.
+    // The wrap and track rules are enforced against index.css by the
+    // design-spine validator; this fixture proves the longest real labels
+    // still mount in plain words.
     renderDashboard();
-    expect(screen.getByText("Not checked, nobody assigned")).toBeInTheDocument();
-    expect(
-      screen.queryByText(/no referral in flight, no validation assignment/),
-    ).not.toBeInTheDocument();
+    expect(screen.getByRole("article", { name: "Waiting for an inspector" })).toBeInTheDocument();
+    expect(screen.queryByText("Not checked, nobody assigned")).not.toBeInTheDocument();
   });
 
   it("keeps the recent-reports heading free of the retired all-periods note", () => {
@@ -740,13 +707,13 @@ describe("DashboardPage", () => {
       "Location",
       "Possible Condition (AI)",
       "Affected Area",
-      "Case Status",
-      "Review",
+      "Status",
+      "Action",
     ]);
     // No capsule wrapper: the badge headers sit directly in the <th>, which
     // carries the same content-sized no-wrap contract as its body cells.
     const conditionHeader = recent.getByText("Possible Condition (AI)");
-    const statusHeader = recent.getByText("Case Status");
+    const statusHeader = recent.getByText("Status", { selector: "th" });
     expect(conditionHeader.tagName).toBe("TH");
     expect(conditionHeader).toHaveClass("dashboard-report-table__cell-condition");
     expect(statusHeader.tagName).toBe("TH");
@@ -859,34 +826,35 @@ describe("DashboardPage", () => {
   it("renders the header with an always-visible freshness stamp and one refresh button", () => {
     renderDashboard();
 
-    expect(
-      screen.getByText("SRA Don Pedro Mill District Office"),
-    ).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1, name: "SRA Don Pedro Mill District Office" })).toBeInTheDocument();
     expect(screen.getByText("Last updated")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Refresh dashboard" }),
     ).toBeInTheDocument();
-    // Scope and Generate report belong to Trends, not Today.
-    expect(screen.queryByRole("group", { name: "Report scope" })).not.toBeInTheDocument();
+    // The filters sit above both tabs; Generate report belongs to Trends.
+    expect(screen.getByRole("group", { name: "Report scope" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset filters" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Weekly Reports" })).not.toBeInTheDocument();
     openTab("Trends");
-    expect(screen.getByRole("group", { name: "Report scope" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Weekly Reports" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Trends" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("leads Today with one calm sentence and one line under the table, with no charts", () => {
+  it("leads Today with the Needs attention strip, then the KPIs and the recent table", () => {
     renderDashboard();
     expect(screen.getByRole("tab", { name: "Today" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByText("1 field visit is past the target date.")).toBeInTheDocument();
+    const strip = within(screen.getByRole("region", { name: "Needs attention" }));
+    // Each item names its case, how long it has waited and a button to open it.
+    expect(strip.getByText("CG-2026-0718")).toBeInTheDocument();
+    expect(strip.getByText(/4 days overdue/)).toBeInTheDocument();
+    expect(strip.getByText(/5 days waiting/)).toBeInTheDocument();
+    expect(strip.getAllByRole("link", { name: /^Open case / })).toHaveLength(3);
     const recent = within(screen.getByRole("region", { name: "Recent reports" }));
-    expect(recent.getByText("Latest 5 cases")).toBeInTheDocument();
     expect(recent.getByRole("link", { name: "View all cases" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Trends and analysis" })).not.toBeInTheDocument();
   });
 
-  it("captions the window only on the submissions card", () => {
+  it("captions the window on the submissions card and the live scope on queue cards", () => {
     const { rerender } = renderDashboard();
     const card = (name: string) => screen.getByRole("article", { name });
 
@@ -894,27 +862,19 @@ describe("DashboardPage", () => {
       within(card("Submitted reports")).getByText("Period 1–24 Sep 2026"),
     ).toBeInTheDocument();
 
-    // The queue counts, awaiting review included, are current state rather
-    // than windowed, so they carry no period caption.
-    expect(
-      within(card("Review")).queryByText(/^Period /),
-    ).not.toBeInTheDocument();
-    expect(
-      within(card("Field visits")).queryByText(/^Period /),
-    ).not.toBeInTheDocument();
-    expect(
-      within(
-        card("Not checked, nobody assigned"),
-      ).queryByText(/^Period /),
-    ).not.toBeInTheDocument();
-
-    // No section-level period label sits above the current-state queue cards.
-    const heading = screen.getByRole("heading", { name: "Current operations" })
-      .parentElement!;
-    expect(within(heading).queryByText(/Sep 2026/)).not.toBeInTheDocument();
+    // Queue counts are live state across every submission date, and say so.
+    for (const name of [
+      "Waiting for review",
+      "Field visits past target date",
+      "Waiting for an inspector",
+    ]) {
+      expect(
+        within(card(name)).getByText("Live queue, all submission dates"),
+      ).toBeInTheDocument();
+      expect(within(card(name)).queryByText(/^Period /)).not.toBeInTheDocument();
+    }
 
     // The caption names the window the returned figures cover.
-    openTab("Trends");
     fireEvent.change(screen.getByLabelText("Scope month"), {
       target: { value: "2026-08" },
     });
@@ -931,7 +891,6 @@ describe("DashboardPage", () => {
         <DashboardPage />
       </MemoryRouter>,
     );
-    openTab("Today");
     expect(
       within(card("Submitted reports")).getByText("Period 1–31 Aug 2026"),
     ).toBeInTheDocument();
@@ -1005,15 +964,14 @@ describe("DashboardPage", () => {
   it("keeps dashboard copy within the forbidden-word contract", () => {
     const { container } = renderDashboard();
 
-    const copy = container.textContent ?? "";
+    // The scope sentence disclaims "prevalence" on purpose, so it is excluded.
+    const copy = (container.textContent ?? "").replace(
+      "These figures describe submitted CaneGuard reports and office workflow, not disease prevalence across all farms.",
+      "",
+    );
     for (const word of ANALYTICS_FORBIDDEN_WORDS) {
       expect(copy.toLowerCase()).not.toContain(word.toLowerCase());
     }
-    // The one named exception ("Past target date", measured against the
-    // recorded target visit date) now lives only in the lazily mounted
-    // decision charts, where DecisionCharts.test.tsx asserts it; "overdue"
-    // itself stays forbidden everywhere.
-    expect(copy.toLowerCase()).not.toContain("overdue");
   });
 
   it("mounts the three decision charts and the map once period data arrives", async () => {
@@ -1038,13 +996,13 @@ describe("DashboardPage", () => {
     const lazyChunk = { timeout: 5_000 };
 
     expect(
-      await screen.findByText("Inflow: this period vs the previous period", undefined, lazyChunk),
+      await screen.findByText("Reports over time (reports per bucket)", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Reported concern vs Possible Condition (AI)", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Validation attention by barangay", undefined, lazyChunk),
+      await screen.findByText("Barangay comparison (number of reports)", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Field-report locations — Nasugbu", undefined, lazyChunk),
@@ -1054,8 +1012,9 @@ describe("DashboardPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("mounts Team throughput on Trends only, once analytics match the scope", async () => {
+  it("mounts Team throughput on Trends only, for admins, once analytics match the scope", async () => {
     vi.useRealTimers();
+    auth.role = "admin";
     saveDashboardScope({
       mode: "month",
       month: manilaMonthAt(),
@@ -1074,6 +1033,22 @@ describe("DashboardPage", () => {
       await screen.findByRole("heading", { name: "Team throughput" }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Median time to first review" })).toBeInTheDocument();
+  });
+
+  it("gives reviewers the operational view without Team throughput or the targets editor", () => {
+    renderDashboard();
+    expect(screen.queryByText("Office targets")).not.toBeInTheDocument();
+    openTab("Trends");
+    expect(screen.queryByRole("heading", { name: "Team throughput" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("scope-limitations")).toHaveTextContent(
+      "These figures describe submitted CaneGuard reports and office workflow, not disease prevalence across all farms.",
+    );
+  });
+
+  it("shows admins the office targets editor", () => {
+    auth.role = "admin";
+    renderDashboard();
+    expect(screen.getByText("Office targets")).toBeInTheDocument();
   });
 
   it("mounts no legacy analytics, verification panel, monthly panel or disclosure", () => {
@@ -1236,7 +1211,7 @@ describe("DashboardPage control memory", () => {
     });
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-08",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
 
     // Leaving the route unmounts the page; the dashboard is opened again later.
@@ -1246,7 +1221,7 @@ describe("DashboardPage control memory", () => {
     expect(screen.getByLabelText("Scope month")).toHaveValue("2026-08");
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-08",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
     expect(useAnalytics).toHaveBeenLastCalledWith(
       { from: "2026-08-01", to: "2026-08-31", granularity: "day" },
@@ -1272,7 +1247,7 @@ describe("DashboardPage control memory", () => {
     expect(screen.getByLabelText("Scope end date")).toHaveValue("2026-07-19");
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-07",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
     expect(useAnalytics).toHaveBeenLastCalledWith(
       { from: "2026-07-05", to: "2026-07-19", granularity: "day" },
@@ -1316,7 +1291,7 @@ describe("DashboardPage control memory", () => {
     expect(screen.getByLabelText("Last 30 days")).toBeChecked();
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-09",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
     openTab("Today");
     expect(
@@ -1344,7 +1319,7 @@ describe("DashboardPage control memory", () => {
     expect(screen.getByLabelText("Last 30 days")).toBeChecked();
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-09",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
   });
 
@@ -1368,7 +1343,7 @@ describe("DashboardPage control memory", () => {
     expect(screen.getByLabelText("Last 30 days")).toBeChecked();
     expect(useDashboard).toHaveBeenLastCalledWith(
       "2026-09",
-      dashboardSummaryOptions,
+      expect.objectContaining({ include: dashboardSummaryOptions.include }),
     );
   });
 });
