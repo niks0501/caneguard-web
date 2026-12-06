@@ -9017,7 +9017,7 @@ button.monitoring-calendar__day-number:focus-visible {
 }
 
 .map-sidebar__heading h2 {
-  font-size: 21px;
+  font-size: var(--text-map-panel-heading);
 }
 
 .map-sidebar__back {
@@ -9131,7 +9131,7 @@ button.monitoring-calendar__day-number:focus-visible {
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--text-map-panel-line);
 }
 
 .map-sidebar__queue-line .workflow-status-badge {
