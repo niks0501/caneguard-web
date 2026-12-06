@@ -74,6 +74,7 @@
     "check:web": "npm run lint && npm run typecheck && npm run test && npm run test:vite-source-safety && npm run test:design-spine && npm run test:case-review-viewport && npm run test:auth-doc-consistency && npm run contract:accounts-artifact && npm run security:dependency-check && npm run test:quality-gate-workflow && npm run test:deploy-production-workflow && npm run test:deploy-server-manifest && vite build",
     "test:deploy-server-manifest": "node --test scripts/deploy-server-manifest.node-test.mjs",
     "check:api": "npm run api:test && npm run api:format:check",
+    "check:api:wsl": "node scripts/check-api-wsl.mjs",
     "verify:fast": "npm run check:web",
     "verify:backend": "npm run check:api && npm run api:test:mysql",
     "verify:contract:consumer": "npm run contract:artifact && npm run contract:v2:artifact && npm run contract:v3:artifact && npm run contract:status-v3-artifact && npm run contract:assignment-artifact && npm run contract:completion-artifact && npm run contract:notification-artifact && npm run contract:push-artifact && npm run contract:farmer-link-artifact && npm run contract:lifecycle-artifact && npm run contract:config && npm run contract:test && npm run contract:consumer && npm run contract:assignment-consumer && npm run contract:completion-consumer && npm run contract:notification-consumer && npm run contract:lifecycle-consumer",
