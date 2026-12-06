@@ -6,6 +6,7 @@ import { PageContent, PageHeader } from "../components/layout/Page";
 import { ReportDocumentBuilder } from "../components/reports/ReportDocumentBuilder";
 import { WeeklyReportsHub } from "../components/reports/WeeklyReportsHub";
 import { printableScopeFromSearch } from "../components/reports/reportBuilderScope";
+import "./PrintableReportsPage.css";
 
 type ReportsTab = "weekly" | "custom";
 

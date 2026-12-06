@@ -24,6 +24,7 @@ import { formatDateTime } from "../lib/formatters";
 import { requestWaiting } from "../lib/farmerRequestWaiting";
 import { concernLabels, exportFarmerInquiries, FARMER_REQUESTS_PAUSED, getFarmerInquiry, isFarmerRequestsPaused, hintLabels, inquiryStatuses, listFarmerInquiries, listValidatedAdvisories, replyToInquiry, startInquiryReview } from "../services/farmerInquiries.api";
 import type { FarmerInquiry, InquiryStatus } from "../services/farmerInquiries.api";
+import "./FarmerRequestsPage.css";
 
 const listSchema = z.object({
   status: z.enum(["new", "reviewing", "replied"]).optional(),
@@ -74,6 +75,7 @@ export function FarmerRequestsPage() {
     placeholderData: keepPreviousData,
   });
   const result = query.data;
+  const pageCount = result ? Math.max(1, Math.ceil(result.meta.total / result.meta.per_page)) : 1;
   const paused = query.isError && isFarmerRequestsPaused(query.error);
   const counts = result?.meta.counts;
   const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
@@ -110,7 +112,7 @@ export function FarmerRequestsPage() {
   };
   const updating = query.isFetching && !query.isPending;
 
-  return <PageContent className="accounts-page">
+  return <PageContent className="farmer-requests-page">
     <PageHeader title="Farmer requests" description={result ? `${result.meta.waiting} waiting for a reply. Not part of cases, maps or reports.` : undefined} />
     <ListToolbar
       label="Farmer requests"
@@ -140,7 +142,7 @@ export function FarmerRequestsPage() {
     {updating ? <p className="queue-refresh-status" role="status">Updating…</p> : null}
     {paused ? <p className="queue-refresh-warning" role="alert">{FARMER_REQUESTS_PAUSED}</p> : null}
     {query.isError && result && !paused ? <p className="queue-refresh-warning" role="alert">The latest refresh failed. Showing the most recently loaded requests.</p> : null}
-    <div aria-busy={updating}>
+    <div className="farmer-requests-page__panel" aria-busy={updating}>
       <ListState
         isLoading={query.isPending}
         isError={query.isError && !result && !paused}
@@ -174,8 +176,8 @@ export function FarmerRequestsPage() {
           </tr>;
         })}</tbody>
       </table> : null}
+      {result ? <Pagination currentPage={result.meta.page} pageCount={pageCount} itemCount={result.meta.total} itemLabel="farmer requests" onPageChange={list.setPage} /> : null}
     </div>
-    {result ? <Pagination currentPage={result.meta.page} pageCount={Math.max(1, Math.ceil(result.meta.total / result.meta.per_page))} itemCount={result.meta.total} itemLabel="farmer requests" onPageChange={list.setPage} /> : null}
     {params.request ? <RequestDialogHost key={params.request} uuid={params.request} listed={result?.data.find(item => item.uuid === params.request)} onClose={closeRequest} onChanged={refresh} /> : null}
   </PageContent>;
 }

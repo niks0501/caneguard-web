@@ -1,0 +1,147 @@
+.page-content.farmer-requests-page {
+  min-width: 0;
+  padding-block: var(--space-3) var(--space-4);
+}
+
+.farmer-requests-page .page-header {
+  margin-bottom: var(--space-3);
+}
+
+.farmer-requests-page .page-header h1 {
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  line-height: 1.15;
+}
+
+.farmer-requests-page .page-header > div > p:last-child {
+  margin-block: 4px 0;
+  font-size: var(--text-dashboard-label);
+  line-height: 1.4;
+}
+
+.farmer-requests-page .list-toolbar {
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--space-2);
+}
+
+.farmer-requests-page .list-toolbar__search {
+  flex: 1 1 13rem;
+}
+
+.farmer-requests-page :is(.list-toolbar__filters, .broadcast-filter-pills) {
+  align-items: center;
+  gap: 6px;
+}
+
+.farmer-requests-page .list-toolbar :is(.search-input, .select-filter, .broadcast-filter-pill, .export-menu__trigger) {
+  min-height: 40px;
+  padding-inline: 9px;
+  font-size: var(--text-dashboard-label);
+}
+
+.farmer-requests-page .list-toolbar .search-input {
+  height: 40px;
+}
+
+.farmer-requests-page .list-toolbar .select-filter {
+  min-width: 9rem;
+  padding-block: 3px;
+}
+
+.farmer-requests-page .list-toolbar :is(.search-input input, .select-filter select) {
+  font-size: var(--text-dashboard-label);
+  font-weight: 500;
+}
+
+.farmer-requests-page__panel {
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.farmer-requests-page .state-panel {
+  min-height: 0;
+  padding: var(--space-6) var(--space-3);
+}
+
+.farmer-requests-page .accounts-table :is(th, td) {
+  padding: 7px var(--space-2);
+  font-size: var(--text-dashboard-label);
+  line-height: 1.35;
+  vertical-align: middle;
+}
+
+.farmer-requests-page .accounts-table th {
+  font-weight: 600;
+}
+
+.farmer-requests-page .accounts-table small {
+  margin-top: 2px;
+  font-size: var(--text-dashboard-support);
+}
+
+.farmer-requests-page .accounts-table .button {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: var(--text-dashboard-label);
+  font-weight: 600;
+}
+
+.farmer-requests-page .pagination {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px var(--space-2);
+}
+
+.farmer-requests-page .pagination p {
+  font-size: var(--text-dashboard-support);
+}
+
+@media (min-width: 761px) {
+  .farmer-requests-page .accounts-table {
+    table-layout: fixed;
+  }
+
+  .farmer-requests-page .accounts-table th:first-child { width: 16%; }
+  .farmer-requests-page .accounts-table th:nth-child(2) { width: 24%; }
+  .farmer-requests-page .accounts-table th:nth-child(3) { width: 13%; }
+  .farmer-requests-page .accounts-table th:nth-child(4) { width: 16%; }
+  .farmer-requests-page .accounts-table th:nth-child(5) { width: 16%; }
+  .farmer-requests-page .accounts-table th:nth-child(6) { width: 8%; }
+  .farmer-requests-page .accounts-table th:last-child { width: 7%; }
+
+  .farmer-requests-page .accounts-table :is(th, td):last-child {
+    padding-inline: 4px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 1000px) and (min-width: 761px) {
+  .farmer-requests-page .accounts-table th:last-child { width: 4.5rem; }
+}
+
+@media (max-width: 760px) {
+  .farmer-requests-page .list-toolbar__search {
+    flex-basis: 100%;
+  }
+
+  .farmer-requests-page .list-toolbar .select-filter {
+    min-width: 0;
+  }
+
+  .farmer-requests-page .accounts-table tr {
+    margin: 0;
+    padding: var(--space-2);
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .farmer-requests-page .accounts-table td {
+    padding: 4px var(--space-1);
+  }
+
+  .farmer-requests-page .accounts-table .button {
+    min-height: 40px;
+  }
+}
