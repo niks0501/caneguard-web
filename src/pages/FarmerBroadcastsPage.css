@@ -1,0 +1,299 @@
+.breadcrumbs:has(+ main > .farmer-broadcasts-page) {
+  padding-block-start: 7px;
+  font-size: var(--text-dashboard-label);
+}
+
+.page-content.farmer-broadcasts-page {
+  min-width: 0;
+  padding-block: var(--space-2) var(--space-4);
+}
+
+.farmer-broadcasts-page .page-header {
+  margin-bottom: var(--space-2);
+}
+
+.farmer-broadcasts-page .page-header h1 {
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  line-height: 1.15;
+}
+
+.farmer-broadcasts-page .page-header > div > p:last-child {
+  margin-block: 4px 0;
+  font-size: var(--text-dashboard-label);
+  line-height: 1.4;
+}
+
+.farmer-broadcasts-page .accounts-field {
+  margin-block: 0;
+}
+
+.farmer-broadcasts-page .list-toolbar {
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--space-2);
+}
+
+.farmer-broadcasts-page .list-toolbar__search {
+  flex: 1 1 15rem;
+}
+
+.farmer-broadcasts-page .broadcast-filter-pills {
+  gap: 5px;
+}
+
+.farmer-broadcasts-page :is(.search-input, .broadcast-filter-pill, .list-toolbar__actions .button) {
+  min-height: 38px;
+  padding-inline: var(--space-2);
+  font-size: var(--text-dashboard-label);
+}
+
+.farmer-broadcasts-page .search-input {
+  height: 38px;
+}
+
+.farmer-broadcasts-page .search-input input {
+  font-size: var(--text-dashboard-label);
+}
+
+.farmer-broadcasts-page .broadcast-filter-pill {
+  font-weight: 500;
+}
+
+.farmer-broadcasts-page .broadcast-filter-pill[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+.farmer-broadcasts-page .broadcast-table {
+  border: 1px solid var(--color-border);
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.farmer-broadcasts-page .broadcast-table :is(th, td) {
+  padding: 7px var(--space-2);
+  font-size: var(--text-dashboard-label);
+  line-height: 1.4;
+  vertical-align: middle;
+}
+
+.farmer-broadcasts-page .broadcast-table :is(th, td strong) {
+  font-weight: 600;
+}
+
+.farmer-broadcasts-page .broadcast-table td:nth-child(3),
+.farmer-broadcasts-page .broadcast-table td:nth-child(4) {
+  font-variant-numeric: tabular-nums;
+}
+
+.farmer-broadcasts-page :is(.broadcast-headline-tl, .broadcast-advisory-code) {
+  margin-top: 2px;
+  font-weight: 400;
+}
+
+.farmer-broadcasts-page :is(.broadcast-headline-tl, .broadcast-history-cap) {
+  font-size: var(--text-dashboard-support);
+}
+
+:is(.farmer-broadcasts-page, .broadcast-modal) .broadcast-status-badge {
+  max-width: 100%;
+  padding: 1px 7px;
+  font-size: var(--text-machine);
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: normal;
+}
+
+.farmer-broadcasts-page .broadcast-row-actions {
+  gap: 4px;
+}
+
+.farmer-broadcasts-page .broadcast-row-actions .button,
+.farmer-broadcasts-page .broadcast-empty-filter .button {
+  min-height: 30px;
+  padding: 3px 7px;
+  font-size: var(--text-dashboard-support);
+  font-weight: 500;
+}
+
+.farmer-broadcasts-page .broadcast-empty-filter {
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2);
+}
+
+.farmer-broadcasts-page :is(.broadcast-empty-filter, .broadcast-empty-filter p) {
+  font-size: var(--text-dashboard-label);
+}
+
+.farmer-broadcasts-page .state-panel {
+  min-height: 0;
+  padding: var(--space-5) var(--space-3);
+}
+
+.farmer-broadcasts-page .state-panel h2 {
+  font-size: var(--text-body);
+}
+
+.farmer-broadcasts-page .state-panel p {
+  font-size: var(--text-dashboard-label);
+}
+
+@media (min-width: 761px) {
+  .farmer-broadcasts-page .broadcast-table { table-layout: fixed; }
+  .farmer-broadcasts-page .broadcast-table th:first-child { width: 32%; }
+  .farmer-broadcasts-page .broadcast-table th:nth-child(2) { width: 14%; }
+  .farmer-broadcasts-page .broadcast-table th:nth-child(3) { width: 11%; }
+  .farmer-broadcasts-page .broadcast-table th:nth-child(4) { width: 15%; }
+  .farmer-broadcasts-page .broadcast-table th:nth-child(5) { width: 10%; }
+  .farmer-broadcasts-page .broadcast-table th:last-child { width: 18%; }
+
+  .farmer-broadcasts-page .broadcast-table :is(th, td):nth-child(3) {
+    text-align: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .farmer-broadcasts-page .list-toolbar__search {
+    flex-basis: 100%;
+  }
+
+  .farmer-broadcasts-page .broadcast-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-2);
+    margin: 0;
+    padding: 6px var(--space-2);
+    border: 0;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .farmer-broadcasts-page .broadcast-table tr:last-child {
+    border-bottom: 0;
+  }
+
+  .farmer-broadcasts-page .broadcast-table td {
+    padding: 4px 0;
+  }
+
+  .farmer-broadcasts-page .broadcast-table td:is(:first-child, :last-child) {
+    grid-column: 1 / -1;
+  }
+
+  .farmer-broadcasts-page .broadcast-table td::before {
+    font-size: var(--text-dashboard-support);
+    font-weight: 500;
+  }
+}
+
+/* Broadcast dialogs render in a portal and use their own scope. */
+.broadcast-modal--withdraw .modal-panel {
+  max-width: 600px;
+}
+
+.broadcast-modal :is(.modal-header, .modal-body, .modal-footer) {
+  gap: var(--space-2);
+  padding: 10px 14px;
+}
+
+.broadcast-modal .modal-footer {
+  flex-wrap: wrap;
+}
+
+.broadcast-modal .modal-title-group {
+  gap: 3px;
+}
+
+.broadcast-modal .modal-title {
+  font-size: var(--text-body);
+}
+
+.broadcast-modal .modal-description {
+  font-size: var(--text-dashboard-label);
+}
+
+.broadcast-modal .modal-close-btn {
+  flex: 0 0 auto;
+  min-width: 32px;
+  min-height: 32px;
+}
+
+.broadcast-modal :is(.broadcast-form, .broadcast-detail-grid, .broadcast-bilingual-grid, .broadcast-meta-row) {
+  gap: var(--space-2);
+}
+
+.broadcast-modal :is(.broadcast-lang-column, .broadcast-reach-fieldset, .broadcast-detail-meta, .broadcast-detail-lang, .broadcast-withdraw-summary, .broadcast-preview, .broadcast-preview__phone) {
+  gap: 6px var(--space-2);
+  padding: 8px var(--space-2);
+}
+
+.broadcast-modal :is(.broadcast-field-group, .broadcast-barangay-picker, .broadcast-reach-radios, .broadcast-barangay-grid, .broadcast-detail-copy) {
+  gap: 5px 8px;
+}
+
+.broadcast-modal :is(.broadcast-lang-column__title, .broadcast-reach-fieldset legend, .broadcast-preview__title, .broadcast-detail-lang h4) {
+  font-size: var(--text-dashboard-label);
+  font-weight: 600;
+}
+
+.broadcast-modal :is(.broadcast-field-header label, .broadcast-detail-meta dt, .broadcast-detail-lang h3) {
+  font-size: var(--text-dashboard-support);
+  font-weight: 500;
+}
+
+.broadcast-modal :is(.broadcast-field-group input, .broadcast-field-group textarea, .search-input) {
+  padding-inline: 8px;
+}
+
+.broadcast-modal :is(.broadcast-field-group input, .broadcast-field-group textarea, .select-filter select, .search-input input, .broadcast-advisory-status, .broadcast-preview__body, .broadcast-detail-lang p, .broadcast-detail-meta dd, .broadcast-withdraw-summary p, .broadcast-missing-hints) {
+  font-size: var(--text-dashboard-label);
+}
+
+.broadcast-modal .broadcast-field-group input,
+.broadcast-modal .search-input {
+  height: 36px;
+}
+
+.broadcast-modal :is(.select-filter, .search-input) {
+  min-height: 36px;
+}
+
+.broadcast-modal .select-filter {
+  padding-block: 3px;
+}
+
+.broadcast-modal .broadcast-field-group textarea {
+  min-height: 5rem;
+  padding-block: 6px;
+}
+
+.broadcast-modal :is(.broadcast-radio-option, .broadcast-barangay-option, .broadcast-preview__lang-btn, .button) {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: var(--text-dashboard-label);
+}
+
+.broadcast-modal .broadcast-reach-banner {
+  padding: 5px 8px;
+  font-size: var(--text-dashboard-label);
+  font-weight: 500;
+}
+
+.broadcast-modal .broadcast-preview__headline {
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+}
+
+.broadcast-modal .broadcast-form__footer {
+  gap: 6px;
+  padding-top: 8px;
+}
+
+@media (pointer: coarse) {
+  .farmer-broadcasts-page :is(.search-input, .broadcast-filter-pill, .list-toolbar__actions .button, .broadcast-row-actions .button),
+  .broadcast-modal :is(.modal-close-btn, .broadcast-field-group input, .select-filter, .search-input, .broadcast-radio-option, .broadcast-barangay-option, .broadcast-preview__lang-btn, .button) {
+    min-height: var(--control-height);
+  }
+}

@@ -161,6 +161,8 @@ export function DashboardPage() {
               {`Nasugbu, Batangas · times ${DASHBOARD_TIMEZONE_LABEL}`}
             </p>
           </div>
+        </div>
+        <div className="dashboard-header__actions">
           <div className="dashboard-header__context">
             <p className="dashboard-last-updated" aria-live="polite">
               <RefreshCw
@@ -172,8 +174,6 @@ export function DashboardPage() {
               {summaryOnlyStamp ? <span>· Summary</span> : null}
             </p>
           </div>
-        </div>
-        <div className="dashboard-header__actions">
           <Button
             type="button"
             icon={<RefreshCw className={isRefreshing ? "spin" : ""} aria-hidden="true" />}

@@ -187,7 +187,7 @@ export function FarmerBroadcastsSection() {
       ) : query.isError ? (
         <ErrorState message="Broadcasts could not be loaded." onRetry={() => void query.refetch()} />
       ) : rows.length === 0 ? (
-        <p role="status">No broadcasts.</p>
+        <p className="broadcast-empty-filter" role="status">No broadcasts.</p>
       ) : filteredRows.length === 0 ? (
         <div className="broadcast-empty-filter" role="status">
           <p>No broadcasts match the current filter.</p>
@@ -404,6 +404,7 @@ function WithdrawConfirmModal({
       open
       onClose={onClose}
       disabled={pending}
+      className="broadcast-modal broadcast-modal--withdraw"
       footer={(
         <>
           <Button type="button" variant="secondary" disabled={pending} onClick={onClose}>

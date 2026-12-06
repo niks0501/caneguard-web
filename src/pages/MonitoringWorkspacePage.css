@@ -1,35 +1,60 @@
-.field-visits-page {
-  padding: var(--space-3) var(--space-4) var(--space-6);
+.breadcrumbs:has(+ main > .field-visits-page) {
+  padding: 7px var(--space-4) 0;
+  font-size: var(--text-dashboard-label);
+}
+
+.page-content.field-visits-page {
+  min-width: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
 }
 
 .field-visits-page > .page-header {
-  margin-bottom: var(--space-3);
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
 }
 
 .field-visits-page > .page-header h1 {
-  font-size: var(--text-dashboard-metric);
-  line-height: 1.2;
+  font-size: clamp(1.375rem, 2vw, 1.75rem);
+  line-height: 1.15;
+}
+
+.field-visits-page > .page-header .page-header__actions {
+  padding-top: 0;
 }
 
 .field-visits-page .monitoring-workspace-tabs {
+  align-items: center;
   flex-direction: row;
-  gap: var(--space-1);
-  margin-bottom: var(--space-3);
-  padding: var(--space-1) var(--space-2);
+  gap: 4px;
+  margin-bottom: var(--space-2);
+  padding: 3px 6px;
 }
 
 .field-visits-page .monitoring-workspace-tabs__label,
 .field-visits-page .monitoring-workspace-tabs a {
-  font-size: var(--text-dashboard-table);
+  font-size: var(--text-dashboard-label);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.field-visits-page .monitoring-workspace-tabs a.is-active {
+  font-weight: 600;
 }
 
 .field-visits-page .monitoring-workspace-tabs a {
-  padding-inline: var(--space-2);
+  min-height: 34px;
+  padding-inline: 8px;
+}
+
+.field-visits-page :is(.monitoring-workspace-tabs a, .field-validation-filter-bar__more summary):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
 }
 
 .field-visits-page .field-validation-workspace-card > .workspace-heading {
   min-height: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: 6px var(--space-2);
 }
 
 .field-visits-page .field-validation-workspace-card > .workspace-heading > div {
@@ -42,6 +67,7 @@
 .field-visits-page .field-validation-workspace-card .eyebrow {
   margin: 0;
   font-size: var(--text-dashboard-support);
+  font-weight: 500;
   line-height: 1.3;
 }
 
@@ -55,20 +81,22 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: end;
-  gap: var(--space-1) var(--space-2);
-  padding: var(--space-1) var(--space-2);
+  gap: 6px;
+  padding: 6px var(--space-2);
 }
 
 .field-visits-page .field-validation-filter-bar .select-filter {
   min-width: 0;
-  min-height: var(--control-height);
-  gap: 2px;
-  padding: 4px var(--space-2);
+  min-height: 38px;
+  gap: 0;
+  padding: 3px 7px;
 }
 
 .field-visits-page .field-validation-filter-bar .select-filter > span {
-  font-size: var(--text-dashboard-support);
-  line-height: 1.3;
+  font-size: var(--text-machine);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: normal;
 }
 
 .field-visits-page .field-validation-filter-bar input,
@@ -76,14 +104,16 @@
   min-width: 0;
   max-width: 100%;
   font-size: var(--text-dashboard-label);
+  font-weight: 500;
   line-height: 1.35;
 }
 
 .field-visits-page .field-validation-filter-bar__actions {
   grid-column: 2 / -1;
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: var(--space-2);
+  gap: 6px;
 }
 
 .field-visits-page .field-validation-filter-bar__more[open] {
@@ -95,34 +125,56 @@
   max-width: 400px;
 }
 
-.field-visits-page .field-validation-filter-bar__actions .button,
-.field-visits-page .field-validation-filter-bar__more summary {
-  min-height: var(--control-height);
-  width: auto;
-  padding: var(--space-1) var(--space-2);
+.field-visits-page :is(
+  .page-header__actions .button,
+  .field-validation-filter-bar__actions .button,
+  .field-validation-filter-bar__more summary,
+  .monitoring-calendar__toolbar .button,
+  .monitoring-calendar__agenda-entry .button,
+  .boundaries-list__refresh,
+  .map-secondary-list__actions .button,
+  .field-operations-row__actions .button
+) {
+  min-height: 34px;
+  gap: 5px;
+  padding: 4px 8px;
   font-size: var(--text-dashboard-label);
+  font-weight: 600;
   line-height: 1.35;
+}
+
+.field-visits-page :is(.field-validation-filter-bar__actions .button, .field-validation-filter-bar__more summary) {
+  width: auto;
   white-space: nowrap;
+}
+
+.field-visits-page :is(.field-validation-filter-bar__actions .button, .field-validation-filter-bar__more summary, .page-header__actions .button) svg {
+  width: 15px;
+  height: 15px;
+}
+
+.field-visits-page .field-validation-filter-bar > .field-validation-filter-bar__hint {
+  grid-column: 1 / -1;
 }
 
 .field-visits-page .field-validation-filter-bar__hint,
 .field-visits-page .filter-chips {
   margin: 0;
-  padding: var(--space-1) var(--space-2);
+  padding: 4px var(--space-2);
   font-size: var(--text-dashboard-support);
   line-height: 1.35;
 }
 
 .field-visits-page .workspace-freshness {
-  gap: var(--space-2);
-  margin-block: var(--space-2);
-  font-size: var(--text-dashboard-label);
-  line-height: 1.4;
+  gap: 6px;
+  margin: 6px 0;
+  font-size: var(--text-dashboard-support);
+  line-height: 1.35;
 }
 
 .field-visits-page .map-summary {
-  gap: var(--space-2);
-  margin-bottom: var(--space-3);
+  gap: 6px;
+  margin-bottom: var(--space-2);
   align-items: stretch;
 }
 
@@ -132,35 +184,140 @@
 
 .field-visits-page .map-summary__action {
   height: 100%;
-  min-height: 84px;
-  padding: var(--space-2);
-  justify-content: flex-start;
-  gap: var(--space-1);
+  min-height: 54px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
 }
 
 .field-visits-page .map-summary__label {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  width: 100%;
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: var(--text-dashboard-label);
+  font-weight: 500;
   line-height: 1.35;
+  text-transform: none;
+  overflow-wrap: anywhere;
 }
 
 .field-visits-page .map-summary__label svg {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
   color: var(--color-primary);
 }
 
 .field-visits-page .map-summary__action strong {
-  display: block;
-  width: 100%;
-  margin-top: auto;
-  text-align: center;
-  font-size: var(--text-h2);
+  font-size: 1.25rem;
   line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.field-visits-page .validation-map__legend {
+  display: flex;
+  gap: 5px var(--space-2);
+  padding: 6px var(--space-2);
+}
+
+.field-visits-page .validation-map__legend .map-legend__title {
+  margin: 0;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.field-visits-page .validation-map__legend ul {
+  gap: 4px 6px;
+}
+
+.field-visits-page .validation-map__legend li {
+  gap: 4px;
+  padding: 2px 7px 2px 3px;
+  font-size: var(--text-dashboard-support);
+  line-height: 1.35;
+}
+
+.field-visits-page .validation-map__legend :is(.map-marker, .boundaries-map__swatch) {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+}
+
+.field-visits-page .validation-map__legend .map-marker {
+  font-size: 10px;
+}
+
+.field-visits-page .map-secondary-list {
+  display: grid;
+  gap: 7px;
+  margin-top: var(--space-2);
+  padding: 9px 12px;
+}
+
+.field-visits-page .map-secondary-list .workspace-heading {
+  align-items: flex-end;
+  min-height: 0;
+  padding: 0 0 6px;
+}
+
+.field-visits-page .map-secondary-list .eyebrow {
+  margin: 0 0 2px;
+  font-size: var(--text-dashboard-support);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.field-visits-page .map-secondary-list h2 {
+  font-size: var(--text-body-sm);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.field-visits-page .map-secondary-list .workspace-heading > span {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+}
+
+.field-visits-page .map-secondary-list__note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 6px;
+  font-size: var(--text-dashboard-label);
+  line-height: 1.45;
+}
+
+.field-visits-page .map-secondary-list__note svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.field-visits-page .map-secondary-list__actions {
+  gap: 6px;
+}
+
+.app-shell:has(.field-visits-page) > .back-to-top {
+  inset-inline-end: 16px;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  min-height: 34px;
+  gap: 5px;
+  padding-inline: 8px;
+  font-size: var(--text-dashboard-label);
+}
+
+/* The local query-devtools toggle occupies the bottom-right corner. */
+:root:has(.tsqd-parent-container) .app-shell:has(.field-visits-page) > .back-to-top {
+  inset-inline-end: 76px;
+}
+
+.app-shell:has(> .back-to-top) .page-content.field-visits-page {
+  padding-bottom: calc(58px + env(safe-area-inset-bottom));
 }
 
 .field-visits-page .field-validation-filter-bar__actions .button[type="submit"] {
@@ -184,6 +341,267 @@
   cursor: not-allowed;
   border-style: dashed;
   box-shadow: none;
+}
+
+.field-visits-page :is(
+  .field-operations-card > .workspace-heading,
+  .boundaries-list__heading,
+  .validation-map-card__heading
+) {
+  padding: 8px var(--space-2);
+}
+
+.field-visits-page :is(
+  .field-operations-card > .workspace-heading h2,
+  .field-operations-section h3,
+  .validation-map-card__heading h2,
+  .boundaries-list__heading h2,
+  .monitoring-calendar__month
+) {
+  font-size: var(--text-body-sm);
+  line-height: 1.3;
+}
+
+.field-visits-page :is(.validation-map-card__heading > span, .field-map-filters__count, .field-operations-section__description) {
+  font-size: var(--text-dashboard-support);
+}
+
+.field-visits-page :is(.field-operations-card, .monitoring-calendar) {
+  margin-top: 0;
+}
+
+.field-visits-page :is(
+  .field-operations-toolbar,
+  .field-operations-summary,
+  .field-operations-row,
+  .monitoring-calendar__toolbar,
+  .monitoring-calendar__body
+) {
+  gap: var(--space-2);
+  padding: 8px var(--space-2);
+}
+
+.field-visits-page .field-operations-section {
+  padding: 8px var(--space-2);
+}
+
+.field-visits-page .field-operations-section__empty {
+  padding-block: 6px;
+  font-size: var(--text-dashboard-label);
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] {
+  container: overdue-visits / inline-size;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] > .workspace-heading {
+  min-height: 0;
+  padding: 5px var(--space-2);
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .workspace-heading h3 {
+  font-weight: 600;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .workspace-heading > span {
+  font-size: var(--text-dashboard-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] > .field-operations-section__description {
+  padding: 5px var(--space-2) 2px;
+  line-height: 1.35;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 6px 12px;
+  padding: 7px var(--space-2);
+  font-size: var(--text-dashboard-label);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__identity > div {
+  gap: 2px;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__identity strong {
+  font-weight: 600;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] :is(.table-secondary, .field-operations-row__no-location) {
+  margin: 0;
+  font-size: var(--text-dashboard-support);
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts {
+  gap: 4px var(--space-2);
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts dt {
+  font-size: var(--text-dashboard-support);
+  font-weight: 500;
+  text-transform: none;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts dd {
+  color: var(--color-text);
+  font-size: var(--text-dashboard-label);
+  font-weight: 400;
+}
+
+/* Without a visit reason, let Possible Condition fill its column so the remaining facts stay aligned. */
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts > div:first-child:nth-last-child(4) {
+  grid-column: span 2;
+}
+
+/* The final three facts are always the inspector, target date, and timing for overdue visits. */
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts > :is(:nth-last-child(3), :nth-last-child(2)) dd {
+  font-weight: 500;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts > div:last-child dd {
+  color: var(--color-danger);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__actions {
+  gap: 4px 6px;
+  grid-column: 1 / -1;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__actions .button {
+  min-height: 30px;
+  padding: 3px 7px;
+  font-size: var(--text-dashboard-support);
+  font-weight: 500;
+}
+
+.field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__no-location {
+  flex-basis: 100%;
+}
+
+@container overdue-visits (min-width: 34rem) {
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__actions {
+    grid-column: 2;
+  }
+}
+
+@container overdue-visits (min-width: 56rem) {
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr) minmax(0, 1.2fr);
+  }
+
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__actions {
+    grid-column: auto;
+  }
+}
+
+.field-visits-page .field-operations-summary li {
+  gap: 2px;
+  padding: 5px 8px;
+}
+
+.field-visits-page :is(.field-operations-summary__label, .field-operations-barangay-group h4) {
+  font-size: var(--text-dashboard-label);
+  font-weight: 500;
+  text-transform: none;
+}
+
+.field-visits-page .field-operations-summary strong {
+  font-size: 1.25rem;
+  line-height: 1.2;
+}
+
+.field-visits-page .field-operations-toolbar :is(.search-input, .select-filter, .queue-filter-btn) {
+  min-height: 36px;
+  padding: 4px 8px;
+  font-size: var(--text-dashboard-label);
+}
+
+.field-visits-page .field-operations-toolbar .search-input {
+  height: 36px;
+}
+
+.field-visits-page .field-operations-toolbar :is(input, select) {
+  font-size: var(--text-dashboard-label);
+}
+
+.field-visits-page .monitoring-calendar__day {
+  height: auto;
+  min-height: 82px;
+  gap: 3px;
+  padding: 4px;
+}
+
+.field-visits-page .monitoring-calendar__day-number {
+  font-size: var(--text-dashboard-label);
+  font-weight: 600;
+}
+
+.field-visits-page .monitoring-calendar__weekday {
+  padding: 4px;
+  font-weight: 600;
+  text-transform: none;
+}
+
+.field-visits-page .monitoring-calendar__agenda {
+  min-width: 0;
+  padding: 8px var(--space-2);
+}
+
+.field-visits-page .monitoring-calendar__agenda h3 {
+  font-size: var(--text-body-sm);
+}
+
+.field-visits-page :is(.monitoring-calendar__agenda-count, .monitoring-calendar__agenda-empty, .monitoring-calendar__prompt) {
+  margin-bottom: 6px;
+  font-size: var(--text-dashboard-label);
+}
+
+.field-visits-page .monitoring-calendar__agenda-list {
+  gap: 6px;
+}
+
+.field-visits-page .monitoring-calendar__agenda-entry {
+  gap: 4px;
+  padding: 6px 8px;
+}
+
+.field-visits-page :is(.boundaries-workspace, .field-map-filters) {
+  gap: 8px;
+}
+
+.field-visits-page .field-map-filters label {
+  min-width: min(100%, 9rem);
+  gap: 3px;
+  font-size: var(--text-dashboard-label);
+  font-weight: 500;
+}
+
+.field-visits-page .field-map-filters select {
+  min-height: 36px;
+  padding-inline: 8px;
+}
+
+.field-visits-page :is(.boundaries-list__heading-actions > span, .boundaries-list__truncated, .boundaries-list__table th, .boundaries-list__table td) {
+  font-size: var(--text-dashboard-label);
+}
+
+.field-visits-page :is(.boundaries-list__truncated, .boundaries-list__table th, .boundaries-list__table td) {
+  padding: 7px var(--space-2);
+  line-height: 1.4;
 }
 
 .field-visits-page .report-table {
@@ -260,9 +678,9 @@
   }
 }
 
-@media (min-width: 1500px) {
+@media (min-width: 1200px) {
   .field-visits-page .field-validation-filter-bar {
-    grid-template-columns: repeat(4, minmax(140px, 1fr)) auto auto;
+    grid-template-columns: repeat(4, minmax(125px, 1fr)) auto auto;
   }
 
   .field-visits-page .field-validation-filter-bar__actions {
@@ -278,19 +696,33 @@
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
   .field-visits-page .field-validation-filter-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .field-visits-page .field-validation-filter-bar__actions {
     grid-column: auto;
-    flex-wrap: wrap;
+  }
+
+  .field-visits-page :is(.map-summary, .field-operations-summary) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .field-visits-page .map-summary__action {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+
+  .field-visits-page .map-summary__action strong {
+    text-align: center;
   }
 }
 
 @media (max-width: 540px) {
-  .field-visits-page {
+  .page-content.field-visits-page,
+  .breadcrumbs:has(+ main > .field-visits-page) {
     padding-inline: var(--space-3);
   }
 
@@ -298,11 +730,40 @@
     flex-basis: 100%;
   }
 
+  .field-visits-page .field-validation-filter-bar__actions {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 380px) {
   .field-visits-page .field-validation-filter-bar {
     grid-template-columns: minmax(0, 1fr);
   }
+}
 
-  .field-visits-page .field-validation-filter-bar__actions {
-    justify-content: flex-start;
+@media (pointer: coarse) {
+  .field-visits-page :is(
+    .page-header__actions .button,
+    .monitoring-workspace-tabs a,
+    .field-validation-filter-bar .select-filter,
+    .field-validation-filter-bar__actions .button,
+    .field-validation-filter-bar__more summary,
+    .monitoring-calendar__toolbar .button,
+    .monitoring-calendar__agenda-entry .button,
+    .boundaries-list__refresh,
+    .map-secondary-list__actions .button,
+    .field-operations-row__actions .button,
+    .field-map-filters select
+  ) {
+    min-height: var(--control-height);
+  }
+
+  .app-shell:has(.field-visits-page) > .back-to-top {
+    min-height: var(--control-height);
+  }
+
+  .field-visits-page [aria-labelledby="field-operations-overdue"] .field-operations-row__actions .button {
+    min-height: var(--control-height);
   }
 }

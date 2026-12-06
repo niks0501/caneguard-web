@@ -392,7 +392,7 @@ export function SubmittedReportsPage() {
               : "unavailable";
 
   return (
-    <PageContent>
+    <PageContent className="cases-list-page">
       {urlState.hasActiveFilters ? <BackLink /> : null}
       <PageHeader
         title="Cases"
