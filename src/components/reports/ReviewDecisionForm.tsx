@@ -560,6 +560,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
 
   return <form ref={formRef} id="review-decision" inert={locked || undefined} data-locked={locked || undefined} data-state={formState} data-error-kind={formErrorKind} tabIndex={-1} aria-label="Report Evidence Review" className="review-decision-flow" noValidate onSubmit={(event) => { event.preventDefault(); if (step === "review") void confirm(); }}>
     <DecisionStepper step={step} />
+    <div className="review-decision-body">
     {step === "action" ? <>
     <section className="review-card" aria-labelledby="choose-action-heading">
       <h2 id="choose-action-heading" ref={headingRef} tabIndex={-1}>Choose Action</h2>
@@ -780,6 +781,7 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       {nextMessage ? <p role="status">{nextMessage}</p> : null}
     </section>
     ) : null}
+    </div>
     <div className="review-decision-controls">
       <div className="review-step-actions">
         {step !== "action" ? <Button type="button" variant="secondary" disabled={mutation.isPending || saved} onClick={() => setStep(step === "details" ? "action" : "details")}>Back</Button> : null}
