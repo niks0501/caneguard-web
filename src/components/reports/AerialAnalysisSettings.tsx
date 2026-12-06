@@ -100,6 +100,7 @@ export function AerialAnalysisSettings() {
       <div className="section-heading">
         <h2 id="aerial-settings-heading">Aerial canopy check</h2>
       </div>
+      <p>Controls the experimental server AI canopy segmentation model.</p>
       {query.isLoading ? <p role="status">Loading aerial check...</p> : null}
       {settings ? (
         <div className="aerial-settings">

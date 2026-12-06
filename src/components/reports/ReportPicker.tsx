@@ -159,7 +159,7 @@ export function ReportPicker({
               <strong>{report.referenceCode}</strong>
               <small>
                 {contactName(report)} · Barangay {report.barangay} ·{" "}
-                {formatDate(report.submittedAt)} · {predictedDiseaseLabel(report.predictedDisease)}
+                {formatDate(report.submittedAt)} · {report.predictedDisease ? "AI · " : ""}{predictedDiseaseLabel(report.predictedDisease).replace(/^Possible Condition:\s*/, "")}
               </small>
             </li>
           ))}

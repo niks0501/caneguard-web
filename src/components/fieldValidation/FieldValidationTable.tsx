@@ -19,7 +19,7 @@ import {
 const QUEUE_HEADERS = [
   "Case",
   "Location",
-  "Possible Condition",
+  "Possible Condition (AI)",
   "Affected Area",
   "Case Status",
   "Review",
@@ -98,7 +98,7 @@ export function FieldValidationTable({
                     <td data-label="Location">
                       <QueueLocationCell row={row} />
                     </td>
-                    <td data-label="Possible Condition">
+                    <td data-label="Possible Condition (AI)">
                       <QueueConditionCell row={row} />
                     </td>
                     <td data-label="Affected Area">

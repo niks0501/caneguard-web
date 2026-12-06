@@ -72,7 +72,7 @@ export function ConcernVsConditionBars({
         ?.count ?? 0;
     return {
       key: `possible-${entry.value}`,
-      rowLabel: `Possible: ${entry.label}`,
+      rowLabel: `AI possible: ${entry.label}`,
       count,
       band: kpiBandForIndex(offset + index),
     };

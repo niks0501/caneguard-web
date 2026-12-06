@@ -19,7 +19,7 @@ import {
 const QUEUE_HEADERS = [
   "Case",
   "Location",
-  "Possible Condition",
+  "Possible Condition (AI)",
   "Affected Area",
   "Case Status",
   "Review",
@@ -68,7 +68,7 @@ export function DashboardRecentReports({
                 scope="col"
                 key={header}
                 className={
-                  header === "Possible Condition"
+                  header === "Possible Condition (AI)"
                     ? "dashboard-report-table__cell-condition"
                     : header === "Case Status"
                       ? "dashboard-report-table__cell-status"
@@ -103,7 +103,7 @@ export function DashboardRecentReports({
                 <td data-label="Location">
                   <QueueLocationCell row={row} />
                 </td>
-                <td className="dashboard-report-table__cell-condition" data-label="Possible Condition">
+                <td className="dashboard-report-table__cell-condition" data-label="Possible Condition (AI)">
                   <QueueConditionCell row={row} />
                 </td>
                 <td data-label="Affected Area">

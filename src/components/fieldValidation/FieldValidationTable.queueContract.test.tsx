@@ -79,7 +79,7 @@ describe("map surface contract (SURFACE)", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition",
+      "Possible Condition (AI)",
       "Affected Area",
       "Case Status",
       "Review",

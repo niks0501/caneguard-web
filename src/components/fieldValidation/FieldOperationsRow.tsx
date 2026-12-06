@@ -48,7 +48,7 @@ export function FieldOperationsRow({
         </div>
       </div>
       <dl className="field-operations-row__facts">
-        <div><dt>Possible Condition</dt><dd>{predictedDiseaseLabel(item.predictedDisease)}</dd></div>
+        <div><dt>Possible Condition (AI)</dt><dd>{predictedDiseaseLabel(item.predictedDisease)}</dd></div>
         {reason ? <div><dt>Reason for Visit</dt><dd>{reason}</dd></div> : null}
         <div><dt>Assigned Inspector</dt><dd>{item.assignee?.name ?? "Unassigned"}</dd></div>
         <div><dt>Visit by</dt><dd>{item.targetVisitDate ? formatCalendarDate(item.targetVisitDate) : "Not scheduled"}</dd></div>

@@ -271,7 +271,7 @@ describe("ConcernVsConditionBars", () => {
     );
 
     expect(
-      screen.getByText("Reported concern vs Possible Condition"),
+      screen.getByText("Reported concern vs Possible Condition (AI)"),
     ).toBeInTheDocument();
     // Explanatory hint copy is removed from visualization components.
     expect(
@@ -283,16 +283,16 @@ describe("ConcernVsConditionBars", () => {
     const table = screen.getByRole("table");
     expect(within(table).getByText("Reported: RSSI")).toBeInTheDocument();
     expect(within(table).getByText("Reported: Mosaic")).toBeInTheDocument();
-    expect(within(table).getByText("Possible: Mosaic")).toBeInTheDocument();
-    expect(within(table).getByText("Possible: RSSI")).toBeInTheDocument();
-    expect(within(table).getByText("Possible: Smut")).toBeInTheDocument();
+    expect(within(table).getByText("AI possible: Mosaic")).toBeInTheDocument();
+    expect(within(table).getByText("AI possible: RSSI")).toBeInTheDocument();
+    expect(within(table).getByText("AI possible: Smut")).toBeInTheDocument();
     // The axis labels carry the same prefixed names on the marks themselves.
     const axisText = [...container.querySelectorAll("svg text")]
       .map((node) => node.textContent ?? "")
       .join(" ");
     expect(axisText).toContain("Reported: RSSI");
-    expect(axisText).toContain("Possible: Rust");
-    expect(axisText).toContain("Possible: RSSI");
+    expect(axisText).toContain("AI possible: Rust");
+    expect(axisText).toContain("AI possible: RSSI");
     // Solid fills back every series. No pattern definition and no `url(#…)`
     // paint reference may survive; separation rides on the shared four-step
     // band ramp plus the printed `Reported:` / `Possible:` row labels.

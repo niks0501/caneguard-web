@@ -95,7 +95,7 @@ export function CaseDetailsPanel({
             {properties.province ? ` · ${properties.province}` : ""}
           </dd>
         </div>
-        <div><dt>Possible Condition</dt><dd>{conditionLabel(feature)}</dd></div>
+        <div><dt>Possible Condition (AI)</dt><dd>{conditionLabel(feature)}</dd></div>
         <div><dt>Date Observed</dt><dd>{formatValidationDate(properties.observedAt)}</dd></div>
         <div><dt>Case Status</dt><dd><QueueStatusCell row={properties} showIcon /></dd></div>
         {reportQuery.isPending ? (
@@ -157,7 +157,7 @@ export function ClusterQueuePanel({
               <button type="button" className="map-sidebar__queue-entry-select" onClick={() => onSelectCase(feature)}>
                 <strong>{feature.properties.referenceCode}</strong>
                 <span>{feature.properties.barangay}</span>
-                <span>{conditionLabel(feature)}</span>
+                <span>{feature.properties.predictedDisease ? "AI · " : ""}{conditionLabel(feature)}</span>
                 <time>{formatValidationDate(feature.properties.observedAt)}</time>
               </button>
               <QueueStatusCell row={feature.properties} showIcon />

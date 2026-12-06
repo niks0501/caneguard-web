@@ -72,7 +72,7 @@ describe("ReportTable - six queue columns", () => {
       expect(headers).toEqual([
         "Case",
         "Location",
-        "Possible Condition",
+        "Possible Condition (AI)",
         "Affected Area",
         "Case Status",
         "Review",

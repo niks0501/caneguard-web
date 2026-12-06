@@ -44,7 +44,7 @@ import { DuplicateCompareModal } from "../components/reports/DuplicateCompareMod
 import { DuplicateLinkedBanner } from "../components/reports/DuplicateLinkedBanner";
 import { DuplicateMatchStrip } from "../components/reports/DuplicateMatchStrip";
 import { duplicateLinkBlockedMessage } from "../components/reports/duplicateLinkMessages";
-import { DiseaseBadge } from "../components/reports/ReportBadges";
+import { AiInferenceBadge, DiseaseBadge } from "../components/reports/ReportBadges";
 import { QueueStatusCell } from "../components/reports/QueueRowCells";
 import { ResolvedCaseSummary } from "../components/reports/ResolvedCaseSummary";
 import { SymptomResponseItem } from "../components/reports/SymptomResponseItem";
@@ -978,10 +978,10 @@ function CaseReviewContent() {
 
             <div className="review-evidence__observations">
               <section aria-labelledby="possible-condition-heading">
-                <h3 id="possible-condition-heading">Possible Condition</h3>
+                <div className="ai-inference-heading"><h3 id="possible-condition-heading">Possible Condition</h3>{report.predictedDisease ? <AiInferenceBadge /> : null}</div>
                 <DiseaseBadge disease={report.predictedDisease} includePossibleConditionPrefix={false} />
                 {report.predictedDisease ? (
-                  <p>AI-assisted result. Decision support, not a diagnosis.</p>
+                  <p>From on-device AI model. Decision support, not a diagnosis.</p>
                 ) : null}
               </section>
               <section aria-labelledby="reporter-observation-heading">
@@ -1052,13 +1052,13 @@ function CaseReviewContent() {
               <h3 id="field-report-heading">Field report</h3>
               <dl className="detail-list">
                 <DetailField label="Reported severity">{report.reportedSeverity ?? "Not provided"}</DetailField>
-                <DetailField label="Confidence">{typeof report.confidence === "number" ? `${Math.round(report.confidence * 100)}%` : "Not provided"}</DetailField>
-                <DetailField label="Model version">{report.modelVersion ?? "Not provided"}</DetailField>
+                <DetailField label="AI confidence">{typeof report.confidence === "number" ? `${Math.round(report.confidence * 100)}%` : "Not provided"}</DetailField>
+                <DetailField label="AI model version">{report.modelVersion ?? "Not provided"}</DetailField>
                 <DetailField label="Submitter role">{submitterRoleLabels[report.submitterRole]}</DetailField>
               </dl>
               {report.modelVersionRecognised === false || report.classScores?.some(({ label }) => !Object.hasOwn(diseaseLabels, label)) ? <div role="status">
-                {report.modelVersionRecognised === false ? <p>Model version not recognised — evidence shown as submitted: {report.modelVersion}</p> : null}
-                <dl>{report.classScores?.map(({ label, score }) => <div key={label}><dt>{Object.hasOwn(diseaseLabels, label) ? diseaseLabels[label as keyof typeof diseaseLabels] : `${label} (unrecognised class)`}</dt><dd>{Math.round(score * 100)}%</dd></div>)}</dl>
+                {report.modelVersionRecognised === false ? <p>AI model version not recognised — evidence shown as submitted: {report.modelVersion}</p> : null}
+                <h4>AI class scores</h4><dl>{report.classScores?.map(({ label, score }) => <div key={label}><dt>{Object.hasOwn(diseaseLabels, label) ? diseaseLabels[label as keyof typeof diseaseLabels] : `${label} (unrecognised class)`}</dt><dd>{Math.round(score * 100)}%</dd></div>)}</dl>
               </div> : null}
             </section>
             <section aria-labelledby="case-information-heading">

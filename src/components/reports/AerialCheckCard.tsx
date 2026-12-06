@@ -13,6 +13,7 @@ import { formatAreaHectares, formatDateTime, formatMeasuredArea, formatMeasuredP
 import { isAffectedAreaMeasured, percentAffected } from "../boundaries/fieldMapStatus";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { AiInferenceBadge } from "./ReportBadges";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -269,7 +270,7 @@ function AerialResult({
 
       <div className="aerial-check__controls">
         <fieldset className="aerial-check__switch">
-          <legend>Highlights</legend>
+          <legend>AI highlights</legend>
           {(["off", "abnormal", "both"] as const).map((value) => (
             <label key={value}>
               <input
@@ -306,7 +307,7 @@ function AerialResult({
       {analysis.enoughCanopy && abnormal !== null && normal !== null ? (
         <>
           <p className="aerial-check__headline">
-            <strong>{Math.round(abnormal)}%</strong> of the visible cane looks abnormal
+            <strong>{Math.round(abnormal)}%</strong> of the visible cane looks abnormal <AiInferenceBadge />
           </p>
           <div
             className="aerial-check__bar"
@@ -332,7 +333,7 @@ function AerialResult({
         {isLatest ? <span className="aerial-check__tag">Latest</span> : <span className="aerial-check__tag">Earlier check</span>}
         <span>{analysis.uploadedBy.name}</span>
         <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time>
-        <span>{analysis.modelVersion}</span>
+        <span>AI model: {analysis.modelVersion}</span>
         <span>{analysis.imageWidth} × {analysis.imageHeight} px</span>
         <Button type="button" variant="quiet" onClick={onRemove} disabled={removing || locked}>
           Remove
@@ -380,7 +381,7 @@ function GroundVersusPhoto({ report, analysis }: { report: DiseaseReport; analys
       </section>
       <section aria-labelledby="aerial-photo-heading">
         <h3 id="aerial-photo-heading">Seen in this photo</h3>
-        <p className="aerial-check__badge">Aerial image estimate · experimental</p>
+        <p className="aerial-check__badge">AI aerial estimate · experimental</p>
         {analysis?.enoughCanopy && analysis.abnormalCanopyPercent !== null ? (
           <p>{Math.round(analysis.abnormalCanopyPercent)}% of visible cane</p>
         ) : (
@@ -488,9 +489,10 @@ export function AerialCheckCard({
     <section className="review-card aerial-check" aria-labelledby="aerial-check-heading">
       <div className="section-heading">
         <h2 id="aerial-check-heading">Aerial check</h2>
+        {activeAnalysis ? <AiInferenceBadge /> : null}
       </div>
       <p className="aerial-check__provenance">
-        Supporting evidence from one aerial photo. Experimental; not a ground measurement.
+        Experimental AI canopy segmentation from one aerial photo. Not a ground measurement.
       </p>
 
       {locked ? (

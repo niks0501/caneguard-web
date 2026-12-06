@@ -121,7 +121,7 @@ export function QueueLocationCell({ row }: { row: QueueRowView }) {
 export function QueueConditionCell({ row }: { row: QueueRowView }) {
   return (
     <>
-      <DiseaseBadge disease={row.predictedDisease} includePossibleConditionPrefix={false} />
+      <DiseaseBadge disease={row.predictedDisease} includePossibleConditionPrefix={false} showAiTag />
       {row.authorityClassifiedCondition ? (
         <span className="table-secondary">
           Staff: {authorityClassifiedConditionLabels[row.authorityClassifiedCondition]}

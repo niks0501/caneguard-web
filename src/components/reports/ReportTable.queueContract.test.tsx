@@ -108,7 +108,7 @@ describe("queue contract - six columns (ROW)", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition",
+      "Possible Condition (AI)",
       "Affected Area",
       "Case Status",
       "Review",
@@ -187,8 +187,15 @@ describe("queue contract - Case and Condition cells (CASE, COND)", () => {
     renderTable([report({ authorityClassifiedCondition: "smut" })]);
 
     const row = rowFor("CG-2026-0001");
-    expect(within(row).getByText(/Rust/)).toBeInTheDocument();
+    expect(within(row).getByText("AI · Rust")).toBeInTheDocument();
     expect(within(row).getByText("Staff: Sugarcane Smut")).toBeInTheDocument();
+  });
+
+  it("COND: keeps No AI scan untagged under the approved provenance labeling", () => {
+    renderTable([report({ predictedDisease: null })]);
+    const row = rowFor("CG-2026-0001");
+    expect(within(row).getByText("No AI scan")).toBeInTheDocument();
+    expect(within(row).queryByText(/AI ·/)).not.toBeInTheDocument();
   });
 
   it("COND: omits the Staff line when the office has not classified", () => {

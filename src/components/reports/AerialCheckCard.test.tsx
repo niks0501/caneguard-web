@@ -166,7 +166,8 @@ describe("AerialCheckCard", () => {
     expect(screen.getByText("Normal 82%")).toBeInTheDocument();
     expect(screen.getByText("Abnormal 18%")).toBeInTheDocument();
     expect(screen.getByText("Cane visible in photo: 71%")).toBeInTheDocument();
-    expect(screen.getByText("aerial-v3")).toBeInTheDocument();
+    expect(screen.getByText("AI model: aerial-v3")).toBeInTheDocument();
+    expect(screen.getAllByText("From AI model")).toHaveLength(2);
   });
 
   // Intent: below the coverage floor no share is shown.
@@ -194,7 +195,7 @@ describe("AerialCheckCard", () => {
       "18% of visible cane",
     );
     expect(screen.getByText("Phone GPS · office")).toBeInTheDocument();
-    expect(screen.getByText("Aerial image estimate · experimental")).toBeInTheDocument();
+    expect(screen.getByText("AI aerial estimate · experimental")).toBeInTheDocument();
   });
 
   it("distinguishes unmeasured ground boundaries, confirmed zero, and 40 m² patches", () => {

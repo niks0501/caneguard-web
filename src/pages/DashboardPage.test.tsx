@@ -738,14 +738,14 @@ describe("DashboardPage", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition",
+      "Possible Condition (AI)",
       "Affected Area",
       "Case Status",
       "Review",
     ]);
     // No capsule wrapper: the badge headers sit directly in the <th>, which
     // carries the same content-sized no-wrap contract as its body cells.
-    const conditionHeader = recent.getByText("Possible Condition");
+    const conditionHeader = recent.getByText("Possible Condition (AI)");
     const statusHeader = recent.getByText("Case Status");
     expect(conditionHeader.tagName).toBe("TH");
     expect(conditionHeader).toHaveClass("dashboard-report-table__cell-condition");
@@ -830,7 +830,7 @@ describe("DashboardPage", () => {
     expect(container.querySelector(".table-scroll")).toContainElement(table);
 
     const conditionPill = within(table).getByText(
-      "No supported disease detected",
+      "AI · No supported disease detected",
     );
     const statusPill = within(table).getByText("Field visit assigned");
     expect(conditionPill.closest("td")).toHaveClass(
@@ -1041,7 +1041,7 @@ describe("DashboardPage", () => {
       await screen.findByText("Inflow: this period vs the previous period", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Reported concern vs Possible Condition", undefined, lazyChunk),
+      await screen.findByText("Reported concern vs Possible Condition (AI)", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Validation attention by barangay", undefined, lazyChunk),

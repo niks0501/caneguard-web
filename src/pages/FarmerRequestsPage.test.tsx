@@ -42,7 +42,7 @@ describe("Farmer requests", () => {
     renderPage();
     const table = await screen.findByRole("table", { name: "Farmer requests" });
     expect(within(table).getByRole("columnheader", { name: "AI hint (unverified)" })).toBeInTheDocument();
-    expect(within(table).getAllByText("Smut", { selector: "td" })).toHaveLength(2);
+    expect(within(table).getAllByText("AI · Smut", { selector: "span" })).toHaveLength(2);
     expect(screen.getByText(/1 waiting for a reply\. Not part of cases, maps or reports\./)).toBeInTheDocument();
   });
   it("filters with status pills and a barangay select, saves them in the URL and returns to page one", async () => {

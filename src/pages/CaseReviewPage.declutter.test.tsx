@@ -173,7 +173,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
 
     const possibleCondition = screen.getByRole("region", { name: "Possible Condition" });
     expect(possibleCondition).toBeVisible();
-    expect(within(possibleCondition).getByText(/AI-assisted result\./)).toBeInTheDocument();
+    expect(within(possibleCondition).getByText(/From on-device AI model\./)).toBeInTheDocument();
     expect(screen.queryByText("Technical Evidence")).not.toBeInTheDocument();
     expect(within(possibleCondition).queryByText("93%")).not.toBeInTheDocument();
     expect(screen.getByText("93%")).not.toBeVisible();
@@ -213,7 +213,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
     expect(within(record).queryByText("Farmer or farm owner")).not.toBeInTheDocument();
     expect(within(record).queryByText("Field notes")).not.toBeInTheDocument();
     expect(within(record).queryByText("Reporter")).not.toBeInTheDocument();
-    expect(within(record).getByText("Confidence")).toBeInTheDocument();
+    expect(within(record).getByText("AI confidence")).toBeInTheDocument();
   });
 });
 
