@@ -12,4 +12,6 @@ Run the same Web and Laravel checks locally with:
 npm run check:all
 ```
 
+On Windows, run the Laravel half through WSL with `npm run check:api:wsl`; see [Backend/API checks](./PROJECT_CHECKS.md#backendapi-checks).
+
 This fast gate does not replace the [Mobile report upload contract workflows](./docs/testing/mobile-report-upload-contract-gate.md) or coordinated staging and device QA.
