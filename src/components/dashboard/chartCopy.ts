@@ -10,14 +10,14 @@
 
 export const dashboardChartCopy = {
   inflow: {
-    title: "Reports over time (reports per bucket)",
+    title: "Reports over time",
   },
   concernVsCondition: {
-    title: "Reported concern vs Possible Condition (AI)",
+    title: "Reported concern vs AI Possible Condition",
     verificationStrip: "Staff verification so far",
   },
   barangayValidation: {
-    title: "Barangay comparison (number of reports)",
+    title: "Barangay comparison",
   },
   locationMap: {
     title: "Field-report locations — Nasugbu",

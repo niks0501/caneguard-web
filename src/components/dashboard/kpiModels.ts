@@ -5,7 +5,6 @@ import type {
   ReportAnalytics,
 } from "../../domain/dashboard.types";
 import type { OperationalQueue } from "../../domain/operationalQueue";
-import { reportCount } from "./countUnits";
 
 /**
  * KPI definitions for the Today tab (BAT 405). Every card is a plain-language
@@ -29,7 +28,7 @@ export const STATUS_ON_TRACK = "On track";
 export const STATUS_BEHIND = "Behind target";
 export const STATUS_NO_TARGET = "No target set";
 export const NOTHING_WAITING_COPY = "Nothing waiting";
-export const TARGET_NOT_SET = "Target not set (placeholder)";
+export const TARGET_NOT_SET = "Target: not set";
 
 /** The cross-filters that narrow the live queues and the attention list. */
 export interface QueueScope {
@@ -50,7 +49,7 @@ export function queueCasesHref(queue: OperationalQueue, scope: QueueScope = {}):
 }
 
 export function scopeCaption(scope: QueueScope): string {
-  const parts = ["Live queue, all submission dates"];
+  const parts = ["All dates"];
   if (scope.barangay) parts.push(scope.barangay);
   return parts.join(" · ");
 }
@@ -66,12 +65,12 @@ export function reviewKpi(summary: DashboardSummary): {
   const targetDays = summary.targets?.reviewDays;
   const oldest = summary.attention?.unreviewed.oldestDays ?? null;
   const target = targetDays === undefined
-    ? "Review target unavailable"
-    : `Target: reviewed within ${pluralDays(targetDays)}${summary.targets?.reviewDaysConfigured ? "" : " (system default)"}`;
+    ? "Target unavailable"
+    : `Target: ${pluralDays(targetDays)}`;
   if (value === 0) {
     return { value, status: { text: STATUS_ON_TRACK, tone: "ok" }, detail: NOTHING_WAITING_COPY, target };
   }
-  const detail = oldest === null ? "Oldest waiting age unavailable" : `Oldest waiting: ${pluralDays(oldest)}`;
+  const detail = oldest === null ? "Oldest unavailable" : `Oldest: ${pluralDays(oldest)}`;
   if (targetDays === undefined || oldest === null) {
     return { value, status: { text: STATUS_NO_TARGET, tone: "unset" }, detail, target };
   }
@@ -95,20 +94,20 @@ export function visitKpi(summary: DashboardSummary): {
   const value = summary.queues.follow_up_due;
   const open = summary.queues.needs_visit;
   const oldest = summary.attention?.overdueVisits.oldestDays ?? null;
-  const target = "Target: none past their target visit date";
+  const target = "Target: none late";
   if (value === 0) {
     return {
       value,
       status: { text: STATUS_ON_TRACK, tone: "ok" },
-      detail: open === 0 ? NOTHING_WAITING_COPY : `${reportCount(open)} open, none past their date`,
+      detail: open === 0 ? NOTHING_WAITING_COPY : "None late",
       target,
     };
   }
-  const days = oldest === null ? "" : ` · longest ${pluralDays(oldest)} past`;
+  const days = oldest === null ? "Late" : `Longest: ${pluralDays(oldest)} late`;
   return {
     value,
     status: { text: STATUS_BEHIND, tone: "behind" },
-    detail: `of ${open} open field ${open === 1 ? "visit" : "visits"}${days}`,
+    detail: days,
     target,
   };
 }
@@ -125,7 +124,7 @@ export function unassignedKpi(summary: DashboardSummary): {
   const oldest = summary.attention?.unassigned.oldestDays ?? null;
   const target = targetDays === null
     ? TARGET_NOT_SET
-    : `Target: assigned within ${pluralDays(targetDays)}`;
+    : `Target: ${pluralDays(targetDays)}`;
   if (value === 0) {
     return {
       value,
@@ -136,7 +135,7 @@ export function unassignedKpi(summary: DashboardSummary): {
       target,
     };
   }
-  const detail = oldest === null ? "Oldest waiting age unavailable" : `Oldest waiting: ${pluralDays(oldest)}`;
+  const detail = oldest === null ? "Oldest unavailable" : `Oldest: ${pluralDays(oldest)}`;
   if (targetDays === null || oldest === null) {
     return { value, status: { text: STATUS_NO_TARGET, tone: "unset" }, detail, target };
   }

@@ -381,7 +381,7 @@ describe("DashboardPage", () => {
     expect(
       within(card).getByText("+3 reports vs previous period · month to date"),
     ).toBeInTheDocument();
-    const support = within(card).getByText("Target: none, shown for context");
+    const support = within(card).getByText("No target");
     expect(support).toHaveClass("kpi-card__support--annotated");
 
     const tooltip = within(card).getByRole("tooltip");
@@ -475,14 +475,14 @@ describe("DashboardPage", () => {
     renderDashboard();
     const card = screen.getByRole("article", { name: "Waiting for review" });
     expect(within(card).getByText("3")).toBeInTheDocument();
-    expect(within(card).getByText(/Oldest waiting: 5 days/)).toBeInTheDocument();
+    expect(within(card).getByText(/Oldest: 5 days/)).toBeInTheDocument();
     expect(
-      within(card).getByText("Target: reviewed within 3 days (system default)"),
+      within(card).getByText("Target: 3 days"),
     ).toBeInTheDocument();
     // Status is an icon plus text, never colour alone.
     expect(within(card).getByText("Behind target")).toBeInTheDocument();
-    expect(within(card).getByText("Live queue, all submission dates")).toBeInTheDocument();
-    expect(within(card).getByText("Open reports to review")).toBeInTheDocument();
+    expect(within(card).getByText("All dates")).toBeInTheDocument();
+    expect(within(card).getByText("Open cases")).toBeInTheDocument();
     // The decorative waiting-age donut is retired.
     expect(within(card).queryByRole("img")).not.toBeInTheDocument();
   });
@@ -523,7 +523,7 @@ describe("DashboardPage", () => {
 
     // No inspector target is defined, so the card says so instead of inventing one.
     const unassigned = screen.getByRole("article", { name: "Waiting for an inspector" });
-    expect(within(unassigned).getByText("Target not set (placeholder)")).toBeInTheDocument();
+    expect(within(unassigned).getByText("Target: not set")).toBeInTheDocument();
     expect(within(unassigned).getByText("No target set")).toBeInTheDocument();
   });
 
@@ -555,14 +555,14 @@ describe("DashboardPage", () => {
     expect(document.querySelector(".kpi-radial")).toBeNull();
     expect(document.querySelector(".kpi-status")).toBeNull();
 
-    expect(within(cards[0]).getByText("Period 1–24 Sep 2026")).toBeInTheDocument();
+    expect(within(cards[0]).getByText("1–24 Sep 2026")).toBeInTheDocument();
     expect(
       within(cards[0]).getByText("+3 reports vs previous period · month to date"),
     ).toBeInTheDocument();
     expect(within(cards[2]).getByText("Behind target")).toBeInTheDocument();
-    expect(within(cards[2]).getByText(/of 4 open field visits · longest 4 days past/)).toBeInTheDocument();
-    expect(within(cards[3]).getByText("Target not set (placeholder)")).toBeInTheDocument();
-    expect(within(cards[3]).getByText(/Oldest waiting: 2 days/)).toBeInTheDocument();
+    expect(within(cards[2]).getByText(/Longest: 4 days late/)).toBeInTheDocument();
+    expect(within(cards[3]).getByText("Target: not set")).toBeInTheDocument();
+    expect(within(cards[3]).getByText(/Oldest: 2 days/)).toBeInTheDocument();
 
     // One link per card, each opening Cases already filtered to its population.
     expect(snapshot.getAllByRole("link")).toHaveLength(4);
@@ -859,7 +859,7 @@ describe("DashboardPage", () => {
     const card = (name: string) => screen.getByRole("article", { name });
 
     expect(
-      within(card("Submitted reports")).getByText("Period 1–24 Sep 2026"),
+      within(card("Submitted reports")).getByText("1–24 Sep 2026"),
     ).toBeInTheDocument();
 
     // Queue counts are live state across every submission date, and say so.
@@ -869,7 +869,7 @@ describe("DashboardPage", () => {
       "Waiting for an inspector",
     ]) {
       expect(
-        within(card(name)).getByText("Live queue, all submission dates"),
+        within(card(name)).getByText("All dates"),
       ).toBeInTheDocument();
       expect(within(card(name)).queryByText(/^Period /)).not.toBeInTheDocument();
     }
@@ -892,7 +892,7 @@ describe("DashboardPage", () => {
       </MemoryRouter>,
     );
     expect(
-      within(card("Submitted reports")).getByText("Period 1–31 Aug 2026"),
+      within(card("Submitted reports")).getByText("1–31 Aug 2026"),
     ).toBeInTheDocument();
   });
 
@@ -996,13 +996,13 @@ describe("DashboardPage", () => {
     const lazyChunk = { timeout: 5_000 };
 
     expect(
-      await screen.findByText("Reports over time (reports per bucket)", undefined, lazyChunk),
+      await screen.findByText("Reports over time", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Reported concern vs Possible Condition (AI)", undefined, lazyChunk),
+      await screen.findByText("Reported concern vs AI Possible Condition", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Barangay comparison (number of reports)", undefined, lazyChunk),
+      await screen.findByText("Barangay comparison", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Field-report locations — Nasugbu", undefined, lazyChunk),

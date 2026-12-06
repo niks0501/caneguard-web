@@ -110,7 +110,7 @@ export function OperationalSnapshot({
           value={analytics ? String(analytics.totalSubmitted) : "—"}
           unavailable={!analytics}
           status={submittedStatus}
-          support="Target: none, shown for context"
+          support="No target"
           supportTooltip={
             analytics
               ? `${submittedTooltip(analytics)} ${comparisonWindowTooltip(
@@ -120,7 +120,7 @@ export function OperationalSnapshot({
                 )}`
               : submittedTooltip(undefined)
           }
-          period={analytics ? `Period ${formatWindow(analytics.period.from, analytics.period.to)}` : undefined}
+          period={analytics ? formatWindow(analytics.period.from, analytics.period.to) : undefined}
           icon={<Rows3 aria-hidden="true" strokeWidth={1.75} />}
           href={submittedCasesHref}
           linkLabel={analytics ? "Open this period's cases" : "Open Cases"}
@@ -146,7 +146,7 @@ export function OperationalSnapshot({
           icon={<ShieldCheck aria-hidden="true" strokeWidth={1.75} />}
           href={queueCasesHref("needs_review", scope)}
           linkLabel="Open reports waiting for review in Cases"
-          actionLabel="Open reports to review"
+          actionLabel="Open cases"
         />
       </div>
       <div className="col-3">
@@ -161,7 +161,7 @@ export function OperationalSnapshot({
           icon={<ClipboardCheck aria-hidden="true" strokeWidth={1.75} />}
           href={queueCasesHref("follow_up_due", scope)}
           linkLabel="Open overdue field visits in Cases"
-          actionLabel="Open overdue visits"
+          actionLabel="Open cases"
         >
           {scheduleSplit.length > 0 ? (
             <SegmentedBar label="Open field visits by schedule" segments={scheduleSplit} />
@@ -180,7 +180,7 @@ export function OperationalSnapshot({
           icon={<CircleHelp aria-hidden="true" strokeWidth={1.75} />}
           href={queueCasesHref("unverified_no_active_work", scope)}
           linkLabel="Open reports waiting for an inspector in Cases"
-          actionLabel="Open reports to assign"
+          actionLabel="Open cases"
         />
       </div>
       {analyticsFailed && !analytics ? (

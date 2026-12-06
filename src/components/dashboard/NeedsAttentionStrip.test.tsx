@@ -45,10 +45,10 @@ describe("NeedsAttentionStrip", () => {
     );
   });
 
-  it("shows three items and a View all link to the filtered Cases list for the full total", () => {
+  it("shows two items and a View all link to the filtered Cases list for the full total", () => {
     renderStrip(attention, { barangay: "Aga" });
     const review = within(screen.getByRole("region", { name: /waiting for review/ }));
-    expect(review.getAllByRole("link", { name: /^Open case / })).toHaveLength(3);
+    expect(review.getAllByRole("link", { name: /^Open case / })).toHaveLength(2);
     expect(review.getByRole("link", { name: "View all 5" })).toHaveAttribute(
       "href",
       "/reports?queue=needs_review&barangay=Aga",

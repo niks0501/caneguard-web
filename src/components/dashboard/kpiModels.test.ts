@@ -42,8 +42,8 @@ describe("KPI models", () => {
     const kpi = reviewKpi(summary());
     expect(kpi.value).toBe(3);
     expect(kpi.status).toEqual({ text: STATUS_BEHIND, tone: "behind" });
-    expect(kpi.detail).toBe("Oldest waiting: 5 days");
-    expect(kpi.target).toBe("Target: reviewed within 3 days (system default)");
+    expect(kpi.detail).toBe("Oldest: 5 days");
+    expect(kpi.target).toBe("Target: 3 days");
   });
 
   it("is on track when the oldest wait is inside the target, and the target is the office's own", () => {
@@ -53,7 +53,7 @@ describe("KPI models", () => {
       }),
     );
     expect(kpi.status).toEqual({ text: STATUS_ON_TRACK, tone: "ok" });
-    expect(kpi.target).toBe("Target: reviewed within 7 days");
+    expect(kpi.target).toBe("Target: 7 days");
   });
 
   it("prints nothing waiting as on track", () => {
@@ -66,7 +66,7 @@ describe("KPI models", () => {
     const kpi = visitKpi(summary());
     expect(kpi.value).toBe(2);
     expect(kpi.status.text).toBe(STATUS_BEHIND);
-    expect(kpi.detail).toBe("of 4 open field visits · longest 6 days past");
+    expect(kpi.detail).toBe("Longest: 6 days late");
     expect(visitKpi(summary({ queues: { ...summary().queues, follow_up_due: 0 } })).status.text).toBe(
       STATUS_ON_TRACK,
     );
@@ -80,7 +80,7 @@ describe("KPI models", () => {
     const withTarget = unassignedKpi(
       summary({ targets: { reviewDays: 3, reviewDaysConfigured: false, unassignedDays: 2 } }),
     );
-    expect(withTarget.target).toBe("Target: assigned within 2 days");
+    expect(withTarget.target).toBe("Target: 2 days");
     expect(withTarget.status.text).toBe(STATUS_BEHIND);
   });
 

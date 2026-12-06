@@ -6,7 +6,7 @@ import type { OperationalQueue } from "../../domain/operationalQueue";
 import { pluralDays, queueCasesHref, type QueueScope } from "./kpiModels";
 
 /** Items shown per group; the "View all" link opens the full list. */
-export const ATTENTION_ITEMS_SHOWN = 3;
+export const ATTENTION_ITEMS_SHOWN = 2;
 
 interface GroupDefinition {
   key: keyof DashboardAttention;
