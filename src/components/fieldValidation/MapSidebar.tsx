@@ -6,6 +6,7 @@ import { predictedDiseaseLabel } from "../../domain/report.metadata";
 import { useReport } from "../../hooks/useReports";
 import { summarizeCaseFieldMaps, type CaseFieldMapSummary } from "../boundaries/fieldMapFreshness";
 import type { MapReturnContext } from "../navigation/mapNavigationContext";
+import { deriveWorkflowStatus } from "../../domain/workflowStatus";
 import { QueueStatusCell } from "../reports/QueueRowCells";
 import { formatValidationDate } from "./fieldValidation.format";
 
@@ -29,6 +30,21 @@ function fieldMapFactStatus(summary: CaseFieldMapSummary): {
     return { label: "Syncing from phone", tone: "pending" };
   }
   return { label: "No field map yet", tone: "none" };
+}
+
+// Cases needing the reviewer first, resolved last, newest first within each group.
+function queueRank(feature: FieldValidationMapFeature) {
+  const status = deriveWorkflowStatus(feature.properties);
+  if (status === "resolved") return 2;
+  return status === "needs_review" || status === "under_review" ? 0 : 1;
+}
+
+function orderQueue(members: FieldValidationMapFeature[]) {
+  return [...members].sort(
+    (a, b) =>
+      queueRank(a) - queueRank(b) ||
+      (Date.parse(b.properties.observedAt ?? "") || 0) - (Date.parse(a.properties.observedAt ?? "") || 0),
+  );
 }
 
 function SidebarFrame({
@@ -86,7 +102,6 @@ export function CaseDetailsPanel({
         </button>
       ) : null}
       <dl className="map-sidebar__facts">
-        <div><dt>Reference code</dt><dd>{properties.referenceCode}</dd></div>
         <div>
           <dt>Location</dt>
           <dd>
@@ -142,8 +157,7 @@ export function ClusterQueuePanel({
   return (
     <SidebarFrame title="Cases in this Area" eyebrow={`${members.length} ${members.length === 1 ? "case" : "cases"}`} onClose={onClose}>
       <p className="map-sidebar__note">
-        Grouped by map position at the current zoom level only. This is not evidence of spread,
-        severity, or a confirmed disease relationship.
+        Grouped by map position only, not by spread, severity or disease link.
       </p>
       {truncated ? (
         <p className="map-sidebar__note" role="status">
@@ -151,17 +165,17 @@ export function ClusterQueuePanel({
         </p>
       ) : null}
       <ul className="map-sidebar__queue">
-        {members.map((feature) => (
+        {orderQueue(members).map((feature) => (
           <li key={feature.properties.uuid}>
-            <div className="map-sidebar__queue-entry">
-              <button type="button" className="map-sidebar__queue-entry-select" onClick={() => onSelectCase(feature)}>
+            <button type="button" className="map-sidebar__queue-entry" onClick={() => onSelectCase(feature)}>
+              <span className="map-sidebar__queue-line">
                 <strong>{feature.properties.referenceCode}</strong>
-                <span>{feature.properties.barangay}</span>
-                <span>{feature.properties.predictedDisease ? "AI · " : ""}{conditionLabel(feature)}</span>
-                <time>{formatValidationDate(feature.properties.observedAt)}</time>
-              </button>
-              <QueueStatusCell row={feature.properties} showIcon />
-            </div>
+                <QueueStatusCell row={feature.properties} showIcon hideTrack />
+              </span>
+              <span className="map-sidebar__queue-meta">
+                {feature.properties.predictedDisease ? "AI · " : ""}{conditionLabel(feature)} · {feature.properties.barangay} · <time>{formatValidationDate(feature.properties.observedAt)}</time>
+              </span>
+            </button>
           </li>
         ))}
       </ul>

@@ -151,7 +151,7 @@ const workflowStatusIcons: Record<WorkflowStatus, LucideIcon> = {
 };
 
 /** One coloured chip in plain words plus the four-step track, shown once. */
-export function QueueStatusCell({ row, showIcon = false }: { row: WorkflowStatusInput; showIcon?: boolean }) {
+export function QueueStatusCell({ row, showIcon = false, hideTrack = false }: { row: WorkflowStatusInput; showIcon?: boolean; hideTrack?: boolean }) {
   const status = deriveWorkflowStatus(row);
   const chipLabel = deriveWorkflowStatusChipLabel(row, status);
   const reached = deriveWorkflowTrackReached(row, status);
@@ -176,7 +176,7 @@ export function QueueStatusCell({ row, showIcon = false }: { row: WorkflowStatus
         </span>
       ) : null}
       {awaitingRound ? <span className="queue-tag queue-tag--follow-up-awaiting">Awaiting follow-up · Round {awaitingRound}</span> : null}
-      <ol className="workflow-track" aria-label="Case progress">
+      {hideTrack ? null : <ol className="workflow-track" aria-label="Case progress">
         {workflowTrackSteps.map((step, index) => (
           <li
             key={step}
@@ -190,7 +190,7 @@ export function QueueStatusCell({ row, showIcon = false }: { row: WorkflowStatus
             </span>
           </li>
         ))}
-      </ol>
+      </ol>}
     </span>
   );
 }

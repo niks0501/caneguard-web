@@ -9025,17 +9025,19 @@ button.monitoring-calendar__day-number:focus-visible {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-3);
-  margin: 0 0 var(--space-4);
+  margin: 0 0 var(--space-3);
   padding: 0;
   list-style: none;
 }
 
 .map-summary__action {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
   width: 100%;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-1) var(--space-3);
   text-align: left;
   color: var(--color-text);
   background: var(--color-surface);
@@ -9122,6 +9124,15 @@ button.monitoring-calendar__day-number:focus-visible {
   font-weight: 600;
 }
 
+.map-sidebar__facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+}
+
+.map-sidebar__facts > div:nth-child(1) {
+  grid-column: 1 / -1;
+}
+
 .map-sidebar__note,
 .field-operations-section__description,
 .field-operations-section__empty,
@@ -9129,6 +9140,17 @@ button.monitoring-calendar__day-number:focus-visible {
   margin: 0;
   color: var(--color-secondary-text);
   font-size: var(--text-body-sm);
+}
+
+.map-sidebar__actions {
+  flex-wrap: nowrap;
+}
+
+.map-sidebar__actions .button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--space-2);
+  white-space: nowrap;
 }
 
 .map-sidebar__actions,
@@ -9152,36 +9174,35 @@ button.monitoring-calendar__day-number:focus-visible {
 
 .map-sidebar__queue-entry {
   display: grid;
-  gap: var(--space-2);
+  gap: 2px;
   width: 100%;
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
   color: var(--color-text);
   background: var(--color-surface-soft);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-}
-
-.map-sidebar__queue-entry-select {
-  display: grid;
-  gap: var(--space-1);
-  width: 100%;
-  padding: 0;
-  text-align: left;
-  color: inherit;
-  background: transparent;
-  border: 0;
   cursor: pointer;
 }
 
 .map-sidebar__queue-entry:hover,
-.map-sidebar__queue-entry:focus-within {
+.map-sidebar__queue-entry:focus-visible {
   border-color: var(--color-primary-fill);
 }
 
-.map-sidebar__queue-entry-select span,
-.map-sidebar__queue-entry-select time {
+.map-sidebar__queue-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.map-sidebar__queue-meta {
   color: var(--color-secondary-text);
   font-size: var(--text-body-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .map-secondary-list {

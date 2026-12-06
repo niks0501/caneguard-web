@@ -361,8 +361,8 @@ describe("FieldValidationMapPage selection workflows", () => {
     expect(
       Array.from(sidebar.querySelectorAll(".workflow-status-badge .status-badge__label"), (label) => label.textContent),
     ).toEqual(["Field visit assigned", "Field visit assigned"]);
-    expect(within(sidebar).getAllByRole("list", { name: "Case progress" })).toHaveLength(2);
-    expect(within(sidebar).getByText(/not evidence of spread, severity, or a confirmed disease relationship/i)).toBeInTheDocument();
+    expect(within(sidebar).queryByRole("list", { name: "Case progress" })).not.toBeInTheDocument();
+    expect(within(sidebar).getByText("Grouped by map position only, not by spread, severity or disease link.")).toBeInTheDocument();
   });
 
   it("moves from a cluster queue entry into focused Case Details and back to the still-valid queue", async () => {
