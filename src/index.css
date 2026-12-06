@@ -10235,7 +10235,7 @@ button.monitoring-calendar__day-number:focus-visible {
 }
 
 .dashboard-page #current-operations-heading {
-  font-size: 1.125rem;
+  font-size: var(--text-body);
   font-weight: 600;
 }
 

@@ -185,7 +185,7 @@
 }
 
 .reports-page .weekly-stat strong {
-  font-size: 1.25rem;
+  font-size: var(--text-dashboard-chart-title);
 }
 
 .reports-page .weekly-band-legend {

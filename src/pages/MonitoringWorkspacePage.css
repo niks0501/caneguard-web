@@ -213,7 +213,7 @@
 }
 
 .field-visits-page .map-summary__action strong {
-  font-size: 1.25rem;
+  font-size: var(--text-dashboard-chart-title);
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
@@ -249,7 +249,7 @@
 }
 
 .field-visits-page .validation-map__legend .map-marker {
-  font-size: 10px;
+  font-size: var(--text-machine);
 }
 
 .field-visits-page .map-secondary-list {
@@ -520,7 +520,7 @@
 }
 
 .field-visits-page .field-operations-summary strong {
-  font-size: 1.25rem;
+  font-size: var(--text-dashboard-chart-title);
   line-height: 1.2;
 }
 
