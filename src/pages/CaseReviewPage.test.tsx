@@ -500,7 +500,7 @@ describe("CaseReviewPage", () => {
       classScores: [{ label: "healthy", score: 0.2 }, { label: "new_class", score: 0.8 }],
     } }));
     renderPage();
-    expect(screen.getByText(/Model version not recognised — evidence shown as submitted: v2-future/)).toBeInTheDocument();
+    expect(screen.getByText(/AI model version not recognised — evidence shown as submitted: v2-future/)).toBeInTheDocument();
     expect(screen.getByText("new_class (unrecognised class)")).toBeInTheDocument();
     expect(screen.getByText("80%")).toBeInTheDocument();
   });
