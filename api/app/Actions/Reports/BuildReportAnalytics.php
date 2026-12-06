@@ -44,6 +44,7 @@ final class BuildReportAnalytics
         private readonly ApplyOperationalQueueFilter $applyOperationalQueueFilter,
         private readonly BuildMonthlyReportSummary $buildMonthlyReportSummary,
         private readonly BuildConditionBarangayTrends $buildConditionBarangayTrends,
+        private readonly ResolveDashboardTargets $resolveDashboardTargets,
     ) {}
 
     /**
@@ -70,6 +71,7 @@ final class BuildReportAnalytics
         }
 
         $filters = $this->filters($input);
+        $reviewTargetDays = $this->resolveDashboardTargets->handle()['review_days'];
         $base = $this->scopedQuery($start, $end, $filters);
         $total = (clone $base)->count('reports.id');
 
@@ -135,10 +137,11 @@ final class BuildReportAnalytics
                 'barangays' => LocationReferenceController::barangayScope(),
             ],
             'validation_workload' => $this->validationWorkload(clone $base),
-            'review_backlog' => $this->reviewBacklog(),
+            'workload_by_stage' => $this->workloadByStage($base),
+            'review_backlog' => $this->reviewBacklog($filters, $reviewTargetDays),
             'validation_turnaround' => $this->validationTurnaround(clone $base),
             'review_time' => [
-                'target_days' => self::REVIEW_TARGET_DAYS,
+                'target_days' => $reviewTargetDays,
                 'current' => $this->buildMonthlyReportSummary->reviewTimes($base),
                 'previous' => $this->buildMonthlyReportSummary->reviewTimes($previousBase),
             ],
@@ -184,7 +187,7 @@ final class BuildReportAnalytics
             'search', 'status', 'case_state', 'verification_outcome',
             'field_validation_state', 'authority_classified_condition',
             'concern', 'follow_up_outcome', 'referral', 'predicted_label',
-            'barangay', 'queue', 'date_from', 'date_to',
+            'barangay', 'queue', 'date_from', 'date_to', 'workflow_status',
         ];
 
         return array_filter(
@@ -445,6 +448,35 @@ final class BuildReportAnalytics
     }
 
     /**
+     * Cases submitted in the scoped period, split by their current workflow
+     * stage. Each stage count equals the Cases rows for the same period,
+     * filters and workflow_status, so a bar opens exactly what it counts.
+     *
+     * @return array<int, array{status: string, count: int}>
+     */
+    private function workloadByStage(Builder $base): array
+    {
+        $stages = [];
+        foreach ([
+            Report::WORKFLOW_STATUS_NEEDS_REVIEW,
+            Report::WORKFLOW_STATUS_UNDER_REVIEW,
+            Report::WORKFLOW_STATUS_FIELD_VALIDATION,
+            Report::WORKFLOW_STATUS_REFERRED,
+            Report::WORKFLOW_STATUS_FOLLOW_UP,
+            Report::WORKFLOW_STATUS_RESOLVED,
+        ] as $status) {
+            $stages[] = [
+                'status' => $status,
+                'count' => $this->applyReportFilters
+                    ->handle(clone $base, ['workflow_status' => $status])
+                    ->count('reports.id'),
+            ];
+        }
+
+        return $stages;
+    }
+
+    /**
      * Open validation work per assignee for load balancing only (C7).
      * Scoped by the shared Needs Visit queue definition so the workload
      * always opens the same records as the queue. Ordered alphabetically by
@@ -456,7 +488,7 @@ final class BuildReportAnalytics
     {
         $reports = $this->applyOperationalQueueFilter
             ->handle(clone $base, Report::QUEUE_NEEDS_VISIT)
-            ->with(['fieldValidationAssignment.assignee:id,name'])
+            ->with(['fieldValidationAssignment.assignee:id,uuid,name'])
             ->get(['reports.id']);
 
         $byAssignee = [];
@@ -467,6 +499,7 @@ final class BuildReportAnalytics
                 $id = (int) $assignment->assignee_id;
                 $byAssignee[$id] ??= [
                     'assignee_id' => $id,
+                    'assignee_uuid' => $assignment->assignee?->uuid,
                     'name' => $assignment->assignee?->name ?? 'Unknown assignee',
                     'open_reports' => 0,
                 ];
@@ -486,16 +519,19 @@ final class BuildReportAnalytics
      * open submitted reports with no verification outcome yet. Buckets are
      * labelled waiting age, never overdue; the oldest wait travels beside
      * the histogram. Current state, not period: it ignores the requested
-     * window and filters so it matches the dashboard's needs_review queue.
+     * window so it matches the dashboard's needs_review queue; only the
+     * barangay and workflow-status filters narrow it, as they do the cards.
      *
      * past_target counts reports waiting longer than REVIEW_TARGET_DAYS.
      *
      * @return array{total_waiting: int, past_target: int, target_days: int, buckets: array<int, array{label: string, count: int}>, oldest_waiting_days: int|null}
      */
-    private function reviewBacklog(): array
+    private function reviewBacklog(array $filters, int $targetDays): array
     {
-        $base = Report::query()->visibleTo(request()->user())
-            ->whereNull('canonical_report_id');
+        $base = $this->applyReportFilters->handle(
+            Report::query()->visibleTo(request()->user())->whereNull('canonical_report_id'),
+            array_intersect_key($filters, array_flip(['barangay', 'workflow_status'])),
+        );
         $now = CarbonImmutable::now(self::TIMEZONE);
         $buckets = [
             ['label' => '0–2 days waiting', 'min' => 0, 'max' => 2, 'count' => 0],
@@ -511,7 +547,7 @@ final class BuildReportAnalytics
 
         $oldest = null;
         $pastTarget = 0;
-        $targetCutoff = $now->subDays(self::REVIEW_TARGET_DAYS);
+        $targetCutoff = $now->subDays($targetDays);
         foreach ($reports as $report) {
             if (! $report->submitted_at) {
                 continue;
@@ -533,7 +569,7 @@ final class BuildReportAnalytics
         return [
             'total_waiting' => $reports->count(),
             'past_target' => $pastTarget,
-            'target_days' => self::REVIEW_TARGET_DAYS,
+            'target_days' => $targetDays,
             'buckets' => array_map(
                 static fn (array $bucket): array => ['label' => $bucket['label'], 'count' => $bucket['count']],
                 $buckets,
