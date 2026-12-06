@@ -294,7 +294,8 @@ describe("CaseReviewPage", () => {
     const possibleCondition = screen.getByRole("region", { name: "Possible Condition" });
     expect(possibleCondition).toBeVisible();
     expect(possibleCondition).toHaveTextContent("Rust");
-    expect(screen.getByText(/AI-assisted result\./)).toBeInTheDocument();
+    expect(within(possibleCondition).getByText("From AI model")).toBeInTheDocument();
+    expect(screen.getByText(/From on-device AI model\./)).toBeInTheDocument();
     expect(within(possibleCondition).queryByText("93%")).not.toBeInTheDocument();
     expect(screen.queryByText("Decision-support only.")).not.toBeInTheDocument();
 

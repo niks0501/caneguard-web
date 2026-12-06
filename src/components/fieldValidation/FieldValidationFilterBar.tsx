@@ -95,7 +95,7 @@ export function FieldValidationFilterBar({
         </summary>
         <div className="field-validation-filter-bar__more-body">
           <SelectFilter
-            label="Possible Condition"
+            label="Possible Condition (AI)"
             value={draft.disease ?? ""}
             onChange={(event) =>
               update({ disease: (event.target.value || undefined) as DiseaseKey | undefined })

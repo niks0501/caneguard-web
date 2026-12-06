@@ -90,7 +90,7 @@ function CasePane({
           {subject.farmer ?? "Not provided"}
         </Row>
         <Row label="Barangay" same={sameText(subject.barangay, against?.barangay ?? null)}>{subject.barangay}</Row>
-        <Row label="Condition" same={against !== undefined && subject.condition === against.condition}>
+        <Row label={subject.condition ? "AI condition" : "Condition"} same={against !== undefined && subject.condition === against.condition}>
           <DiseaseBadge disease={subject.condition} includePossibleConditionPrefix={false} />
         </Row>
         <Row label="Submitted">{formatDateTime(subject.submittedAt)}</Row>
@@ -230,7 +230,7 @@ function CompareDialog({
                 <span>
                   <strong>{match.referenceCode}</strong>
                   <small>
-                    {Math.round(match.distanceMeters)} m away · {possibleConditionName(match.condition)} · {match.barangay} · {formatDateTime(match.submittedAt)}
+                    {Math.round(match.distanceMeters)} m away · {match.condition ? "AI · " : ""}{possibleConditionName(match.condition)} · {match.barangay} · {formatDateTime(match.submittedAt)}
                   </small>
                 </span>
               </label>

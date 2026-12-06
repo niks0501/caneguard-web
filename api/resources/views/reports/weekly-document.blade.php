@@ -54,6 +54,7 @@ Prepared by {{ $version->prepared_name }} · {{ $version->created_at?->timezone(
 @isset($content['comparison'])<tr><td>vs previous week ({{ $content['comparison']['previous_week'] }})</td><td class="num">{{ $content['comparison']['previous_cases'] }} → {{ $content['case_universe']['cases'] }} ({{ $content['comparison']['delta'] > 0 ? '+' : '' }}{{ $content['comparison']['delta'] }})</td></tr>@endisset
 </tbody></table>
 <h2>By class{{ $disease ? ' · selected class' : '' }}</h2>
+<p class="meta">Suspected counts may include unreviewed AI model predictions.</p>
 <table><thead><tr><th>Class</th><th class="num">Suspected</th><th class="num">Under review</th><th class="num">Confirmed</th></tr></thead><tbody>
 @foreach ($content['diseases'] as $row)
 @if (!$disease || $disease === $row['key'])

@@ -160,7 +160,7 @@ describe("ReportDocumentBuilder", () => {
 
     const more = screen.getByText("More").closest("details") as HTMLElement;
     expect(more).not.toHaveAttribute("open");
-    for (const label of ["Barangay", "Possible Condition", "Case state"]) {
+    for (const label of ["Barangay", "Possible Condition (AI)", "Case state"]) {
       expect(within(more).queryByLabelText(label)).not.toBeInTheDocument();
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }

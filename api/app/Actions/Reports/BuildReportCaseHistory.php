@@ -252,13 +252,13 @@ final class BuildReportCaseHistory
                 $entries[] = $this->entry(
                     'aerial-upload-'.$analysis->uuid,
                     'aerial',
-                    'Aerial check',
+                    'Aerial check (AI)',
                     $analysis->created_at,
                     $analysis->uploader?->name ?? 'Office reviewer',
                     [
-                        ['label' => 'Action', 'value' => 'Aerial photo analyzed'],
-                        ['label' => 'Result', 'value' => $summary],
-                        ['label' => 'Model', 'value' => $analysis->model_version],
+                        ['label' => 'Action', 'value' => 'Aerial photo analyzed by AI model'],
+                        ['label' => 'AI result', 'value' => $summary],
+                        ['label' => 'AI model', 'value' => $analysis->model_version],
                     ],
                 );
             }

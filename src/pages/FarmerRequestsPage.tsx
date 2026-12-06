@@ -164,7 +164,7 @@ export function FarmerRequestsPage() {
           return <tr key={item.uuid} className="request-row" onClick={() => openRequest(item.uuid)}>
             <td data-label="Farmer">{highlightMatch(item.farmer.name, search)}</td>
             <td data-label="Barangay">{highlightMatch(item.barangay, search)}{item.landmark ? <small className="request-row__landmark">{highlightMatch(item.landmark, search)}</small> : null}</td>
-            <td data-label="AI hint (unverified)">{item.ai_hint ? hintLabels[item.ai_hint.label] ?? item.ai_hint.label : "None"}</td>
+            <td data-label="AI hint (unverified)">{item.ai_hint ? <span className="badge disease-badge">AI · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}</span> : "None"}</td>
             <td data-label="Received">{item.created_at ? formatDateTime(item.created_at) : ""}</td>
             <td data-label="Waiting">{item.status === "replied"
               ? (item.replied_at ? `Replied ${formatDateTime(item.replied_at)}` : "Replied")
@@ -319,7 +319,7 @@ function RequestDialog({ initialItem, onClose, onChanged }: { initialItem: Farme
         <dt>Received</dt><dd>{item.created_at ? formatDateTime(item.created_at) : ""}</dd>
         {item.concern ? <><dt>Concern</dt><dd>{concernLabels[item.concern] ?? item.concern}</dd></> : null}
         {item.note ? <><dt>Note</dt><dd>{item.note}</dd></> : null}
-        <dt>AI hint (unverified)</dt><dd>{item.ai_hint ? `${hintLabels[item.ai_hint.label] ?? item.ai_hint.label}${item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`}` : "None"}</dd>
+        <dt>AI hint (unverified)</dt><dd>{item.ai_hint ? <span className="badge disease-badge">AI · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`}</span> : "None"}</dd>
       </dl>
       <div className="accounts-actions">
         {item.photos.map(photo => <FarmerPhoto key={photo.position} photo={photo} onOpen={() => setViewing(photo.position)} />)}

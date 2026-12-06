@@ -37,7 +37,7 @@ export function BeforeAfterPanels({ report, completion, assignee, photoAlt }: {
           />
         </div>
         <dl className="before-after__rows">
-          <DetailField label="Condition"><DiseaseBadge disease={report.predictedDisease} includePossibleConditionPrefix={false} /></DetailField>
+          <DetailField label={report.predictedDisease ? "Possible condition (AI)" : "Condition"}><DiseaseBadge disease={report.predictedDisease} includePossibleConditionPrefix={false} showAiTag /></DetailField>
           <DetailField label="Who">{report.submittedByName}</DetailField>
           <DetailField label="When">{report.capturedAt ? formatDateTime(report.capturedAt) : "Not provided"}</DetailField>
         </dl>

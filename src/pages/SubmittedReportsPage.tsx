@@ -175,7 +175,7 @@ function appliedFilterChips(
     add("field_validation_state", `Field validation: ${fieldValidationStateLabels[filters.fieldValidationState]}`);
   }
   if (filters.disease && filters.disease !== "all") {
-    add("predicted_label", `Condition: ${diseaseLabels[filters.disease]}`);
+    add("predicted_label", `AI condition: ${diseaseLabels[filters.disease]}`);
   }
   if (filters.staffClassifiedCondition && filters.staffClassifiedCondition !== "all") {
     add("authority_classified_condition",
@@ -576,7 +576,7 @@ export function SubmittedReportsPage() {
               ))}
             </SelectFilter>
             <SelectFilter
-              label="Possible Condition"
+              label="Possible Condition (AI)"
               value={urlState.filters.disease ?? ""}
               onChange={(event) =>
                 updateFilter("predicted_label", event.target.value)

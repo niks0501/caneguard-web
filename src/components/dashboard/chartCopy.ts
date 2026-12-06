@@ -13,7 +13,7 @@ export const dashboardChartCopy = {
     title: "Inflow: this period vs the previous period",
   },
   concernVsCondition: {
-    title: "Reported concern vs Possible Condition",
+    title: "Reported concern vs Possible Condition (AI)",
     verificationStrip: "Staff verification so far",
   },
   barangayValidation: {

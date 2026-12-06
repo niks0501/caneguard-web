@@ -550,3 +550,6 @@
 .follow-up-rounds__selector { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .case-attention { display: flex; align-items: center; flex-wrap: wrap; }
 .case-attention > .review-caution-line { margin: 0; font-weight: 600; }
+
+.ai-inference-heading { display: flex; align-items: center; gap: var(--space-2); }
+.ai-inference-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--color-border); border-radius: var(--radius-pill); background: var(--color-warning-soft); color: var(--color-warning); font-size: var(--text-machine); font-weight: 700; white-space: nowrap; }

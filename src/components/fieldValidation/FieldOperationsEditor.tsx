@@ -80,7 +80,7 @@ export function FieldOperationsEditor({
 
       <dl className="field-operations-editor__facts">
         <div><dt>Location</dt><dd>{item.farmReference || item.barangay}</dd></div>
-        <div><dt>Possible Condition</dt><dd>{predictedDiseaseLabel(item.predictedDisease)}</dd></div>
+        <div><dt>Possible Condition (AI)</dt><dd>{predictedDiseaseLabel(item.predictedDisease)}</dd></div>
         {reason ? <div><dt>Reason for Visit</dt><dd>{reason}</dd></div> : null}
         <div><dt>Observed</dt><dd>{formatValidationDate(item.observedAt)}</dd></div>
         <div><dt>Visit by</dt><dd>{item.targetVisitDate ? formatCalendarDate(item.targetVisitDate) : "Not scheduled"}</dd></div>

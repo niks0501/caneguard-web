@@ -219,7 +219,7 @@ describe("silent queue stylesheet", () => {
     expect(labels).toEqual([
       null,
       "Location",
-      "Possible Condition",
+      "Possible Condition (AI)",
       "Affected Area",
       "Case Status",
       null,

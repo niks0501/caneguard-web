@@ -1,17 +1,24 @@
 import { reviewStatusLabels, predictedDiseaseLabel } from "../../domain/report.metadata";
 import type { DiseaseKey, IdentificationGapState, ReviewStatus } from "../../domain/report.types";
 
+export function AiInferenceBadge() {
+  return <span className="ai-inference-badge">From AI model</span>;
+}
+
 export function DiseaseBadge({
   disease,
   includePossibleConditionPrefix = true,
+  showAiTag = false,
 }: {
   disease: DiseaseKey | null;
   includePossibleConditionPrefix?: boolean;
+  showAiTag?: boolean;
 }) {
   const label = predictedDiseaseLabel(disease);
   return (
     <span className="badge disease-badge">
       <span aria-hidden="true" />
+      {showAiTag && disease ? "AI · " : null}
       {includePossibleConditionPrefix ? label : label.replace(/^Possible Condition:\s*/, "")}
     </span>
   );

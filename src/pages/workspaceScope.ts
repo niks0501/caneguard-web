@@ -28,7 +28,7 @@ export type WorkspaceScopeUrlKey = (typeof workspaceScopeUrlKeys)[number];
 export const workspaceScopeLabels: Record<WorkspaceScopeUrlKey, string> = {
   queue: "Queue",
   status: "Status",
-  predicted_label: "Possible Condition",
+  predicted_label: "Possible Condition (AI)",
   barangay: "Barangay",
   date_from: "From date",
   date_to: "To date",

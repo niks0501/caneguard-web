@@ -44,7 +44,7 @@ export function DuplicateMatchStrip({
           {" · "}
           {Math.round(nearest.distanceMeters)} m away
           {" · "}
-          {possibleConditionName(nearest.condition)}
+          {nearest.condition ? "AI · " : ""}{possibleConditionName(nearest.condition)}
           {" · "}
           {nearest.barangay}
           {" · "}

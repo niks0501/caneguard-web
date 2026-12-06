@@ -101,7 +101,7 @@ describe("queue contract - filter bar (FILTERS)", () => {
 
     expect(screen.getByLabelText("Status")).toBeInTheDocument();
     expect(screen.getByLabelText("Barangay")).toBeInTheDocument();
-    expect(screen.getByLabelText("Possible Condition")).toBeInTheDocument();
+    expect(screen.getByLabelText("Possible Condition (AI)")).toBeInTheDocument();
     expect(screen.getByLabelText("Staff-classified condition")).toBeInTheDocument();
     expect(screen.getByLabelText("From date")).toBeInTheDocument();
     expect(screen.getByLabelText("To date")).toBeInTheDocument();
@@ -172,7 +172,7 @@ describe("queue contract - filter bar (FILTERS)", () => {
     renderPage();
     await waitFor(() => expect(listRequests.length).toBeGreaterThan(0));
 
-    await user.selectOptions(screen.getByLabelText("Possible Condition"), "rust");
+    await user.selectOptions(screen.getByLabelText("Possible Condition (AI)"), "rust");
     await user.selectOptions(screen.getByLabelText("Staff-classified condition"), "smut");
 
     await waitFor(() => {
@@ -245,7 +245,7 @@ describe("queue contract - sort and six-column row surface", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition",
+      "Possible Condition (AI)",
       "Affected Area",
       "Case Status",
       "Review",
