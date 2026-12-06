@@ -13451,7 +13451,7 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
   background: var(--color-surface-tint);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   color: var(--color-text);
   font-size: var(--text-body-sm);
   font-weight: 600;
@@ -13520,7 +13520,7 @@ input[type="checkbox"] {
   padding: 0 8px;
   background: var(--color-surface-tint);
   border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   text-align: center;
 }
 
