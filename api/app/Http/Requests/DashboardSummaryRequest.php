@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Report;
+use Illuminate\Validation\Rule;
 
 class DashboardSummaryRequest extends ApiFormRequest
 {
@@ -28,6 +29,10 @@ class DashboardSummaryRequest extends ApiFormRequest
                 'max:64',
                 'regex:/^[a-z_,]+$/',
             ],
+            'barangay' => ['sometimes', 'string', 'max:120'],
+            'workflow_status' => ['sometimes', Rule::in(Report::workflowStatuses())],
+            'date_from' => ['sometimes', 'date_format:Y-m-d'],
+            'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'recent_limit' => [
                 'sometimes',
                 'integer',

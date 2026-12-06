@@ -54,7 +54,7 @@ describe("mock data mode", () => {
     ).toBeInTheDocument();
     expect(window.location.pathname).toBe("/dashboard");
     expect(
-      await screen.findByRole("link", { name: "Open CG-2026-0718" }),
+      await screen.findByRole("link", { name: "Open case CG-2026-0718" }),
     ).toBeInTheDocument();
   });
 

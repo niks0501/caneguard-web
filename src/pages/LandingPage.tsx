@@ -117,6 +117,7 @@ export function LandingPage() {
               <li key={source.url}>
                 <a href={source.url} target="_blank" rel="noreferrer noopener">
                   {source.label}
+                  <span className="sr-only"> (opens in a new tab)</span>
                 </a>
               </li>
             ))}

@@ -20,6 +20,7 @@ import { env } from "../../config/env";
 import type { BarangayValidationRow } from "../../domain/dashboard.types";
 import type { FieldValidationMapFeature } from "../../domain/fieldValidation.types";
 import type { DiseaseReport } from "../../domain/report.types";
+import type { WorkflowStatus } from "../../domain/workflowStatus";
 import { reportQueryOptions } from "../../hooks/reportQueries";
 import { useFieldValidationMap } from "../../hooks/useFieldValidation";
 import { useMapPaint } from "../../theme/mapTheme";
@@ -236,11 +237,16 @@ export function ReportLocationMap({
   scopeLabel,
   from,
   to,
+  barangay,
+  workflowStatus,
 }: {
   rows: BarangayValidationRow[];
   scopeLabel: string;
   from: string;
   to: string;
+  /** Page filters: the GPS layer plots only the matching reports. */
+  barangay?: string;
+  workflowStatus?: WorkflowStatus;
 }) {
   const copy = dashboardChartCopy.locationMap;
   // The basemap and its marks follow the appearance choice: the dark set swaps
@@ -257,7 +263,7 @@ export function ReportLocationMap({
   const [selected, setSelected] = useState<SelectedDot | null>(null);
   const [frameRef, inView] = useInView();
   const gps = useFieldValidationMap(
-    { dateFrom: from, dateTo: to, limit: GPS_LIMIT },
+    { dateFrom: from, dateTo: to, limit: GPS_LIMIT, barangay, workflowStatus },
     { enabled: inView && layer === "gps" },
   );
 

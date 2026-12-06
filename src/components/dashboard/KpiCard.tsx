@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from "react";
+import { ArrowRight } from "lucide-react";
 import { Link } from "react-router";
 
 /**
@@ -28,6 +29,10 @@ export function KpiCard({
   href,
   linkLabel,
   unavailable = false,
+  status,
+  target,
+  period,
+  actionLabel,
   children,
 }: {
   label: string;
@@ -41,6 +46,14 @@ export function KpiCard({
   linkLabel: string;
   /** Marks a figure that could not be derived, so `value` is not a zero. */
   unavailable?: boolean;
+  /** Status as an icon plus text, never colour alone (BAT 405 KPI standard). */
+  status?: { text: string; tone: "ok" | "behind" | "unset"; icon: ReactNode };
+  /** The office's target or threshold for this figure, or a marked placeholder. */
+  target?: string;
+  /** The period the figure covers, or the live scope when it has none. */
+  period?: string;
+  /** The visible name of the action the card leads to. */
+  actionLabel?: string;
   children?: ReactNode;
 }) {
   const supportTooltipId = useId();
@@ -60,6 +73,12 @@ export function KpiCard({
         </span>
         <strong className="kpi-card__value">{value}</strong>
         {unavailable ? <span className="sr-only">Unavailable</span> : null}
+        {status ? (
+          <span className={`kpi-card__status kpi-card__status--${status.tone}`}>
+            <span className="kpi-card__status-icon" aria-hidden="true">{status.icon}</span>
+            {status.text}
+          </span>
+        ) : null}
         <span
           className={
             supportTooltip
@@ -78,8 +97,16 @@ export function KpiCard({
             </span>
           ) : null}
         </span>
+        {target ? <span className="kpi-card__target">{target}</span> : null}
+        {period ? <span className="kpi-card__window">{period}</span> : null}
         {children ? (
           <div className="kpi-card__graphic">{children}</div>
+        ) : null}
+        {actionLabel ? (
+          <span className="kpi-card__action">
+            {actionLabel}
+            <ArrowRight aria-hidden="true" />
+          </span>
         ) : null}
       </Link>
     </article>

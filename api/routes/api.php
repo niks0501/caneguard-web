@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\AdvisoryController;
 use App\Http\Controllers\Api\V1\AerialAnalysisSettingsController;
 use App\Http\Controllers\Api\V1\AuthenticatedUserController;
 use App\Http\Controllers\Api\V1\DashboardSummaryController;
+use App\Http\Controllers\Api\V1\DashboardTargetsController;
 use App\Http\Controllers\Api\V1\DistrictAccessController;
 use App\Http\Controllers\Api\V1\DistrictReportController;
 use App\Http\Controllers\Api\V1\DistrictReportingSettingsController;
@@ -155,6 +156,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::post('/district-reports/{version}/approve', [DistrictReportController::class, 'approve'])->middleware(EnsureAccountsAccess::class);
         Route::post('/district-reports/{version}/send', [DistrictReportController::class, 'send'])->middleware(EnsureAccountsAccess::class);
         Route::get('/dashboard/summary', DashboardSummaryController::class);
+        Route::put('/dashboard/targets', [DashboardTargetsController::class, 'update'])->middleware(['throttle:10,1']);
         // Office guidance published to farmers by barangay; separate from cases and reports.
         Route::prefix('/farmer-broadcasts')->middleware('farmer.feature:advisories')->group(function () {
             Route::get('/', [FarmerBroadcastController::class, 'index']);

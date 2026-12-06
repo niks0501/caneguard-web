@@ -2,11 +2,14 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { Link } from "react-router";
+import { routes } from "../../app/routes";
 import type { ReportAnalytics } from "../../domain/dashboard.types";
 import { useTheme } from "../../theme/useTheme";
 import { DecisionChartFrame } from "./DecisionChartFrame";
@@ -181,10 +184,30 @@ export function TeamThroughput({
                 <XAxis type="number" allowDecimals={false} tick={axisTick(chartTheme.secondaryText)} />
                 <YAxis type="category" dataKey="name" width="auto" tick={axisTick(chartTheme.text)} />
                 <Tooltip {...chartTooltipProps()} />
-                <Bar dataKey="count" name="Open validation reports" fill={bandColor(BAR_BAND)} isAnimationActive={false} />
+                <Bar dataKey="count" name="Open validation reports" fill={bandColor(BAR_BAND)} isAnimationActive={false}>
+                  <LabelList dataKey="count" position="right" fill={chartTheme.text} fontSize={chartTheme.tickFontSize} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           </div>
+          {validationWorkload.assignees.some((item) => item.assigneeUuid) ? (
+            <details className="decision-chart__drill">
+              <summary>Open an inspector&rsquo;s cases</summary>
+              <ul className="decision-chart__rows">
+                {validationWorkload.assignees.flatMap((item) =>
+                  item.assigneeUuid
+                    ? [(
+                        <li key={item.assigneeId}>
+                          <Link to={`${routes.reports}?${new URLSearchParams({ queue: "needs_visit", reviewer: item.assigneeUuid })}`}>
+                            <strong>{item.name}</strong>
+                            <span>{plural(item.openReports, "open report")}</span>
+                          </Link>
+                        </li>
+                      )]
+                    : [])}
+              </ul>
+            </details>
+          ) : null}
         </DecisionChartFrame>
 
         <DecisionChartFrame

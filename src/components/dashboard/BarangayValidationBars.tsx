@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  LabelList,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -85,6 +86,9 @@ export function BarangayValidationBars({
   );
   const empty = rows.length === 0;
   const narrow = useNarrowStack();
+  const navigate = useNavigate();
+  const openBarangay = (barangay: string) =>
+    navigate(barangayReportsPath(barangay, analytics.period.from, analytics.period.to));
 
   return (
     <DecisionChartFrame
@@ -123,6 +127,7 @@ export function BarangayValidationBars({
             <CartesianGrid strokeDasharray="3 3" stroke={chartTheme.border} horizontal={false} />
             <XAxis
               type="number"
+              domain={[0, (max: number) => Math.max(max, 1)]}
               allowDecimals={false}
               tick={{ fontSize: chartTheme.tickFontSize, fill: chartTheme.secondaryText }}
             />
@@ -149,8 +154,20 @@ export function BarangayValidationBars({
               name="submitted"
               fill={bandColor(BASELINE_BAND)}
               barSize={20}
+              cursor="pointer"
+              onClick={(data) => {
+                const barangay = (data as unknown as { barangay?: string }).barangay;
+                if (barangay) openBarangay(barangay);
+              }}
               isAnimationActive={false}
-            />
+            >
+              <LabelList
+                dataKey="submitted"
+                position="right"
+                fill={chartTheme.text}
+                fontSize={chartTheme.tickFontSize}
+              />
+            </Bar>
             <Bar
               dataKey="pastTargetDate"
               name="past_target_date"
@@ -184,6 +201,21 @@ export function BarangayValidationBars({
           </BarChart>
         </ResponsiveContainer>
       </div>
+      ) : null}
+      {!empty && !narrow ? (
+      <details className="decision-chart__drill">
+        <summary>Open a barangay&rsquo;s cases</summary>
+        <ul className="decision-chart__rows">
+          {rows.map((row) => (
+            <li key={row.barangay}>
+              <Link to={barangayReportsPath(row.barangay, analytics.period.from, analytics.period.to)}>
+                <strong>{row.barangay}</strong>
+                <span>{reportCount(row.submitted, "submitted")}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </details>
       ) : null}
       {!empty && narrow ? (
       <ul className="decision-chart__rows">

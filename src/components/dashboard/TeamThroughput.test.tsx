@@ -36,7 +36,8 @@ const analytics: ReportAnalytics = {
     currentTotal: 5,
     delta: 3,
   },
-  validationWorkload: {
+  workloadByStage: [],
+      validationWorkload: {
     assignees: [
       { assigneeId: 2, name: "Anna Validator", openReports: 1 },
       { assigneeId: 1, name: "Ben Validator", openReports: 2 },

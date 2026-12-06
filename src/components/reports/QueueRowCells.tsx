@@ -198,9 +198,12 @@ export function QueueStatusCell({ row, showIcon = false, hideTrack = false }: { 
 export function QueueReviewLink({
   row,
   state,
+  label = "Open",
 }: {
   row: QueueRowView;
   state?: unknown;
+  /** Visible button text; the accessible name always names the case. */
+  label?: string;
 }) {
   return (
     <Link
@@ -209,7 +212,7 @@ export function QueueReviewLink({
       state={state}
       aria-label={`Open ${row.referenceCode}`}
     >
-      Open
+      {label}
     </Link>
   );
 }

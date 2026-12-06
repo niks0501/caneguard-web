@@ -5,6 +5,8 @@ export const analyticsParamsSchema = z.object({
   to: z.iso.date(),
   granularity: z.enum(["day", "week"]).optional(),
   comparison: z.enum(["previous_month"]).optional(),
+  barangay: z.string().optional(),
+  workflow_status: z.string().optional(),
 });
 
 export type AnalyticsParams = z.infer<typeof analyticsParamsSchema>;
@@ -124,12 +126,17 @@ export const analyticsResponseSchema = z.object({
       assignees: z.array(
         z.object({
           assignee_id: z.number().int(),
+          assignee_uuid: z.string().nullable().optional(),
           name: z.string(),
           open_reports: z.number().int().nonnegative(),
         }),
       ),
       unassigned: z.number().int().nonnegative(),
     }),
+    workload_by_stage: z.array(z.object({
+      status: z.string(),
+      count: z.number().int().nonnegative(),
+    })).optional().default([]),
     review_backlog: z.object({
       total_waiting: z.number().int().nonnegative(),
       past_target: z.number().int().nonnegative(),

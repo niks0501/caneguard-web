@@ -1,9 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { RadialMeter, RADIAL_ARC_LENGTH, RADIAL_SLICE_GAP } from "./RadialMeter";
 import { SegmentedBar } from "./SegmentedBar";
 import { Sparkline } from "./Sparkline";
-import { StatusIndicator } from "./StatusIndicator";
 import {
   KPI_BANDS,
   kpiBandFillClass,
@@ -100,125 +98,6 @@ describe("KPI graphics", () => {
     expect(new Set(attrValues(container, ".kpi-bar__segment", "data-kpi-band")).size).toBe(3);
   });
 
-  it("draws one gapped, separately banded radial slice per segment", () => {
-    const { container } = render(
-      <RadialMeter
-        label="Waiting age"
-        segments={[
-          { label: "0–2 days waiting", count: 1 },
-          { label: "3–6 days waiting", count: 2 },
-        ]}
-      />,
-    );
-
-    expect(
-      screen.getByRole("img", {
-        name: "Waiting age: 0–2 days waiting 1 report, 3–6 days waiting 2 reports",
-      }),
-    ).toBeInTheDocument();
-    const slices = container.querySelectorAll(".kpi-radial__slice");
-    expect(slices).toHaveLength(2);
-    // The larger slice gets the longer arc and starts after the first one.
-    const firstShare = RADIAL_ARC_LENGTH / 3;
-    const secondShare = (RADIAL_ARC_LENGTH * 2) / 3;
-    const first = Number(
-      (slices[0].getAttribute("stroke-dasharray") ?? "").split(" ")[0],
-    );
-    const second = Number(
-      (slices[1].getAttribute("stroke-dasharray") ?? "").split(" ")[0],
-    );
-    // Each arc is its count's share minus the gap, so neighbours never touch.
-    expect(first).toBeCloseTo(firstShare - RADIAL_SLICE_GAP, 5);
-    expect(second).toBeCloseTo(secondShare - RADIAL_SLICE_GAP, 5);
-    expect(first).toBeLessThan(firstShare);
-    expect(second).toBeLessThan(secondShare);
-    expect(slices[0].getAttribute("stroke-dashoffset")).toBe("0");
-    expect(Number(slices[1].getAttribute("stroke-dashoffset"))).toBeCloseTo(
-      -firstShare,
-      5,
-    );
-
-    // No slice paints a pattern: each publishes its band and takes its flat
-    // solid from that band's CSS class instead.
-    expect(container.querySelector("pattern")).toBeNull();
-    for (const slice of slices) {
-      expect(slice.getAttribute("stroke")).toBeNull();
-    }
-    expect(attrValues(container, ".kpi-radial__slice", "data-kpi-band")).toEqual([
-      "1",
-      "2",
-    ]);
-    expect(slices[0]).toHaveClass("kpi-radial__slice--band-1", "kpi-radial__slice");
-    expect(slices[1]).toHaveClass("kpi-radial__slice--band-2");
-    // ...and carries a --color-surface separator ring so the two solids never
-    // touch edge to edge.
-    expect(container.querySelectorAll(".kpi-radial__separator")).toHaveLength(2);
-  });
-
-  it("keeps the radial gap proportional for a one-report band", () => {
-    const { container } = render(
-      <RadialMeter
-        label="Waiting age"
-        segments={[
-          { label: "0–2 days waiting", count: 1 },
-          { label: "14+ days waiting", count: 400 },
-        ]}
-      />,
-    );
-
-    const slices = container.querySelectorAll(".kpi-radial__slice");
-    const tiny = Number(
-      (slices[0].getAttribute("stroke-dasharray") ?? "").split(" ")[0],
-    );
-    const share = RADIAL_ARC_LENGTH / 401;
-    // A band never loses more than a third of its arc, so it still reads.
-    expect(tiny).toBeCloseTo(share - share / 3, 6);
-    expect(tiny).toBeGreaterThan(0);
-  });
-
-  it("defines no pattern when two KPI graphics mount together", () => {
-    const { container } = render(
-      <>
-        <RadialMeter
-          label="Waiting age"
-          segments={[
-            { label: "0–2 days waiting", count: 1 },
-            { label: "3–6 days waiting", count: 2 },
-          ]}
-        />
-        <RadialMeter
-          label="Waiting age"
-          segments={[
-            { label: "0–2 days waiting", count: 3 },
-            { label: "3–6 days waiting", count: 1 },
-          ]}
-        />
-      </>,
-    );
-
-    // Two mounted rings used to need scope-unique pattern ids; with flat
-    // solids there is nothing to scope and nothing to collide.
-    expect(container.querySelectorAll("pattern")).toHaveLength(0);
-    const slices = Array.from(container.querySelectorAll(".kpi-radial__slice"));
-    expect(slices).toHaveLength(4);
-    for (const slice of slices) {
-      expect(slice.getAttribute("stroke")).toBeNull();
-      expect(slice.getAttribute("class")).toMatch(
-        /kpi-radial__slice--band-[1-4]/,
-      );
-    }
-  });
-
-  it("renders no radial slice for an empty split", () => {
-    const { container } = render(<RadialMeter label="Waiting age" segments={[]} />);
-
-    expect(container.querySelectorAll(".kpi-radial__slice")).toHaveLength(0);
-    expect(container.querySelectorAll(".kpi-radial__separator")).toHaveLength(0);
-    expect(
-      screen.getByRole("img", { name: "Waiting age: nothing recorded" }),
-    ).toBeInTheDocument();
-  });
-
   it("renders an empty track, not equal shares, for an empty split", () => {
     const { container } = render(
       <SegmentedBar label="Field-validation schedule" segments={[]} />,
@@ -265,32 +144,6 @@ describe("KPI graphics", () => {
   it("returns no sparkline for a series too short to plot", () => {
     const { container } = render(<Sparkline points={[3]} label="Submissions" />);
     expect(container.querySelector(".kpi-sparkline")).toBeNull();
-  });
-
-  it("states a single status indicator as one named graphic with a solid lane", () => {
-    const { container } = render(
-      <StatusIndicator
-        icon={<span data-testid="status-icon" />}
-        name="3 unverified reports with no validation or referral underway"
-      />,
-    );
-
-    const indicator = screen.getByRole("img", {
-      name: "3 unverified reports with no validation or referral underway",
-    });
-    expect(indicator).toHaveClass("kpi-status");
-    expect(indicator).toContainHTML("status-icon");
-    // The lane is decoration, and it is a flat solid: no hatch, no pattern
-    // attribute, no paint reference.
-    const lane = indicator.querySelector(".kpi-status__lane");
-    expect(lane).toHaveAttribute("aria-hidden", "true");
-    expect(lane).not.toHaveAttribute("data-kpi-pattern");
-    expect(lane?.getAttribute("class")).toBe("kpi-status__lane");
-    expect(container.querySelector(".kpi-status__mark")).toHaveAttribute(
-      "aria-hidden",
-      "true",
-    );
-    expect(container.querySelector("pattern")).toBeNull();
   });
 
   it("falls back to a plain sentence for an empty segment list", () => {

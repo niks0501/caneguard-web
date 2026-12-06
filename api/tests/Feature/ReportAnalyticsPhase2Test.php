@@ -94,8 +94,8 @@ class ReportAnalyticsPhase2Test extends TestCase
         // Alphabetical by name, never ranked: Anna before Ben.
         $this->assertSame(
             [
-                ['assignee_id' => $anna->getKey(), 'name' => 'Anna Validator', 'open_reports' => 1],
-                ['assignee_id' => $ben->getKey(), 'name' => 'Ben Validator', 'open_reports' => 1],
+                ['assignee_id' => $anna->getKey(), 'assignee_uuid' => $anna->uuid, 'name' => 'Anna Validator', 'open_reports' => 1],
+                ['assignee_id' => $ben->getKey(), 'assignee_uuid' => $ben->uuid, 'name' => 'Ben Validator', 'open_reports' => 1],
             ],
             $data['validation_workload']['assignees'],
         );

@@ -82,6 +82,7 @@ export interface ReportAnalytics {
   validationByBarangay: BarangayValidationRow[];
   barangayScope: BarangayScope;
   validationWorkload: ValidationWorkload;
+  workloadByStage: Array<{ status: string; count: number }>;
   reviewBacklog: ReviewBacklog;
   validationTurnaround: ValidationTurnaround;
   reviewTime: ReviewTimeComparison;
@@ -90,6 +91,8 @@ export interface ReportAnalytics {
 export interface ReportAnalyticsParams {
   from: string;
   to: string;
+  barangay?: string;
+  workflowStatus?: string;
   granularity?: "day" | "week";
   comparison?: "previous_month";
 }
@@ -97,6 +100,8 @@ export interface ReportAnalyticsParams {
 export interface ValidationWorkload {
   assignees: Array<{
     assigneeId: number;
+    /** Opens the Cases list for this inspector; absent on older responses. */
+    assigneeUuid?: string | null;
     name: string;
     openReports: number;
   }>;
@@ -183,8 +188,39 @@ export interface MonthlyReportSummary {
   reportedCases: number;
 }
 
+export interface AttentionItem {
+  reportUuid: string;
+  referenceCode: string | null;
+  barangay: string | null;
+  /** Days overdue (visits) or days waiting (reviews, unassigned); null when unmeasured. */
+  days: number | null;
+}
+
+export interface AttentionGroup {
+  /** Equals the Cases row count behind this group's drill-down. */
+  total: number;
+  oldestDays: number | null;
+  items: AttentionItem[];
+}
+
+export interface DashboardAttention {
+  overdueVisits: AttentionGroup;
+  unreviewed: AttentionGroup;
+  unassigned: AttentionGroup;
+}
+
+export interface DashboardTargets {
+  reviewDays: number;
+  /** False while the office relies on the system default. */
+  reviewDaysConfigured: boolean;
+  /** Null until the office sets one: the dashboard shows a marked placeholder. */
+  unassignedDays: number | null;
+}
+
 export interface DashboardSummary {
   totalSubmitted: number;
+  attention?: DashboardAttention;
+  targets?: DashboardTargets;
   counts: Record<ReviewStatus, number>;
   queues: DashboardQueueCounts;
   riskTriage?: RiskTriageSummary;
