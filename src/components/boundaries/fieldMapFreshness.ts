@@ -1,4 +1,39 @@
 import type { DiseaseReport } from "../../domain/report.types";
+import type { FieldSurveyBoundaryFeature } from "../../domain/fieldSurvey.types";
+import { boundaryCentroid, pointInBoundary } from "../reports/boundaryShape";
+
+/** Group repeat surveys by reused outline or substantially overlapping redraw. */
+export function groupFieldSurveys(features: readonly FieldSurveyBoundaryFeature[]): FieldSurveyBoundaryFeature[][] {
+  const sorted = [...features].sort((a, b) => comparePlotsNewestFirst(a.properties, b.properties));
+  const parent = sorted.map((_, index) => index);
+  const root = (index: number): number => parent[index] === index ? index : root(parent[index]);
+  const bounds = (feature: FieldSurveyBoundaryFeature) => {
+    const points = feature.geometry.coordinates[0] ?? [];
+    if (!points.length) return null;
+    return [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
+      Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
+  };
+  for (let i = 0; i < sorted.length; i++) {
+    for (let j = i + 1; j < sorted.length; j++) {
+      const newer = sorted[i], older = sorted[j];
+      const reused = newer.properties.outlineFromSurveyId === older.properties.id || older.properties.outlineFromSurveyId === newer.properties.id;
+      const a = bounds(newer), b = bounds(older), centre = boundaryCentroid(newer.geometry);
+      let redraw = false;
+      if (a && b && centre && pointInBoundary(older.geometry, centre)) {
+        const overlap = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
+        const smaller = Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
+        redraw = smaller > 0 && overlap / smaller >= 0.6;
+      }
+      if (reused || redraw) parent[root(j)] = root(i);
+    }
+  }
+  const groups = new Map<number, FieldSurveyBoundaryFeature[]>();
+  sorted.forEach((feature, index) => {
+    const key = root(index);
+    groups.set(key, [...(groups.get(key) ?? []), feature]);
+  });
+  return [...groups.values()];
+}
 
 export interface PlotChronologyItem {
   id: number;
