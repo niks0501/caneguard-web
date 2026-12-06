@@ -112,7 +112,7 @@ describe("BoundariesMap", () => {
     data.metadata = { ...data.metadata, returnedCount: 1 };
     render(<BoundariesMap data={data} />);
 
-    expect(screen.getByText("2 shown")).toBeInTheDocument();
+    expect(screen.getByText("1 fields · 2 surveys")).toBeInTheDocument();
   });
 
   it("draws stored polygon geometry with the specified fill and outline layers", () => {
@@ -128,22 +128,24 @@ describe("BoundariesMap", () => {
       type: "fill",
       paint: {
         "fill-color": ["match", ["get", "status"], "confirmed", "#2d6b40", "waiting", "#ae8a1b", "#4a5650"],
-        "fill-opacity": 0.22,
+        "fill-opacity": 0.16,
       },
     });
     expect(mapTestState.layers["field-boundaries-outline"]).toMatchObject({
       type: "line",
-      paint: { "line-color": ["match", ["get", "status"], "waiting", "#45370b", "#1e452a"], "line-width": 2 },
+      paint: { "line-color": ["match", ["get", "status"], "waiting", "#45370b", "#1e452a"], "line-width": 1.5 },
     });
     expect(mapTestState.layers["field-boundaries-outline-unlinked"]).toMatchObject({
       type: "line",
-      paint: { "line-color": "#4a5650", "line-width": 2, "line-dasharray": [2, 2] },
+      paint: { "line-color": "#4a5650", "line-width": 1.5, "line-dasharray": [2, 2] },
     });
     expect(mapTestState.latestProps?.interactiveLayerIds).toEqual([
       "field-boundaries-fill",
       "field-boundaries-outline",
       "field-boundaries-outline-unlinked",
       "field-boundaries-damage-fill",
+      "field-boundaries-clusters",
+      "field-boundaries-dots",
     ]);
   });
 
@@ -183,14 +185,11 @@ describe("BoundariesMap", () => {
       { uuid: "case-1", referenceCode: "CG-1", link: "confirmed" },
       { uuid: "case-2", referenceCode: "CG-2", link: "attached" },
     ];
-    const { container } = render(<MemoryRouter><BoundariesMap data={data} /></MemoryRouter>);
-
-    expect(container.querySelector("[data-boundary-label]")).toBeNull();
-    act(() => { mapTestState.latestProps?.onZoomEnd?.({ viewState: { zoom: 13 } } as never); });
-
-    const label = container.querySelector("[data-boundary-label='123']");
-    expect(label).toHaveTextContent("CG-1 · 0.61 ha");
-    expect(label).toHaveClass("boundaries-map__label--case");
+    render(<MemoryRouter><BoundariesMap data={data} /></MemoryRouter>);
+    expect(mapTestState.sources["field-boundaries-points"].data?.features[0]).toMatchObject({
+      properties: { boundary_id: "123", label: "CG-1\n0.61 ha · 1 survey", priority: 0 },
+    });
+    expect(mapTestState.layers["field-boundaries-labels"]).toMatchObject({ type: "symbol" });
   });
 
   it("shows the damage size and the cases that use the selected boundary", () => {
@@ -498,8 +497,8 @@ describe("BoundariesMap", () => {
 
     // Selects newest first (124).
     expect(selections[0]).toEqual({ id: "124", coords: [122.9505, 10.7005] });
-    const group = screen.getByRole("group", { name: "Overlapping plots at this spot" });
-    expect(within(group).getByText("3 overlapping plots at this spot (newest first)")).toBeInTheDocument();
+    const group = screen.getByRole("group", { name: "Survey history" });
+    expect(within(group).getByText("3 surveys (newest first)")).toBeInTheDocument();
     const pills = within(group).getAllByRole("button");
     expect(pills).toHaveLength(3);
     expect(pills[0]).toHaveTextContent("Newer Plot");
@@ -515,7 +514,7 @@ describe("BoundariesMap", () => {
     await user.click(pills[2]);
     expect(selections[1]).toEqual({ id: "122", coords: [122.9505, 10.7005] });
     expect(screen.getByRole("dialog", { name: "Oldest Plot" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Overlapping plots at this spot" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Survey history" })).toBeInTheDocument();
   });
 
   it("shows re-measurement lineage cues when outlineFromSurveyId links plots", () => {

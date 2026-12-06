@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   comparePlotsNewestFirst,
+  groupFieldSurveys,
   latestPlotId,
   sortPlotsNewestFirst,
   summarizeCaseFieldMaps,
@@ -20,6 +21,23 @@ const plot = (id: number, capturedAt: string, extra: Record<string, unknown> = {
   affectedPercent: null,
   lossRatePercent: null,
   ...extra,
+});
+
+describe("approved field map survey grouping", () => {
+  it("groups reused and redrawn surveys while leaving an adjacent field separate", () => {
+    const feature = (id: number, west: number, east: number, from: number | null = null) => ({
+      type: "Feature" as const, id: String(id),
+      geometry: { type: "Polygon" as const, coordinates: [[[west, 14.09], [east, 14.09], [east, 14.091], [west, 14.091], [west, 14.09]] as [number, number][]] },
+      properties: { id, capturedAt: `2026-01-0${id}T00:00:00Z`, outlineFromSurveyId: from, areaSqm: 12000, areaSource: "device_reported" as const, affectedAreas: [], affectedAreaSqm: null, cases: [], inspector: { uuid: "inspector", name: "Maria Santos" } },
+    });
+    const groups = groupFieldSurveys([
+      feature(1, 120.65, 120.651),
+      feature(2, 120.65, 120.651, 1),
+      feature(3, 120.65005, 120.65105),
+      feature(4, 120.65105, 120.65205),
+    ]);
+    expect(groups.map((group) => group.map((item) => item.properties.id))).toEqual([[4], [3, 2, 1]]);
+  });
 });
 
 describe("ordering", () => {
