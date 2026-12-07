@@ -362,7 +362,19 @@ describe("FieldValidationMapPage selection workflows", () => {
       Array.from(sidebar.querySelectorAll(".workflow-status-badge .status-badge__label"), (label) => label.textContent),
     ).toEqual(["Field visit assigned", "Field visit assigned"]);
     expect(within(sidebar).queryByRole("list", { name: "Case progress" })).not.toBeInTheDocument();
+    expect(sidebar.querySelectorAll(".map-sidebar__queue time")).toHaveLength(2);
     expect(within(sidebar).getByText("Grouped by map position only, not by spread, severity or disease link.")).toBeInTheDocument();
+  });
+
+  it("leaves the date out of a queue row when no observed date exists (CAW-33 approved spec)", async () => {
+    const user = userEvent.setup();
+    const features = mapData.features.map((f) => ({ ...f, properties: { ...f.properties, observedAt: null } }));
+    vi.mocked(useFieldValidationMap).mockReturnValue(queryResult({ ...mapData, features }));
+    renderPage();
+    await user.click(screen.getByRole("button", { name: "Select cluster" }));
+    const sidebar = screen.getByRole("heading", { name: "Cases in this Area" }).closest("aside") as HTMLElement;
+    expect(sidebar.querySelectorAll(".map-sidebar__queue time")).toHaveLength(0);
+    expect(within(sidebar).queryByText(/Not provided/)).not.toBeInTheDocument();
   });
 
   it("moves from a cluster queue entry into focused Case Details and back to the still-valid queue", async () => {

@@ -143,6 +143,9 @@
   --text-dashboard-table: 15px;
   --text-dashboard-label: 14px;
   --text-dashboard-support: 13px;
+  /* Map side panel: compact list line and heading. */
+  --text-map-panel-heading: 21px;
+  --text-map-panel-line: 14px;
   --text-dashboard-section: 21px;
   --text-dashboard-metric: 30px;
   --text-dashboard-chart-title: 20px;
