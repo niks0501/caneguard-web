@@ -476,24 +476,40 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
         />
       ) : null}
       {data ? (
-        <div className="boundaries-workspace" data-selection-state={selectionState}>
-          <FieldMapSummaryStrip
-            summary={triageSummary}
-            activeStatus={filters.status}
-            onSelectStatus={selectTriageStatus}
-          />
-          <FieldMapFilters
-            filters={filters}
-            inspectors={inspectors}
-            shown={visible?.features.length ?? 0}
-            loaded={data.features.length}
-            onChange={updateFilters}
-            layers={layers}
-            hasSelection={selectedFeature !== null}
-            onChangeLayers={setLayers}
-          />
-          <div className={`validation-workspace boundaries-split${selectedFeature ? " is-split" : ""}`}>
-            <div className="validation-workspace__map-column">
+        <div className="boundaries-workspace boundaries-workspace--onepage" data-selection-state={selectionState}>
+          <div className="field-map-command-bar">
+            <FieldMapSummaryStrip
+              summary={triageSummary}
+              activeStatus={filters.status}
+              onSelectStatus={selectTriageStatus}
+            />
+            <FieldMapFilters
+              filters={filters}
+              inspectors={inspectors}
+              shown={visible?.features.length ?? 0}
+              loaded={data.features.length}
+              onChange={updateFilters}
+              layers={layers}
+              hasSelection={selectedFeature !== null}
+              onChangeLayers={setLayers}
+            />
+          </div>
+          <div className={`field-map-stage${selectedFeature ? " is-inspecting" : ""}`}>
+            <div className="field-map-stage__list">
+              <BoundariesList
+                data={visible ?? data}
+                loadedCount={data.features.length}
+                filtered={fieldMapFiltersActive(filters)}
+                selectedBoundaryId={selectedBoundaryId}
+                hoveredBoundaryId={hoveredBoundaryId}
+                onSelect={selectFromList}
+                onHover={setHoveredBoundaryId}
+                isFetching={query.isFetching}
+                onRefresh={embedded ? () => void query.refetch() : undefined}
+                returnContext={currentReturnContext}
+              />
+            </div>
+            <div className="field-map-stage__map">
               <BoundariesMap
                 data={mapData ?? data}
                 selectedBoundaryId={selectedBoundaryId}
@@ -509,7 +525,7 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
               />
             </div>
             <div
-              className="validation-workspace__aside"
+              className="field-map-stage__inspector"
               aria-hidden={selectedFeature ? undefined : true}
               inert={selectedFeature ? undefined : true}
             >
@@ -529,18 +545,6 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
               ) : null}
             </div>
           </div>
-          <BoundariesList
-            data={visible ?? data}
-            loadedCount={data.features.length}
-            filtered={fieldMapFiltersActive(filters)}
-            selectedBoundaryId={selectedBoundaryId}
-            hoveredBoundaryId={hoveredBoundaryId}
-            onSelect={selectFromList}
-            onHover={setHoveredBoundaryId}
-            isFetching={query.isFetching}
-            onRefresh={embedded ? () => void query.refetch() : undefined}
-            returnContext={currentReturnContext}
-          />
         </div>
       ) : null}
     </PageContent>

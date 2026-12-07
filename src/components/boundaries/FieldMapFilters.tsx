@@ -37,18 +37,18 @@ export function FieldMapFilters({
   onChangeLayers?: (next: FieldMapLayerToggles) => void;
 }) {
   return (
-    <form className="field-map-filters" role="search" aria-label="Filter field maps" onSubmit={(event) => event.preventDefault()}>
+    <form className="field-map-filters field-map-filters--compact" role="search" aria-label="Filter field maps" onSubmit={(event) => event.preventDefault()}>
       <label className="field-map-filters__search">
-        <span>Search</span>
+        <span className="sr-only">Search</span>
         <input
           type="search"
           value={filters.search ?? ""}
-          placeholder="Plot, case, ID, or inspector"
+          placeholder="Search plot, case, ID, or inspector"
           onChange={(event) => onChange({ ...filters, search: event.target.value || undefined })}
         />
       </label>
-      <label>
-        <span>Inspector</span>
+      <label className="field-map-filters__select">
+        <span className="sr-only">Inspector</span>
         <select value={filters.inspector} onChange={(event) => onChange({ ...filters, inspector: event.target.value })}>
           <option value="all">All inspectors</option>
           {inspectors.map((inspector) => (
@@ -56,8 +56,8 @@ export function FieldMapFilters({
           ))}
         </select>
       </label>
-      <label>
-        <span>Status</span>
+      <label className="field-map-filters__select">
+        <span className="sr-only">Status</span>
         <select value={filters.status} onChange={(event) => onChange({ ...filters, status: event.target.value as FieldMapStatusFilter })}>
           <option value="all">All statuses</option>
           {(Object.keys(FIELD_MAP_STATUS_LABEL) as FieldMapStatus[]).map((status) => (
@@ -66,8 +66,8 @@ export function FieldMapFilters({
           <option value="overlaps">Overlaps to check</option>
         </select>
       </label>
-      <label>
-        <span>Measured</span>
+      <label className="field-map-filters__select">
+        <span className="sr-only">Measured</span>
         <select value={filters.period} onChange={(event) => onChange({ ...filters, period: event.target.value as FieldMapPeriod })}>
           {(Object.keys(FIELD_MAP_PERIOD_LABEL) as FieldMapPeriod[]).map((period) => (
             <option key={period} value={period}>{FIELD_MAP_PERIOD_LABEL[period]}</option>
