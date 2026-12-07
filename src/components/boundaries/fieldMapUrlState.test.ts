@@ -28,4 +28,24 @@ describe("field map url state", () => {
     );
     expect(allStatus.toString()).toBe("view=boundaries&fm_status=all");
   });
+
+  it("parses and writes overlaps status and fm_q search query", () => {
+    expect(parseFieldMapFilters(new URLSearchParams("fm_status=overlaps&fm_q=Lot+7"))).toEqual({
+      inspector: "all",
+      status: "overlaps",
+      period: "all",
+      search: "Lot 7",
+    });
+
+    const written = writeFieldMapFilters(
+      new URLSearchParams("view=boundaries"),
+      { inspector: "all", status: "overlaps", period: "all", search: "Lot 7" },
+    );
+    expect(written.get("fm_status")).toBe("overlaps");
+    expect(written.get("fm_q")).toBe("Lot 7");
+
+    const cleared = writeFieldMapFilters(written, DEFAULT_FIELD_MAP_FILTERS);
+    expect(cleared.has("fm_status")).toBe(false);
+    expect(cleared.has("fm_q")).toBe(false);
+  });
 });

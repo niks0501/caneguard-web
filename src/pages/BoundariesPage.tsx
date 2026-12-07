@@ -6,20 +6,25 @@ import { ApiError, isApiConnectionError } from "../api/ApiError";
 import { routes } from "../app/routes";
 import { BoundariesList } from "../components/boundaries/BoundariesList";
 import { BoundariesMap, type FocusedCaseLocation } from "../components/boundaries/BoundariesMap";
+import { detectCrossCaseOverlaps } from "../components/boundaries/boundaryGeometry";
 import {
   boundaryNeedsLookup,
   boundarySelectionState,
   type BoundaryLookup,
 } from "../components/boundaries/boundarySelection";
-import { summarizeCaseFieldMaps } from "../components/boundaries/fieldMapFreshness";
-import { FieldMapFilters } from "../components/boundaries/FieldMapFilters";
+import { groupFieldSurveys, summarizeCaseFieldMaps, summarizeFieldMapTriage } from "../components/boundaries/fieldMapFreshness";
+import { FieldMapFilters, type FieldMapLayerToggles } from "../components/boundaries/FieldMapFilters";
 import {
   fieldMapFiltersActive,
   fieldMapInspectors,
   filterFieldMaps,
+  primaryCase,
   type FieldMapFilters as Filters,
+  type FieldMapStatusFilter,
 } from "../components/boundaries/fieldMapStatus";
+import { FieldMapSummaryStrip } from "../components/boundaries/FieldMapSummaryStrip";
 import { parseFieldMapFilters, writeFieldMapFilters } from "../components/boundaries/fieldMapUrlState";
+import { FieldMapWorkbench } from "../components/boundaries/FieldMapWorkbench";
 import { PageContent, PageHeader } from "../components/layout/Page";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import {
@@ -32,7 +37,6 @@ import { env } from "../config/env";
 import {
   FIELD_SURVEYS_MAX_LIMIT,
   type FieldSurveyBoundaryFeature,
-  type FieldSurveyPosition,
 } from "../domain/fieldSurvey.types";
 import { useFieldSurveyById, useFieldSurveys, useFieldSurveysByIds } from "../hooks/fieldSurveys";
 import { useReport } from "../hooks/useReports";
@@ -89,8 +93,15 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
   const location = useLocation();
   const query = useFieldSurveys(FIELD_SURVEYS_MAX_LIMIT);
   const filters = useMemo(() => parseFieldMapFilters(searchParams), [searchParams]);
-  const [popupSelection, setPopupSelection] = useState<{ id: string; coordinates: FieldSurveyPosition } | null>(null);
+  const [selectedFromMapId, setSelectedFromMapId] = useState<string | null>(null);
   const [dismissedAutoSelectReport, setDismissedAutoSelectReport] = useState<string | null>(null);
+  const [hoveredBoundaryId, setHoveredBoundaryId] = useState<string | null>(null);
+  const [compareSelection, setCompareSelection] = useState<{ baseId: string; targetId: string } | null>(null);
+  const [layers, setLayers] = useState<FieldMapLayerToggles>({
+    showDamage: true,
+    showCasePins: true,
+    isolateSelected: false,
+  });
 
   const reportParam = searchParams.get("report")?.trim() || null;
   const reportQuery = useReport(reportParam ?? "");
@@ -163,23 +174,50 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
   }
 
   const selectedBoundaryId = selectedFeature ? effectiveBoundaryId : null;
-  const popupCoordinates = selectedBoundaryId && popupSelection?.id === selectedBoundaryId
-    ? popupSelection.coordinates
-    : null;
   const selectionState = boundarySelectionState({
     requestedId: effectiveBoundaryId,
     feature: selectedFeature,
     lookup: lookupStatus,
-    openedOnMap: popupCoordinates !== null,
+    openedOnMap: selectedBoundaryId !== null && selectedFromMapId === selectedBoundaryId,
   });
+
+  const selectedPrimaryCaseUuid = !reportParam && selectedFeature
+    ? primaryCase(selectedFeature)?.uuid ?? ""
+    : "";
+  const selectedCaseReportQuery = useReport(selectedPrimaryCaseUuid);
+  const pinReport = focusedReport ?? (selectedPrimaryCaseUuid && selectedCaseReportQuery.data ? selectedCaseReportQuery.data : null);
 
   const loadedAt = query.dataUpdatedAt ?? 0;
   const inspectors = useMemo(() => fieldMapInspectors(data?.features ?? []), [data]);
+
+  const allLoadedGroups = useMemo(
+    () => groupFieldSurveys(data?.features ?? []),
+    [data],
+  );
+  const allCrossCaseOverlaps = useMemo(
+    () => detectCrossCaseOverlaps(allLoadedGroups.map((group) => group[0])),
+    [allLoadedGroups],
+  );
+  const overlappingBoundaryIds = useMemo(
+    () =>
+      new Set(
+        allCrossCaseOverlaps.flatMap((pair) => [
+          String(pair.first.properties.id),
+          String(pair.second.properties.id),
+        ]),
+      ),
+    [allCrossCaseOverlaps],
+  );
+  const triageSummary = useMemo(
+    () => summarizeFieldMapTriage(data?.features ?? [], allCrossCaseOverlaps),
+    [data, allCrossCaseOverlaps],
+  );
+
   // A map opened by number or focused by case stays visible even when the filters would hide it.
   const visible = useMemo(() => {
     if (!data) return undefined;
     // "Last N days" counts back from when the maps were last loaded.
-    const matching = filterFieldMaps(data.features, filters, loadedAt);
+    const matching = filterFieldMaps(data.features, filters, loadedAt, overlappingBoundaryIds);
     const matchingSet = new Set(matching.map((feature) => String(feature.properties.id)));
     const kept = data.features.filter((feature) => {
       const id = String(feature.properties.id);
@@ -188,7 +226,7 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
       return casePlotIdSet.has(id);
     });
     return { ...data, features: kept };
-  }, [data, filters, loadedAt, loadedFeature, casePlotIdSet]);
+  }, [data, filters, loadedAt, overlappingBoundaryIds, loadedFeature, casePlotIdSet]);
 
   const mapData = useMemo(() => {
     if (!visible) return undefined;
@@ -198,22 +236,45 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
     return { ...visible, features: dedupeFeatures([...visible.features, ...extras]) };
   }, [visible, caseExtraSurveys.features, selectedFeature, loadedFeature]);
 
+  const allWorkbenchFeatures = useMemo(() => {
+    const base = data?.features ?? [];
+    const extras: FieldSurveyBoundaryFeature[] = [...caseExtraSurveys.features];
+    if (selectedFeature && !loadedFeature) extras.push(selectedFeature);
+    return extras.length === 0 ? base : dedupeFeatures([...base, ...extras]);
+  }, [data, caseExtraSurveys.features, selectedFeature, loadedFeature]);
+
+  const selectedGroupMembers = useMemo(() => {
+    if (!selectedFeature) return [];
+    const group = allLoadedGroups.find((items) =>
+      items.some((item) => item.properties.id === selectedFeature.properties.id),
+    );
+    return group ?? [selectedFeature];
+  }, [allLoadedGroups, selectedFeature]);
+
+  const compareTargetId = selectedBoundaryId && compareSelection?.baseId === selectedBoundaryId
+    ? compareSelection.targetId
+    : null;
+  const compareFeature = useMemo(() => {
+    if (!compareTargetId) return null;
+    return allWorkbenchFeatures.find((item) => String(item.properties.id) === compareTargetId) ?? null;
+  }, [allWorkbenchFeatures, compareTargetId]);
+
   const focusedCaseLocation = useMemo<FocusedCaseLocation | null>(() => {
-    if (!focusedReport || focusedReport.locationUnavailable) return null;
+    if (!pinReport || pinReport.locationUnavailable) return null;
     if (
-      typeof focusedReport.finalLatitude !== "number"
-      || !Number.isFinite(focusedReport.finalLatitude)
-      || typeof focusedReport.finalLongitude !== "number"
-      || !Number.isFinite(focusedReport.finalLongitude)
+      typeof pinReport.finalLatitude !== "number"
+      || !Number.isFinite(pinReport.finalLatitude)
+      || typeof pinReport.finalLongitude !== "number"
+      || !Number.isFinite(pinReport.finalLongitude)
     ) {
       return null;
     }
     return {
-      longitude: focusedReport.finalLongitude,
-      latitude: focusedReport.finalLatitude,
-      referenceCode: focusedReport.referenceCode,
+      longitude: pinReport.finalLongitude,
+      latitude: pinReport.finalLatitude,
+      referenceCode: pinReport.referenceCode,
     };
-  }, [focusedReport]);
+  }, [pinReport]);
 
   const currentUrl = `${location.pathname}${location.search}` || `${routes.monitoring}?view=boundaries`;
   const currentReturnContext = useMemo(
@@ -238,6 +299,10 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
     setSearchParams(writeFieldMapFilters(searchParams, nextFilters));
   };
 
+  const selectTriageStatus = (status: FieldMapStatusFilter) => {
+    updateFilters({ ...filters, status });
+  };
+
   const updateBoundaryParam = (id: string | null) => {
     const next = new URLSearchParams(searchParams);
     if (id) next.set("boundary", id);
@@ -247,29 +312,41 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
 
   const selectFromList = (id: string) => {
     setDismissedAutoSelectReport(null);
-    setPopupSelection(null);
+    setSelectedFromMapId(null);
+    setCompareSelection(null);
     updateBoundaryParam(id);
   };
 
-  const selectFromMap = (id: string, coordinates: FieldSurveyPosition) => {
+  const selectFromMap = (id: string) => {
     setDismissedAutoSelectReport(null);
-    setPopupSelection({ id, coordinates });
+    setSelectedFromMapId(id);
+    setCompareSelection(null);
     updateBoundaryParam(id);
   };
 
   const clearSelection = () => {
-    setPopupSelection(null);
+    setSelectedFromMapId(null);
+    setCompareSelection(null);
     if (reportParam) setDismissedAutoSelectReport(reportParam);
     updateBoundaryParam(null);
   };
 
   const clearCaseFocus = () => {
     setDismissedAutoSelectReport(null);
+    setCompareSelection(null);
     const next = new URLSearchParams(searchParams);
     next.delete("report");
     // The boundary a case focused is part of that focus; leaving it would keep it selected.
     next.delete("boundary");
     setSearchParams(next);
+  };
+
+  const handleChangeCompareTarget = (targetId: string | null) => {
+    if (!selectedBoundaryId || !targetId) {
+      setCompareSelection(null);
+      return;
+    }
+    setCompareSelection({ baseId: selectedBoundaryId, targetId });
   };
 
   return (
@@ -399,34 +476,75 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
         />
       ) : null}
       {data ? (
-        <div className="boundaries-workspace" data-selection-state={selectionState}>
-          <FieldMapFilters
-            filters={filters}
-            inspectors={inspectors}
-            shown={visible?.features.length ?? 0}
-            loaded={data.features.length}
-            onChange={updateFilters}
-          />
-          <BoundariesMap
-            data={mapData ?? data}
-            selectedBoundaryId={selectedBoundaryId}
-            popupCoordinates={popupCoordinates}
-            highlightedBoundaryIds={casePlotIds}
-            focusedCaseLocation={focusedCaseLocation}
-            returnContext={currentReturnContext}
-            onSelect={selectFromMap}
-            onClearSelection={clearSelection}
-          />
-          <BoundariesList
-            data={visible ?? data}
-            loadedCount={data.features.length}
-            filtered={fieldMapFiltersActive(filters)}
-            selectedBoundaryId={selectedBoundaryId}
-            onSelect={selectFromList}
-            isFetching={query.isFetching}
-            onRefresh={embedded ? () => void query.refetch() : undefined}
-            returnContext={currentReturnContext}
-          />
+        <div className="boundaries-workspace boundaries-workspace--onepage" data-selection-state={selectionState}>
+          <div className="field-map-command-bar">
+            <FieldMapSummaryStrip
+              summary={triageSummary}
+              activeStatus={filters.status}
+              onSelectStatus={selectTriageStatus}
+            />
+            <FieldMapFilters
+              filters={filters}
+              inspectors={inspectors}
+              shown={visible?.features.length ?? 0}
+              loaded={data.features.length}
+              onChange={updateFilters}
+              layers={layers}
+              hasSelection={selectedFeature !== null}
+              onChangeLayers={setLayers}
+            />
+          </div>
+          <div className={`field-map-stage${selectedFeature ? " is-inspecting" : ""}`}>
+            <div className="field-map-stage__list">
+              <BoundariesList
+                data={visible ?? data}
+                loadedCount={data.features.length}
+                filtered={fieldMapFiltersActive(filters)}
+                selectedBoundaryId={selectedBoundaryId}
+                hoveredBoundaryId={hoveredBoundaryId}
+                onSelect={selectFromList}
+                onHover={setHoveredBoundaryId}
+                isFetching={query.isFetching}
+                onRefresh={embedded ? () => void query.refetch() : undefined}
+                returnContext={currentReturnContext}
+              />
+            </div>
+            <div className="field-map-stage__map">
+              <BoundariesMap
+                data={mapData ?? data}
+                selectedBoundaryId={selectedBoundaryId}
+                hoveredBoundaryId={hoveredBoundaryId}
+                compareFeature={compareFeature}
+                highlightedBoundaryIds={casePlotIds}
+                focusedCaseLocation={focusedCaseLocation}
+                showDamage={layers.showDamage}
+                showCasePins={layers.showCasePins}
+                isolateSelected={layers.isolateSelected}
+                onSelect={selectFromMap}
+                onClearSelection={clearSelection}
+              />
+            </div>
+            <div
+              className="field-map-stage__inspector"
+              aria-hidden={selectedFeature ? undefined : true}
+              inert={selectedFeature ? undefined : true}
+            >
+              {selectedFeature ? (
+                <FieldMapWorkbench
+                  key={selectedFeature.properties.id}
+                  feature={selectedFeature}
+                  allFeatures={allWorkbenchFeatures}
+                  groupMembers={selectedGroupMembers}
+                  crossCaseOverlaps={allCrossCaseOverlaps}
+                  compareTargetId={compareTargetId}
+                  returnContext={currentReturnContext}
+                  onSelectBoundary={selectFromList}
+                  onChangeCompareTarget={handleChangeCompareTarget}
+                  onClose={clearSelection}
+                />
+              ) : null}
+            </div>
+          </div>
         </div>
       ) : null}
     </PageContent>

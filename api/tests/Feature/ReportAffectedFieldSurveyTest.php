@@ -344,6 +344,56 @@ class ReportAffectedFieldSurveyTest extends TestCase
         $this->assertSame(100, $fields[$wholePlot->id]['affected_percent']);
     }
 
+    public function test_another_reviewers_active_claim_blocks_affected_field_updates_with_423(): void
+    {
+        $district = $this->pilotDistrict();
+        $inspector = User::factory()->inDistrict($district)->create();
+        $holder = User::factory()->reviewer()->create();
+        $other = User::factory()->reviewer()->create();
+        $survey = $this->storeSurvey($district, $inspector, 9000);
+        $report = Report::factory()->inDistrict($district)->create([
+            'lock_version' => 2,
+            'review_claimed_by_id' => $holder->id,
+            'review_claim_expires_at' => now()->addMinutes(10),
+        ]);
+
+        // Another reviewer cannot overwrite affected fields while the claim is active.
+        $this->actingAs($other, 'web')->putJson(
+            "/api/v1/reports/{$report->uuid}/affected-fields",
+            [
+                'expected_version' => 2,
+                'affected_fields' => [['field_survey_id' => $survey->id]],
+            ],
+        )->assertStatus(423);
+
+        $this->assertDatabaseCount('report_affected_field_surveys', 0);
+        $this->assertSame(2, (int) $report->fresh()->lock_version);
+
+        // The claim holder can still update affected fields.
+        auth()->forgetGuards();
+        $this->actingAs($holder, 'web')->putJson(
+            "/api/v1/reports/{$report->uuid}/affected-fields",
+            [
+                'expected_version' => 2,
+                'affected_fields' => [['field_survey_id' => $survey->id]],
+            ],
+        )->assertOk()->assertJsonPath('data.version', 3);
+
+        // Once the claim expires, another reviewer can update affected fields.
+        $report->forceFill([
+            'review_claim_expires_at' => now()->subMinute(),
+        ])->saveQuietly();
+
+        auth()->forgetGuards();
+        $this->actingAs($other, 'web')->putJson(
+            "/api/v1/reports/{$report->uuid}/affected-fields",
+            [
+                'expected_version' => 3,
+                'affected_fields' => [],
+            ],
+        )->assertOk()->assertJsonPath('data.version', 4);
+    }
+
     private function storeSurvey(District $district, User $inspector, float $areaSqm = 6075.12): FieldSurvey
     {
         return FieldSurvey::query()->create([

@@ -1,7 +1,7 @@
 import type { DiseaseReport } from "../../domain/report.types";
 import type { FieldSurveyBoundaryFeature, FieldSurveyPolygon } from "../../domain/fieldSurvey.types";
-import { polygonOverlap } from "./boundaryGeometry";
-import { fieldMapStatus } from "./fieldMapStatus";
+import { polygonOverlap, type CrossCaseOverlapPair } from "./boundaryGeometry";
+import { fieldMapStatus, isAffectedAreaMeasured } from "./fieldMapStatus";
 
 const SAME_FIELD_OVERLAP_RATIO = 0.5;
 const SAME_CASE_OVERLAP_RATIO = 0.15;
@@ -197,5 +197,55 @@ export function summarizeCaseFieldMaps(
     pendingSync,
     confirmedCount: plots.filter((plot) => plot.status === "confirmed").length,
     waitingCount: plots.filter((plot) => plot.status === "waiting").length,
+  };
+}
+
+export interface FieldMapTriageSummary {
+  confirmedFieldCount: number;
+  confirmedAreaHa: number;
+  confirmedMeasuredDamageHa: number;
+  hasMeasuredDamage: boolean;
+  waitingCount: number;
+  overlapPairCount: number;
+  unlinkedCount: number;
+}
+
+export function summarizeFieldMapTriage(
+  features: readonly FieldSurveyBoundaryFeature[],
+  crossCaseOverlaps: readonly CrossCaseOverlapPair[],
+): FieldMapTriageSummary {
+  const groups = groupFieldSurveys(features);
+  let confirmedFieldCount = 0;
+  let confirmedAreaSqm = 0;
+  let confirmedMeasuredDamageSqm = 0;
+  let hasMeasuredDamage = false;
+
+  for (const group of groups) {
+    const rep = group[0];
+    if (!rep || fieldMapStatus(rep) !== "confirmed") continue;
+    confirmedFieldCount += 1;
+    confirmedAreaSqm += rep.properties.areaSqm;
+    if (isAffectedAreaMeasured(rep.properties.affectedAreaSqm, rep.properties.affectedAreaMeasurement)) {
+      hasMeasuredDamage = true;
+      confirmedMeasuredDamageSqm += rep.properties.affectedAreaSqm ?? 0;
+    }
+  }
+
+  let waitingCount = 0;
+  let unlinkedCount = 0;
+  for (const feature of features) {
+    const status = fieldMapStatus(feature);
+    if (status === "waiting") waitingCount += 1;
+    else if (status === "unlinked") unlinkedCount += 1;
+  }
+
+  return {
+    confirmedFieldCount,
+    confirmedAreaHa: confirmedAreaSqm / 10_000,
+    confirmedMeasuredDamageHa: confirmedMeasuredDamageSqm / 10_000,
+    hasMeasuredDamage,
+    waitingCount,
+    overlapPairCount: crossCaseOverlaps.length,
+    unlinkedCount,
   };
 }

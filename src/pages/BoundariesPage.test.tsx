@@ -11,7 +11,7 @@ import { FIELD_SURVEYS_MAX_LIMIT, type FieldSurveyBoundariesData, type FieldSurv
 import type { DiseaseReport } from "../domain/report.types";
 import { createReturnContext, readReturnContext, withReturnContext } from "../components/navigation/mapNavigationContext";
 import { useFieldSurveyById, useFieldSurveys, useFieldSurveysByIds } from "../hooks/fieldSurveys";
-import { useReport } from "../hooks/useReports";
+import { useReport, useReports, useUpdateReportAffectedFields } from "../hooks/useReports";
 import { BoundariesPage } from "./BoundariesPage";
 
 vi.mock("../hooks/fieldSurveys", () => ({
@@ -19,22 +19,32 @@ vi.mock("../hooks/fieldSurveys", () => ({
   useFieldSurveyById: vi.fn(),
   useFieldSurveysByIds: vi.fn(),
 }));
-vi.mock("../hooks/useReports", () => ({ useReport: vi.fn() }));
+vi.mock("../hooks/useReports", () => ({
+  useReport: vi.fn(),
+  useReports: vi.fn(),
+  useUpdateReportAffectedFields: vi.fn(),
+}));
 vi.mock("../components/boundaries/BoundariesMap", () => ({
   BoundariesMap: ({
     data,
     selectedBoundaryId,
+    hoveredBoundaryId = null,
     highlightedBoundaryIds = [],
     focusedCaseLocation = null,
-    returnContext,
+    showDamage = true,
+    showCasePins = true,
+    isolateSelected = false,
     onSelect,
     onClearSelection,
   }: {
     data: FieldSurveyBoundariesData;
     selectedBoundaryId: string | null;
+    hoveredBoundaryId?: string | null;
     highlightedBoundaryIds?: string[];
     focusedCaseLocation?: { longitude: number; latitude: number; referenceCode: string } | null;
-    returnContext?: { to: string; label: string };
+    showDamage?: boolean;
+    showCasePins?: boolean;
+    isolateSelected?: boolean;
     onSelect: (id: string, coordinates: [number, number]) => void;
     onClearSelection: () => void;
   }) => (
@@ -42,9 +52,12 @@ vi.mock("../components/boundaries/BoundariesMap", () => ({
       role="region"
       aria-label="Map provider boundary"
       data-map-feature-ids={data.features.map((f) => f.properties.id).join(",")}
+      data-hovered-id={hoveredBoundaryId ?? ""}
       data-highlighted-ids={highlightedBoundaryIds.join(",")}
       data-focused-location={focusedCaseLocation ? `${focusedCaseLocation.referenceCode}:${focusedCaseLocation.longitude},${focusedCaseLocation.latitude}` : ""}
-      data-return-context={returnContext ? JSON.stringify(returnContext) : ""}
+      data-show-damage={String(showDamage)}
+      data-show-case-pins={String(showCasePins)}
+      data-isolate-selected={String(isolateSelected)}
     >
       <output data-testid="map-selection">{selectedBoundaryId ?? "none"}</output>
       <button type="button" onClick={() => onSelect("123", [122.9505, 10.7005])}>Select boundary from map</button>
@@ -168,6 +181,18 @@ beforeEach(() => {
   vi.mocked(useFieldSurveyById).mockReturnValue(lookupResult(null));
   vi.mocked(useFieldSurveysByIds).mockReturnValue(lookupManyResult());
   vi.mocked(useReport).mockReturnValue(reportQueryResult(undefined));
+  vi.mocked(useReports).mockReturnValue({
+    data: { reports: [], meta: { currentPage: 1, from: null, lastPage: 1, perPage: 10, to: null, total: 0 } },
+    isPending: false,
+    isError: false,
+  } as never);
+  vi.mocked(useUpdateReportAffectedFields).mockReturnValue({
+    mutateAsync: vi.fn(),
+    reset: vi.fn(),
+    isPending: false,
+    isError: false,
+    error: null,
+  } as never);
 });
 
 describe("BoundariesPage", () => {
@@ -789,5 +814,115 @@ describe("BoundariesPage case-focused mode", () => {
     // The focused case's boundary leaves with the case.
     expect(screen.getByTestId("location")).not.toHaveTextContent("boundary=42");
     expect(screen.queryByRole("region", { name: "Focused case context" })).not.toBeInTheDocument();
+  });
+
+  it("renders clickable triage summary tiles, search filter, layer toggles, hover sync, and docked workbench", async () => {
+    const user = userEvent.setup();
+    const dataset: FieldSurveyBoundariesData = {
+      type: "FeatureCollection",
+      features: [
+        {
+          ...oneBoundary.features[0],
+          id: "101",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[[120.64, 14.09], [120.642, 14.09], [120.642, 14.0914], [120.64, 14.0914], [120.64, 14.09]]],
+          },
+          properties: {
+            ...oneBoundary.features[0].properties,
+            id: 101,
+            label: "Lot 7",
+            areaSqm: 14_000,
+            affectedAreaSqm: 2_520,
+            affectedAreaMeasurement: "measured",
+            cases: [{ uuid: "case-1", referenceCode: "CG-2026-0419", link: "confirmed" }],
+          },
+        },
+        {
+          ...oneBoundary.features[0],
+          id: "102",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[[120.6415, 14.0904], [120.6435, 14.0904], [120.6435, 14.0918], [120.6415, 14.0918], [120.6415, 14.0904]]],
+          },
+          properties: {
+            ...oneBoundary.features[0].properties,
+            id: 102,
+            label: "South Strip",
+            areaSqm: 11_000,
+            cases: [{ uuid: "case-2", referenceCode: "CG-2026-0420", link: "confirmed" }],
+          },
+        },
+        {
+          ...oneBoundary.features[0],
+          id: "103",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[[120.645, 14.09], [120.646, 14.09], [120.646, 14.091], [120.645, 14.091], [120.645, 14.09]]],
+          },
+          properties: {
+            ...oneBoundary.features[0].properties,
+            id: 103,
+            label: "Waiting Plot",
+            cases: [{ uuid: "case-3", referenceCode: "CG-2026-0421", link: "attached" }],
+          },
+        },
+        {
+          ...oneBoundary.features[0],
+          id: "104",
+          geometry: {
+            type: "Polygon",
+            coordinates: [[[120.648, 14.09], [120.649, 14.09], [120.649, 14.091], [120.648, 14.091], [120.648, 14.09]]],
+          },
+          properties: {
+            ...oneBoundary.features[0].properties,
+            id: 104,
+            label: "Unlinked Walk",
+            cases: [],
+          },
+        },
+      ],
+      metadata: { totalCount: 4, returnedCount: 4, limit: FIELD_SURVEYS_MAX_LIMIT, truncated: false, page: 1, pageCount: 1 },
+    };
+    vi.mocked(useFieldSurveys).mockReturnValue(queryResult(dataset));
+
+    renderPage();
+
+    const strip = screen.getByRole("list", { name: "Field map triage summary" });
+    expect(within(strip).getByRole("button", { name: /Confirmed fields/ })).toHaveTextContent("2");
+    expect(within(strip).getByRole("button", { name: /Confirmed fields/ })).toHaveTextContent("2.5 ha");
+    expect(within(strip).getByRole("button", { name: /Waiting for office/ })).toHaveTextContent("1");
+    expect(within(strip).getByRole("button", { name: /Overlaps to check/ })).toHaveTextContent("1");
+    expect(within(strip).getByRole("button", { name: /Not on a case/ })).toHaveTextContent("1");
+
+    // Clicking Waiting tile filters map & list to waiting surveys.
+    await user.click(within(strip).getByRole("button", { name: /Waiting for office/ }));
+    expect(screen.getByRole("region", { name: "Map provider boundary" })).toHaveAttribute("data-map-feature-ids", "103");
+
+    // Clicking Overlaps tile filters to the overlapping confirmed pair.
+    await user.click(within(strip).getByRole("button", { name: /Overlaps to check/ }));
+    expect(screen.getByRole("region", { name: "Map provider boundary" })).toHaveAttribute("data-map-feature-ids", "101,102");
+
+    // Search filters by plot label.
+    await user.type(screen.getByLabelText("Search"), "South");
+    expect(screen.getByRole("region", { name: "Map provider boundary" })).toHaveAttribute("data-map-feature-ids", "102");
+
+    // Hovering a table row syncs hoveredBoundaryId to BoundariesMap.
+    const rowButton = screen.getByRole("button", { name: /Show boundary 102/ });
+    await user.hover(rowButton);
+    expect(screen.getByRole("region", { name: "Map provider boundary" })).toHaveAttribute("data-hovered-id", "102");
+
+    // Selecting a plot opens the docked workbench beside the map.
+    await user.click(rowButton);
+    expect(screen.getByRole("complementary", { name: "South Strip" })).toBeInTheDocument();
+
+    // Map layer toggles pass through to BoundariesMap.
+    const mapRegion = screen.getByRole("region", { name: "Map provider boundary" });
+    await user.click(screen.getByRole("button", { name: "Damage patches" }));
+    expect(mapRegion).toHaveAttribute("data-show-damage", "false");
+    await user.click(screen.getByRole("button", { name: "Case GPS pins" }));
+    expect(mapRegion).toHaveAttribute("data-show-case-pins", "false");
+    await user.click(screen.getByRole("button", { name: "Isolate plot" }));
+    expect(mapRegion).toHaveAttribute("data-isolate-selected", "true");
   });
 });

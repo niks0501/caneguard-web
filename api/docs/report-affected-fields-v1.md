@@ -28,7 +28,9 @@ non-office identity returns **403**. The route has no separate rate limit.
 
 - `expected_version`: required integer of at least 0. It must equal the case
   `lock_version` read under a row lock; a mismatch returns **409** and writes
-  nothing, so a concurrent edit is never silently overwritten.
+  nothing, so a concurrent edit is never silently overwritten. If another
+  reviewer holds an active review claim on the case, the route returns **423**
+  before checking `expected_version` and writes nothing.
 - `affected_fields`: required array of at most 250 entries, each with
   `field_survey_id` and the optional, retired `loss_rate_percent`. It is a full replacement: omitted
   boundaries are unlinked and an empty array removes every link on this case
