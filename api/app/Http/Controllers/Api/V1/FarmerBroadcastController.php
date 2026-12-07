@@ -6,11 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\Advisory;
 use App\Models\FarmerAdvisoryBroadcast;
 use App\Models\User;
+use App\Services\BroadcastTranslator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 /**
  * Office side of barangay broadcasts: publish validated guidance to farmers,
@@ -86,6 +88,7 @@ class FarmerBroadcastController extends Controller
             'headline_en' => $broadcast->headline_en,
             'body_tl' => $broadcast->body_tl,
             'body_en' => $broadcast->body_en,
+            'machine_translated' => $broadcast->machine_translated,
             'barangays' => $broadcast->barangays,
             'published_at' => $broadcast->published_at->toISOString(),
             'expires_at' => $broadcast->expires_at->toISOString(),
@@ -126,6 +129,7 @@ class FarmerBroadcastController extends Controller
             'barangays' => ['sometimes', 'array', 'max:60'],
             'barangays.*' => ['string', 'distinct', Rule::in(LocationReferenceController::barangayScope())],
             'expires_in_days' => ['sometimes', 'integer', 'between:1,'.FarmerAdvisoryBroadcast::MAX_DAYS],
+            'machine_translated' => ['sometimes', 'nullable', 'string', Rule::in(['tl', 'en', 'both'])],
         ]);
         $all = $request->boolean('all_barangays');
         // Reach is always a deliberate choice: every barangay, or a named list.
@@ -145,6 +149,7 @@ class FarmerBroadcastController extends Controller
                 'headline_en' => trim($input['headline_en']),
                 'body_tl' => trim($input['body_tl']),
                 'body_en' => trim($input['body_en']),
+                'machine_translated' => $input['machine_translated'] ?? null,
                 'barangays' => $all ? null : array_values($input['barangays']),
                 'published_by_id' => $request->user()->id,
                 'published_at' => now(),
@@ -169,5 +174,47 @@ class FarmerBroadcastController extends Controller
         });
 
         return response()->json(['data' => $this->present($row->load('advisory'))]);
+    }
+
+    /** Translates a broadcast headline and body between English and Tagalog. */
+    public function translate(Request $request, BroadcastTranslator $translator): JsonResponse
+    {
+        $this->authorizeOffice($request);
+
+        if (! $translator->isEnabled()) {
+            return response()->json([
+                'code' => 'TRANSLATION_UNAVAILABLE',
+                'message' => 'Broadcast translation is not enabled.',
+            ], 503);
+        }
+
+        $input = $request->validate([
+            'source_lang' => ['required', 'string', Rule::in(['en', 'tl'])],
+            'target_lang' => ['required', 'string', Rule::in(['en', 'tl']), 'different:source_lang'],
+            'headline' => ['required', 'string', 'max:160', 'not_regex:/^\s*$/'],
+            'body' => ['required', 'string', 'max:2000', 'not_regex:/^\s*$/'],
+        ]);
+
+        try {
+            $translated = $translator->translate(
+                trim($input['headline']),
+                trim($input['body']),
+                $input['source_lang'],
+                $input['target_lang'],
+            );
+        } catch (RuntimeException) {
+            return response()->json([
+                'code' => 'TRANSLATION_UNAVAILABLE',
+                'message' => 'Translation service is unavailable. Please type the translation manually.',
+            ], 503);
+        }
+
+        return response()->json([
+            'data' => [
+                'headline' => $translated['headline'],
+                'body' => $translated['body'],
+                'target_lang' => $input['target_lang'],
+            ],
+        ]);
     }
 }

@@ -162,6 +162,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::prefix('/farmer-broadcasts')->middleware('farmer.feature:advisories')->group(function () {
             Route::get('/', [FarmerBroadcastController::class, 'index']);
             Route::post('/', [FarmerBroadcastController::class, 'store'])->middleware('throttle:20,1');
+            Route::post('/translate', [FarmerBroadcastController::class, 'translate'])->middleware('throttle:20,1');
             Route::post('/{broadcast}/retire', [FarmerBroadcastController::class, 'retire'])->whereUuid('broadcast')->middleware('throttle:20,1');
         });
         Route::get('/advisories', [AdvisoryController::class, 'index'])
