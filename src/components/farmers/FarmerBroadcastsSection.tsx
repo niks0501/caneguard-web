@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
+import { Languages } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError } from "../../api/ApiError";
 import { z } from "zod";
@@ -655,17 +656,22 @@ function PublishDialog({
 
         <div className="broadcast-bilingual-grid">
           <div className="broadcast-lang-column">
-            <div className="broadcast-field-header">
+            <div className="broadcast-lang-column__header">
               <h3 className="broadcast-lang-column__title">Tagalog (default on farmer phones)</h3>
               <Button
                 type="button"
                 variant="secondary"
+                className="broadcast-translate-btn"
                 disabled={pending || translatingLang !== null || !form.headline_en.trim() || !form.body_en.trim()}
                 onClick={() => { void handleTranslate("tl"); }}
               >
+                <Languages size={14} aria-hidden="true" />
                 {translatingLang === "tl" ? "Translating..." : "Translate from English"}
               </Button>
             </div>
+            {(machineTranslated === "tl" || machineTranslated === "both") ? (
+              <p className="broadcast-translate-badge">Auto-translated — review before publishing.</p>
+            ) : null}
             {tagalogStale ? (
               <div role="alert" className="settings-alert settings-alert--error broadcast-stale-tagalog">
                 <span>The advisory changed. This Tagalog may describe the previous one.</span>
@@ -711,17 +717,22 @@ function PublishDialog({
           </div>
 
           <div className="broadcast-lang-column">
-            <div className="broadcast-field-header">
+            <div className="broadcast-lang-column__header">
               <h3 className="broadcast-lang-column__title">English</h3>
               <Button
                 type="button"
                 variant="secondary"
+                className="broadcast-translate-btn"
                 disabled={pending || translatingLang !== null || !form.headline_tl.trim() || !form.body_tl.trim()}
                 onClick={() => { void handleTranslate("en"); }}
               >
+                <Languages size={14} aria-hidden="true" />
                 {translatingLang === "en" ? "Translating..." : "Translate from Tagalog"}
               </Button>
             </div>
+            {(machineTranslated === "en" || machineTranslated === "both") ? (
+              <p className="broadcast-translate-badge">Auto-translated — review before publishing.</p>
+            ) : null}
             <div className="broadcast-field-group">
               <div className="broadcast-field-header">
                 <label htmlFor="broadcast-headline-en">Headline (English)</label>
