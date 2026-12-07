@@ -7,9 +7,26 @@ const stops = [
   { selector: ".review-decision-flow", title: "Decide beside the evidence", body: "Choose an action, record your finding and confirm your decision here." },
 ];
 
+const cardWidthFor = () => Math.min(320, window.innerWidth - 32);
+const fitsRight = (rect: DOMRect) => rect.right + cardWidthFor() + 24 < window.innerWidth;
+const hasSideRoom = (rect: DOMRect) => fitsRight(rect) || rect.left - cardWidthFor() - 12 >= 16;
+
+// Beside the target when there is room; otherwise below it, above it, or pinned to the bottom.
+function placeCard(rect: DOMRect | null, height: number) {
+  const width = cardWidthFor();
+  if (!rect) return { width, left: 16, top: 16 };
+  const clampTop = (top: number) => Math.max(16, Math.min(top, window.innerHeight - height - 16));
+  if (hasSideRoom(rect)) return { width, left: fitsRight(rect) ? rect.right + 12 : rect.left - width - 12, top: clampTop(rect.top) };
+  const left = Math.max(16, Math.min(rect.left, window.innerWidth - width - 16));
+  const below = rect.bottom + 12;
+  const above = rect.top - 12 - height;
+  const top = below + height + 16 <= window.innerHeight ? below : above >= 16 ? above : window.innerHeight;
+  return { width, left, top: clampTop(top) };
+}
+
 export function CaseReviewTour({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
-  const [rect, setRect] = useState<DOMRect | null>(null);
+  const [{ rect, cardHeight }, setLayout] = useState<{ rect: DOMRect | null; cardHeight: number }>({ rect: null, cardHeight: 0 });
   const panel = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
@@ -27,15 +44,24 @@ export function CaseReviewTour({ onClose }: { onClose: () => void }) {
   }, []);
 
   useEffect(() => {
-    const measure = () => setRect(document.querySelector(stops[step].selector)?.getBoundingClientRect() ?? null);
-    const frame = requestAnimationFrame(measure);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
+    const target = () => document.querySelector(stops[step].selector);
+    const box = target()?.getBoundingClientRect();
+    if (box) {
+      const headerBottom = document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+      // Beside the card the top of the target is enough; stacked, the card has to fit under it.
+      const needed = hasSideRoom(box) ? box.top + 120 : box.bottom + (panel.current?.offsetHeight ?? 0) + 28;
+      if (box.top < headerBottom || needed > window.innerHeight) window.scrollBy({ top: box.top - headerBottom - 16 });
+    }
+    // The target can move without a scroll or resize event (the case header shrinks), so check each frame.
+    let last = "";
+    let frame = requestAnimationFrame(function track() {
+      const rect = target()?.getBoundingClientRect() ?? null;
+      const cardHeight = panel.current?.offsetHeight ?? 0;
+      const next = [rect?.left, rect?.top, rect?.width, rect?.height, cardHeight, window.innerWidth, window.innerHeight].join();
+      if (next !== last) { last = next; setLayout({ rect, cardHeight }); }
+      frame = requestAnimationFrame(track);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [step]);
 
   useEffect(() => {
@@ -58,11 +84,7 @@ export function CaseReviewTour({ onClose }: { onClose: () => void }) {
   }, []);
 
   const stop = stops[step];
-  const cardWidth = Math.min(320, window.innerWidth - 32);
-  const cardLeft = rect && rect.right + cardWidth + 24 < window.innerWidth
-    ? rect.right + 12
-    : rect ? Math.max(16, rect.left - cardWidth - 12) : 16;
-  const cardTop = rect ? Math.max(16, Math.min(rect.top, window.innerHeight - 260)) : 16;
+  const { width: cardWidth, left: cardLeft, top: cardTop } = placeCard(rect, cardHeight);
   return createPortal(<div className="case-tour" role="presentation">
     {rect ? <div className="case-tour__spotlight" aria-hidden="true" style={{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }} /> : <div className="case-tour__scrim" aria-hidden="true" />}
     <div className="case-tour__card" role="dialog" aria-modal="true" aria-labelledby="case-tour-title" tabIndex={-1} ref={panel} style={{ top: cardTop, left: cardLeft, width: cardWidth }}>
