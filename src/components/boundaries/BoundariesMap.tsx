@@ -575,13 +575,16 @@ export function BoundariesMap({
                   focusAfterOpen={false}
                   className="boundaries-map__hover-label"
                 >
-                  <strong>{fieldMapName(labelFeature)}</strong>
-                  <span>
-                    {labelCase
-                      ? `${labelCase.referenceCode}${labelMoreCases > 0 ? ` +${labelMoreCases}` : ""}`
-                      : "No linked case"}
-                  </span>
-                  <span>{FIELD_MAP_STATUS_LABEL[fieldMapStatus(labelFeature)]}</span>
+                  {/* react-map-gl wraps the children, so the rows need their own box. */}
+                  <div className="boundaries-map__hover-rows">
+                    <strong>{fieldMapName(labelFeature)}</strong>
+                    <span>
+                      {labelCase
+                        ? `${labelCase.referenceCode}${labelMoreCases > 0 ? ` +${labelMoreCases}` : ""}`
+                        : "No linked case"}
+                    </span>
+                    <span>{FIELD_MAP_STATUS_LABEL[fieldMapStatus(labelFeature)]}</span>
+                  </div>
                 </Popup>
               ) : null}
               {showCasePins && focusedCaseLocation ? (

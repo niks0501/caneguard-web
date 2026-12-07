@@ -158,25 +158,27 @@ export function BoundariesList({
                       <span className={`boundaries-list__status boundaries-list__status--${status}`}>
                         {FIELD_MAP_STATUS_LABEL[status]}
                       </span>
-                      {linkedCase ? (
-                        <Link
-                          className="table-action"
-                          to={routes.reportDetail(linkedCase.uuid)}
-                          state={caseReviewState(feature, linkedCase.uuid, fieldMapsUrl)}
-                        >
-                          Review {linkedCase.referenceCode}
-                        </Link>
-                      ) : null}
-                      {feature.properties.cases.length > 1 ? (
-                        <button
-                          type="button"
-                          className="table-action boundaries-list__more"
-                          aria-label={`Show all ${feature.properties.cases.length} linked cases for ${fieldMapName(feature)}`}
-                          onClick={() => onShowCases?.(id)}
-                        >
-                          +{feature.properties.cases.length - 1}
-                        </button>
-                      ) : null}
+                      <span className="boundaries-list__case-links">
+                        {linkedCase ? (
+                          <Link
+                            className="table-action"
+                            to={routes.reportDetail(linkedCase.uuid)}
+                            state={caseReviewState(feature, linkedCase.uuid, fieldMapsUrl)}
+                          >
+                            Review {linkedCase.referenceCode}
+                          </Link>
+                        ) : null}
+                        {feature.properties.cases.length > 1 ? (
+                          <button
+                            type="button"
+                            className="table-action boundaries-list__more"
+                            aria-label={`Show all ${feature.properties.cases.length} linked cases for ${fieldMapName(feature)}`}
+                            onClick={() => onShowCases?.(id)}
+                          >
+                            +{feature.properties.cases.length - 1}
+                          </button>
+                        ) : null}
+                      </span>
                     </td>
                     <td>{formatAreaHectares(feature.properties.areaSqm / 10_000)}</td>
                     <td>
