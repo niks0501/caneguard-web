@@ -312,7 +312,7 @@ describe("BoundariesMap", () => {
 
     expect(screen.getByRole("region", { name: "Map of recorded field maps" })).toHaveTextContent("Map unavailable.");
     const legend = screen.getByRole("group", { name: "Field map legend" });
-    for (const entry of ["Confirmed", "Waiting for office", "Not on a case", "Damage area", "Selected map"]) {
+    for (const entry of ["Confirmed", "Waiting for office", "Unlinked field map", "Damage area", "Selected map"]) {
       expect(within(legend).getByText(entry)).toBeInTheDocument();
     }
   });
