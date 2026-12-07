@@ -12122,7 +12122,7 @@ input[type="checkbox"] {
 .broadcast-translate-badge {
   margin: 0;
   font-size: var(--text-machine);
-  color: var(--color-text-muted);
+  color: var(--color-muted);
 }
 
 .broadcast-field-group {
