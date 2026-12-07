@@ -1,38 +1,90 @@
 import type { DiseaseReport } from "../../domain/report.types";
-import type { FieldSurveyBoundaryFeature } from "../../domain/fieldSurvey.types";
-import { boundaryCentroid, pointInBoundary } from "../reports/boundaryShape";
+import type { FieldSurveyBoundaryFeature, FieldSurveyPolygon } from "../../domain/fieldSurvey.types";
+import { polygonOverlap } from "./boundaryGeometry";
+import { fieldMapStatus } from "./fieldMapStatus";
 
-/** Group repeat surveys by reused outline or substantially overlapping redraw. */
+const SAME_FIELD_OVERLAP_RATIO = 0.5;
+const SAME_CASE_OVERLAP_RATIO = 0.15;
+
+function sharesAnyCase(a: FieldSurveyBoundaryFeature, b: FieldSurveyBoundaryFeature): boolean {
+  if (a.properties.cases.length === 0 || b.properties.cases.length === 0) return false;
+  const aCases = new Set(a.properties.cases.map((link) => link.uuid));
+  return b.properties.cases.some((link) => aCases.has(link.uuid));
+}
+
+function compareGroupMembersConfirmedFirst(
+  a: FieldSurveyBoundaryFeature,
+  b: FieldSurveyBoundaryFeature,
+): number {
+  const aConfirmed = fieldMapStatus(a) === "confirmed" ? 0 : 1;
+  const bConfirmed = fieldMapStatus(b) === "confirmed" ? 0 : 1;
+  if (aConfirmed !== bConfirmed) return aConfirmed - bConfirmed;
+  return comparePlotsNewestFirst(a.properties, b.properties);
+}
+
+/**
+ * Group repeat surveys by reused outline or symmetric polygon overlap,
+ * choosing the latest confirmed survey as group[0] (falling back to latest
+ * captured only when a group has no confirmed surveys).
+ */
 export function groupFieldSurveys(features: readonly FieldSurveyBoundaryFeature[]): FieldSurveyBoundaryFeature[][] {
   const sorted = [...features].sort((a, b) => comparePlotsNewestFirst(a.properties, b.properties));
   const parent = sorted.map((_, index) => index);
-  const root = (index: number): number => parent[index] === index ? index : root(parent[index]);
-  const bounds = (feature: FieldSurveyBoundaryFeature) => {
-    const points = feature.geometry.coordinates[0] ?? [];
-    if (!points.length) return null;
-    return [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
-      Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
-  };
+  const root = (index: number): number => (parent[index] === index ? index : root(parent[index]));
+
   for (let i = 0; i < sorted.length; i++) {
     for (let j = i + 1; j < sorted.length; j++) {
-      const newer = sorted[i], older = sorted[j];
-      const reused = newer.properties.outlineFromSurveyId === older.properties.id || older.properties.outlineFromSurveyId === newer.properties.id;
-      const a = bounds(newer), b = bounds(older), centre = boundaryCentroid(newer.geometry);
+      const newer = sorted[i];
+      const older = sorted[j];
+      const reused = newer.properties.outlineFromSurveyId === older.properties.id
+        || older.properties.outlineFromSurveyId === newer.properties.id;
       let redraw = false;
-      if (a && b && centre && pointInBoundary(older.geometry, centre)) {
-        const overlap = Math.max(0, Math.min(a[2], b[2]) - Math.max(a[0], b[0])) * Math.max(0, Math.min(a[3], b[3]) - Math.max(a[1], b[1]));
-        const smaller = Math.min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]));
-        redraw = smaller > 0 && overlap / smaller >= 0.6;
+      if (!reused) {
+        const overlap = polygonOverlap(newer.geometry, older.geometry);
+        if (overlap.intersects) {
+          const threshold = sharesAnyCase(newer, older) ? SAME_CASE_OVERLAP_RATIO : SAME_FIELD_OVERLAP_RATIO;
+          redraw = overlap.ratioOfSmaller >= threshold;
+        }
       }
       if (reused || redraw) parent[root(j)] = root(i);
     }
   }
+
   const groups = new Map<number, FieldSurveyBoundaryFeature[]>();
   sorted.forEach((feature, index) => {
     const key = root(index);
     groups.set(key, [...(groups.get(key) ?? []), feature]);
   });
-  return [...groups.values()];
+
+  return [...groups.values()].map((group) => [...group].sort(compareGroupMembersConfirmedFirst));
+}
+
+export interface PlotForSupersession {
+  id: number;
+  outlineFromSurveyId: number | null;
+  geometry?: FieldSurveyPolygon;
+}
+
+/**
+ * Under per-field cardinality, returns the IDs of existing confirmed plots on
+ * the same case that a newly confirmed plot supersedes (via outline lineage or
+ * polygon overlap), leaving separate non-overlapping parcels intact.
+ */
+export function supersededConfirmedIdsForNewPlot(
+  newPlot: PlotForSupersession,
+  existingConfirmed: readonly PlotForSupersession[],
+): Set<number> {
+  const superseded = new Set<number>();
+  for (const existing of existingConfirmed) {
+    if (existing.id === newPlot.id) continue;
+    const sameLineage = newPlot.outlineFromSurveyId === existing.id
+      || existing.outlineFromSurveyId === newPlot.id;
+    const overlap = polygonOverlap(newPlot.geometry, existing.geometry);
+    if (sameLineage || (overlap.intersects && overlap.ratioOfSmaller >= SAME_CASE_OVERLAP_RATIO)) {
+      superseded.add(existing.id);
+    }
+  }
+  return superseded;
 }
 
 export interface PlotChronologyItem {

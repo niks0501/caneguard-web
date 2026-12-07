@@ -69,7 +69,7 @@ const oneBoundary: FieldSurveyBoundariesData = {
       areaSource: "device_reported",
       affectedAreas: [],
       affectedAreaSqm: null,
-      cases: [],
+      cases: [{ uuid: "case-123", referenceCode: "CG-0123", link: "confirmed" }],
       inspector: { uuid: "inspector-1", name: "Maria Santos" },
     },
   }],
@@ -512,11 +512,23 @@ describe("BoundariesPage field map filters", () => {
     vi.mocked(useFieldSurveys).mockReturnValue(queryResult(twoInspectors()));
   });
 
-  it("narrows the list and the map by inspector and says how many of the loaded maps match", async () => {
+  it("defaults to confirmed plots on initial load and hides waiting/unlinked until switched", async () => {
     const user = userEvent.setup();
     renderPage();
 
-    expect(screen.getByText("2 loaded maps")).toBeInTheDocument();
+    expect(screen.getByLabelText("Status")).toHaveValue("confirmed");
+    expect(screen.getByText("1 of 2 loaded maps")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Maria Santos" })).toBeInTheDocument();
+    expect(screen.queryByRole("cell", { name: "Ben Cruz" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Status"), "all");
+    expect(screen.getByText("2 of 2 loaded maps")).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Ben Cruz" })).toBeInTheDocument();
+  });
+
+  it("narrows the list and the map by inspector and says how many of the loaded maps match", async () => {
+    const user = userEvent.setup();
+    renderPage("/monitoring?view=boundaries&fm_status=all");
 
     await user.selectOptions(screen.getByLabelText("Inspector"), "Ben Cruz");
 
@@ -529,22 +541,24 @@ describe("BoundariesPage field map filters", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.selectOptions(screen.getByLabelText("Status"), "confirmed");
+    await user.selectOptions(screen.getByLabelText("Status"), "unlinked");
 
     expect(screen.getByText("No field maps match these filters.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
-    expect(screen.getByText("2 loaded maps")).toBeInTheDocument();
+    expect(screen.getByLabelText("Status")).toHaveValue("confirmed");
+    expect(screen.getByText("1 of 2 loaded maps")).toBeInTheDocument();
   });
 
   it("keeps a map opened by number visible even when the filters would hide it", async () => {
     const user = userEvent.setup();
-    renderPage("/monitoring?view=boundaries&boundary=123");
+    renderPage("/monitoring?view=boundaries&boundary=124");
 
-    await user.selectOptions(screen.getByLabelText("Inspector"), "Ben Cruz");
-
-    expect(screen.getByTestId("map-selection")).toHaveTextContent("123");
-    // Ben's map matches the filter; Maria's is kept because it was opened by number.
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("124");
+    // Ben's waiting map (124) is kept visible because it was deep-linked by number, alongside Maria's confirmed map.
     expect(screen.getByRole("cell", { name: "Maria Santos" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Ben Cruz" })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Inspector"), "Maria Santos");
     expect(screen.getByRole("cell", { name: "Ben Cruz" })).toBeInTheDocument();
   });
 
@@ -557,22 +571,22 @@ describe("BoundariesPage field map filters", () => {
     expect(screen.getByLabelText("Measured")).toHaveValue("30");
     expect(screen.getByText("1 of 2 loaded maps")).toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText("Status"), "all");
+    await user.selectOptions(screen.getByLabelText("Status"), "confirmed");
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("fm_inspector=inspector-2"));
     expect(screen.getByTestId("location")).not.toHaveTextContent("fm_status=");
 
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/monitoring?view=boundaries"));
-    expect(screen.getByText("2 loaded maps")).toBeInTheDocument();
+    expect(screen.getByLabelText("Status")).toHaveValue("confirmed");
   });
 
   it("attaches returnContext state to outbound table case links", async () => {
     const user = userEvent.setup();
-    renderPage("/monitoring?view=boundaries&fm_inspector=inspector-2");
+    renderPage("/monitoring?view=boundaries&fm_inspector=inspector-2&fm_status=waiting");
 
     await user.click(screen.getByRole("link", { name: "Open CG-0009" }));
     await waitFor(() => {
-      expect(screen.getByTestId("destination")).toHaveTextContent("/reports/case-9|Field maps:/monitoring?view=boundaries&fm_inspector=inspector-2");
+      expect(screen.getByTestId("destination")).toHaveTextContent("/reports/case-9|Field maps:/monitoring?view=boundaries&fm_inspector=inspector-2&fm_status=waiting");
     });
   });
 });

@@ -12,6 +12,7 @@ import { useTheme } from "../../theme/useTheme";
 import { resolveBasemapStyle } from "../fieldValidation/localBasemap";
 import { createReturnContext, withReturnContext, type MapReturnContext } from "../navigation/mapNavigationContext";
 import { boundaryCentroid } from "../reports/boundaryShape";
+import { detectCrossCaseOverlaps } from "./boundaryGeometry";
 import { groupFieldSurveys, sortPlotsNewestFirst, supersedingPlotIds } from "./fieldMapFreshness";
 import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus, isAffectedAreaMeasured, percentAffected, type FieldMapStatus } from "./fieldMapStatus";
 
@@ -149,9 +150,28 @@ export function BoundariesMap({
   const basemapStyle = resolveBasemapStyle(env.mapTilerKey, import.meta.env.DEV, theme);
   const groups = useMemo(() => groupFieldSurveys(data.features), [data.features]);
   const visibleFeatures = useMemo(() => {
-    const extra = new Set([...highlightedBoundaryIds, selectedBoundaryId]);
-    return groups.flatMap((group) => group.filter((feature, index) => index === 0 || extra.has(String(feature.properties.id))));
-  }, [groups, highlightedBoundaryIds, selectedBoundaryId]);
+    return groups.flatMap((group) =>
+      group.filter((feature, index) => index === 0 || String(feature.properties.id) === selectedBoundaryId),
+    );
+  }, [groups, selectedBoundaryId]);
+  const crossCaseOverlaps = useMemo(
+    () => detectCrossCaseOverlaps(groups.map((group) => group[0])),
+    [groups],
+  );
+  const crossCaseOverlapData = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: crossCaseOverlaps.flatMap((pair) =>
+      pair.intersectionRings.map((ring, idx) => ({
+        type: "Feature" as const,
+        geometry: { type: "Polygon" as const, coordinates: [ring] },
+        properties: {
+          overlap_id: `${pair.first.properties.id}-${pair.second.properties.id}-${idx}`,
+          first_id: String(pair.first.properties.id),
+          second_id: String(pair.second.properties.id),
+        },
+      })),
+    ),
+  }), [crossCaseOverlaps]);
   const sourceData = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: visibleFeatures.map((feature) => ({ ...feature, properties: { boundary_id: String(feature.properties.id), status: fieldMapStatus(feature) } })),
@@ -182,14 +202,14 @@ export function BoundariesMap({
     const highlightedSet = new Set(highlightedBoundaryIds);
     return {
       type: "FeatureCollection" as const,
-      features: data.features
+      features: visibleFeatures
         .filter((feature) => {
           const id = String(feature.properties.id);
           return highlightedSet.has(id) && id !== selectedBoundaryId;
         })
         .map((feature) => ({ ...feature, properties: { boundary_id: String(feature.properties.id) } })),
     };
-  }, [data.features, highlightedBoundaryIds, selectedBoundaryId]);
+  }, [visibleFeatures, highlightedBoundaryIds, selectedBoundaryId]);
   const selectedFeature = selectedBoundaryId
     ? data.features.find((feature) => String(feature.properties.id) === selectedBoundaryId) ?? null
     : null;
@@ -360,7 +380,12 @@ export function BoundariesMap({
     <section className="validation-map-card boundaries-map-card" aria-labelledby="boundaries-map-heading">
       <div className="validation-map-card__heading">
         <h2 id="boundaries-map-heading">Field map</h2>
-        <span>{groups.length} fields · {data.features.length} surveys</span>
+        <span>
+          {groups.length} fields · {data.features.length} surveys
+          {crossCaseOverlaps.length > 0
+            ? ` · ${crossCaseOverlaps.length} ${crossCaseOverlaps.length === 1 ? "overlap" : "overlaps"}`
+            : ""}
+        </span>
       </div>
       <div className="validation-map boundaries-map" role="region" aria-label="Map of recorded field maps">
         {basemapStyle ? (
@@ -422,6 +447,20 @@ export function BoundariesMap({
                   type="line"
                   minzoom={14}
                   paint={{ "line-color": paint.boundaryDamage, "line-width": 1.5 }}
+                />
+              </Source>
+              <Source id="field-boundaries-cross-case-overlaps" type="geojson" data={crossCaseOverlapData}>
+                <Layer
+                  id="field-boundaries-cross-case-overlaps-fill"
+                  type="fill"
+                  minzoom={14}
+                  paint={{ "fill-color": paint.note, "fill-opacity": 0.28 }}
+                />
+                <Layer
+                  id="field-boundaries-cross-case-overlaps-line"
+                  type="line"
+                  minzoom={14}
+                  paint={{ "line-color": paint.note, "line-width": 2, "line-dasharray": [3, 2] }}
                 />
               </Source>
               <Source id="field-boundaries-highlighted" type="geojson" data={highlightedSource}>

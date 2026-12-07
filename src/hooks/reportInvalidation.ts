@@ -1,4 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
+import { fieldSurveysKeys } from "./fieldSurveys";
 import { fieldValidationKeys } from "./fieldValidationQueries";
 import { reportKeys } from "./reportQueries";
 import { analyticsKeys } from "./useAnalytics";
@@ -17,6 +18,7 @@ export function invalidateReportDependentQueries(
     queryClient.invalidateQueries({ queryKey: dashboardKeys.all }),
     queryClient.invalidateQueries({ queryKey: analyticsKeys.all }),
     queryClient.invalidateQueries({ queryKey: fieldValidationKeys.all }),
+    queryClient.invalidateQueries({ queryKey: fieldSurveysKeys.all }),
   ];
 
   if (reportId) {

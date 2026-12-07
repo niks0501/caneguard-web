@@ -31,6 +31,7 @@ export interface FieldMapFilters {
 }
 
 export const NO_FIELD_MAP_FILTERS: FieldMapFilters = { inspector: "all", status: "all", period: "all" };
+export const DEFAULT_FIELD_MAP_FILTERS: FieldMapFilters = { inspector: "all", status: "confirmed", period: "all" };
 
 export function fieldMapStatus(feature: FieldSurveyBoundaryFeature): FieldMapStatus {
   const { cases } = feature.properties;
@@ -98,7 +99,11 @@ export function filterFieldMaps(
 }
 
 export function fieldMapFiltersActive(filters: FieldMapFilters): boolean {
-  return filters.inspector !== "all" || filters.status !== "all" || filters.period !== "all";
+  return (
+    filters.inspector !== DEFAULT_FIELD_MAP_FILTERS.inspector
+    || filters.status !== DEFAULT_FIELD_MAP_FILTERS.status
+    || filters.period !== DEFAULT_FIELD_MAP_FILTERS.period
+  );
 }
 
 /** Inspectors present in the loaded maps, by name. */
