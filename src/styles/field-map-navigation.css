@@ -557,6 +557,7 @@
 .field-map-stage__list .boundaries-list__table {
   display: block;
   width: 100%;
+  min-width: 0;
 }
 
 .field-map-stage__list .boundaries-list__table thead {
