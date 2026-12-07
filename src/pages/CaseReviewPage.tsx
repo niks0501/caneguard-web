@@ -24,7 +24,7 @@ import { AerialCheckCard } from "../components/reports/AerialCheckCard";
 import { AffectedFieldLinkage } from "../components/reports/AffectedFieldLinkage";
 import { CollapsedTool, EvidenceTabs, type EvidenceTab } from "../components/reports/EvidenceTabs";
 import { FollowUpRoundsHistory } from "../components/reports/FollowUpRoundsHistory";
-import { ReviewDecisionForm } from "../components/reports/ReviewDecisionForm";
+import { ReviewDecisionForm, type ReviewDecisionHandle } from "../components/reports/ReviewDecisionForm";
 import { REVIEW_LOCKED_MESSAGE } from "../components/reports/reviewLock";
 import { ReviewHandoffPanel } from "../components/reports/ReviewHandoffPanel";
 import { BackLink } from "../components/layout/BackLink";
@@ -99,6 +99,7 @@ import {
 } from "../lib/formatters";
 import { env } from "../config/env";
 import { AuthContext } from "../auth/auth.context";
+import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { useReviewClaim } from "../hooks/useReviewClaim";
 
 type MetadataDraft = {
@@ -584,6 +585,10 @@ function CaseReviewContent() {
   const [historyEntry, setHistoryEntry] = useState<CaseHistoryEntry | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
   const [askReporterOpen, setAskReporterOpen] = useState(false);
+  const decisionRef = useRef<ReviewDecisionHandle>(null);
+  const online = useOnlineStatus();
+  const [reopening, setReopening] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
   const viewer = use(AuthContext)?.user;
   const [tourOpen, setTourOpen] = useState(() => viewer ? !hasSeenCaseReviewTour(viewer.uuid) : false);
@@ -1449,10 +1454,15 @@ function CaseReviewContent() {
       {workflowStatus === "resolved" ? (
         <ResolvedCaseSummary
           report={report}
-          onReopen={() => {
-            const form = document.getElementById("review-decision");
-            form?.scrollIntoView?.({ block: "start" });
-            (document.getElementById("reopen-case-button") ?? form)?.focus();
+          reopenDisabled={!online || reviewLocked || reopening}
+          reopenError={reopenError}
+          onReopen={async () => {
+            setReopening(true);
+            setReopenError(null);
+            const outcome = await decisionRef.current?.reopen();
+            setReopening(false);
+            if (outcome?.saved) setSaveNotice(`${report.referenceCode} - ${outcome.message}`);
+            else if (outcome) setReopenError(outcome.message);
           }}
         />
       ) : null}
@@ -1463,6 +1473,7 @@ function CaseReviewContent() {
 
 
         <ReviewDecisionForm
+          ref={decisionRef}
           key={report.uuid}
           report={report}
           locked={reviewLocked}
