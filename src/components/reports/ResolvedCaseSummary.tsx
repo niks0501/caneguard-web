@@ -9,7 +9,12 @@ import { roundsOf } from "./followUpRounds";
 
 const stamp = (value?: string | null) => (value ? formatDateTime(value) : "Time not recorded");
 
-export function ResolvedCaseSummary({ report, onReopen }: { report: DiseaseReport; onReopen: () => void }) {
+export function ResolvedCaseSummary({ report, onReopen, reopenDisabled = false, reopenError = null }: {
+  report: DiseaseReport;
+  onReopen: () => void;
+  reopenDisabled?: boolean;
+  reopenError?: string | null;
+}) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   // The current round may be the one that closed with the case, so the field check
   // comes from the last round whose visit actually came back, not from that round alone.
@@ -43,9 +48,10 @@ export function ResolvedCaseSummary({ report, onReopen }: { report: DiseaseRepor
         <div className="resolved-summary__actions">
           <Button type="button" variant="secondary" onClick={() => setTimelineOpen(true)}>Timeline</Button>
           <Button type="button" variant="secondary" icon={<Printer aria-hidden="true" />} onClick={() => window.print()}>Print</Button>
-          <Button type="button" icon={<RotateCcw aria-hidden="true" />} onClick={onReopen}>Reopen case</Button>
+          <Button type="button" icon={<RotateCcw aria-hidden="true" />} disabled={reopenDisabled} onClick={onReopen}>Reopen case</Button>
         </div>
       </div>
+      {reopenError ? <p role="alert" className="form-error">{reopenError}</p> : null}
       <Modal title="Case timeline" open={timelineOpen} onClose={() => setTimelineOpen(false)}>
       <ol className="resolved-summary__timeline" aria-label="Case timeline">
         {timeline.map((row) => (

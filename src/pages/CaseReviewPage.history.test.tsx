@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../api/ApiError";
 import { mapReportDetail } from "../data/api/mappers/report.mapper";
 import { reportDetailResponseSchema } from "../data/api/schemas/report.schema";
 import {
@@ -575,6 +576,68 @@ describe("CaseReviewPage", () => {
       expect(screen.getByRole("link", { name: /Back to Field maps/ })).toHaveAttribute(
         "href", "/monitoring?view=boundaries&barangay=Mabini",
       );
+    });
+  });
+
+  // Intent: "the Reopen Case button at the top of the case review page is not working" -
+  // it must reopen the case itself, keep history and drafts, and show its result.
+  describe("Reopen case in the Resolved banner", () => {
+    const closedReport = { ...report, lifecycle: { ...report.lifecycle!, caseState: "closed" as const } };
+    const bannerButton = () =>
+      within(screen.getByRole("region", { name: /Resolved/ })).getByRole("button", { name: "Reopen case" });
+    const arrange = (mutateAsync = vi.fn().mockResolvedValue(closedReport)) => {
+      vi.mocked(useReport).mockReturnValue(queryResult({ data: closedReport }));
+      vi.mocked(useUpdateReportReview).mockReturnValue(mutationResult({ mutateAsync }));
+      return mutateAsync;
+    };
+
+    it("saves only the reopen, once, and shows the receipt", async () => {
+      const user = userEvent.setup({ delay: null });
+      const mutateAsync = arrange();
+      renderPage();
+      await user.click(bannerButton());
+      expect(mutateAsync).toHaveBeenCalledTimes(1);
+      expect(mutateAsync).toHaveBeenCalledWith({ caseState: "open", expectedVersion: closedReport.reviewVersion });
+      expect(await screen.findByText(`${report.referenceCode} - Saved: Case reopened. The case is now open.`)).toBeInTheDocument();
+    });
+
+    it.each([
+      [423, "Another reviewer is reviewing this case. Nothing was saved."],
+      [500, "The case could not be reopened. Nothing was saved."],
+      [409, "This case changed since you opened it. Nothing was saved. Reload the page, then reopen it."],
+    ])("says why in the banner when the save fails with %i", async (status, message) => {
+      const user = userEvent.setup({ delay: null });
+      arrange(vi.fn().mockRejectedValue(new ApiError("refused", { status })));
+      renderPage();
+      await user.click(bannerButton());
+      expect(await within(screen.getByRole("region", { name: /Resolved/ })).findByRole("alert")).toHaveTextContent(message);
+    });
+
+    it("is disabled while offline", () => {
+      const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+      arrange();
+      renderPage();
+      expect(bannerButton()).toBeDisabled();
+      onLine.mockRestore();
+    });
+
+    it("is disabled while another reviewer holds the case", () => {
+      vi.mocked(useReviewClaim).mockReturnValue({ refused: true, takeOver: vi.fn(), release: vi.fn() });
+      arrange();
+      renderPage();
+      expect(bannerButton()).toBeDisabled();
+    });
+
+    it("leaves an unsent draft unsaved instead of showing it as confirmed", async () => {
+      const user = userEvent.setup({ delay: null });
+      arrange();
+      renderPage();
+      await user.click(screen.getByRole("radio", { name: "No Further Action" }));
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(screen.getByRole("button", { name: "Next" }));
+      await user.click(bannerButton());
+      await screen.findByText(/Saved: Case reopened/);
+      expect(screen.queryByText(/Review confirmed/)).not.toBeInTheDocument();
     });
   });
 });

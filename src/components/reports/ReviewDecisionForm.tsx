@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { CircleCheckBig, GitBranch, HandHelping, MapPinned, type LucideIcon } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ZodError } from "zod";
@@ -36,6 +36,13 @@ import { returnLinkLabel, reviewQueueContext } from "./reviewQueueContext";
 
 type NextAction = "field" | "support" | "close";
 
+/** What a reopen asked for from outside the form came to; null while another save is still running. */
+export type ReopenOutcome = { saved: boolean; message: string } | null;
+export type ReviewDecisionHandle = { reopen: () => Promise<ReopenOutcome> };
+
+const reopenFailed = "The case could not be reopened. Nothing was saved.";
+const reopenStale = "This case changed since you opened it. Nothing was saved. Reload the page, then reopen it.";
+
 /** A finished round's date is history, not a default for the next one. */
 const nextRoundDate = (source: DiseaseReport, date: string) => (source.lifecycle?.fieldValidationState === "completed" ? "" : date);
 type DecisionStep = "action" | "details" | "review";
@@ -62,7 +69,8 @@ const actions: { value: NextAction; label: string; consequence: string; icon: Lu
   { value: "close", icon: CircleCheckBig, label: "No Further Action", consequence: "The case is closed." },
 ];
 
-export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDuplicate, duplicateMatchCount = 0, duplicateBlockedMessage = null }: {
+export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onMarkDuplicate, duplicateMatchCount = 0, duplicateBlockedMessage = null }: {
+  ref?: Ref<ReviewDecisionHandle>;
   report: DiseaseReport;
   /** Another reviewer holds the case: keep the form visible but inert. */
   locked?: boolean;
@@ -436,8 +444,10 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
   }, [effectiveReport.reviewVersion, onRefresh]);
 
   // Reopening is its own decision: it needs no inspector and stays available after a completed visit.
-  const reopenCase = async () => {
-    if (!online || saving.current || mutation.isPending || conflict || expectedVersion === undefined) return;
+  const reopenCase = async (): Promise<ReopenOutcome> => {
+    if (saving.current || mutation.isPending) return null;
+    if (conflict) return { saved: false, message: reopenStale };
+    if (!online || expectedVersion === undefined) return { saved: false, message: reopenFailed };
     saving.current = true;
     setReopenError(null);
     try {
@@ -445,20 +455,28 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
       const nextVersion = updated?.reviewVersion ?? expectedVersion + 1;
       lastSelfWriteVersion.current = nextVersion;
       setExpectedVersion(nextVersion);
-      setReceipt("Saved: Case reopened. The case is now open.");
-      setDirty(false); setSaved(true);
+      const message = "Saved: Case reopened. The case is now open.";
+      setReceipt(message);
+      // An unsent draft stays unsaved; only a clean form reads as confirmed.
+      if (!dirty) setSaved(true);
       onRefresh();
+      return { saved: true, message };
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setStale(true);
         void loadLatestVersion();
-      } else {
-        setReopenError(error instanceof ApiError && error.status === 423
-          ? "Another reviewer is reviewing this case. Nothing was saved."
-          : "The case could not be reopened. Nothing was saved.");
+        return { saved: false, message: reopenStale };
       }
+      const message = error instanceof ApiError && error.status === 423
+        ? "Another reviewer is reviewing this case. Nothing was saved."
+        : reopenFailed;
+      setReopenError(message);
+      return { saved: false, message };
     } finally { saving.current = false; }
   };
+
+  // The Resolved banner at the top of the page reopens through this same save.
+  useImperativeHandle(ref, () => ({ reopen: reopenCase }));
 
   useEffect(() => {
     if (!conflict || !conflictLatest || conflictLoading || conflictError) return;
