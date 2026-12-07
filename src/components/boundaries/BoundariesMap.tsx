@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Layer, Map, Marker, NavigationControl, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
+import { Layer, Map, Marker, NavigationControl, Popup, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
 import "../../lib/mapLibreWorker";
 import type { FieldSurveyBoundariesData, FieldSurveyBoundaryFeature, FieldSurveyPosition } from "../../domain/fieldSurvey.types";
 import { formatAreaHectares } from "../../lib/formatters";
@@ -10,7 +10,7 @@ import { resolveBasemapStyle } from "../fieldValidation/localBasemap";
 import { boundaryCentroid } from "../reports/boundaryShape";
 import { detectCrossCaseOverlaps, polygonOverlap } from "./boundaryGeometry";
 import { groupFieldSurveys, sortPlotsNewestFirst } from "./fieldMapFreshness";
-import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus } from "./fieldMapStatus";
+import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus, primaryCase } from "./fieldMapStatus";
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -125,6 +125,7 @@ export function BoundariesMap({
   const [transientError, setTransientError] = useState(false);
   const [mapInstanceKey, setMapInstanceKey] = useState(0);
   const [zoom, setZoom] = useState<number>(OPERATING_AREA_VIEW.zoom);
+  const [pointedBoundaryId, setPointedBoundaryId] = useState<string | null>(null);
   const mapRef = useRef<MapRef | null>(null);
   const hasLoadedMap = useRef(false);
   const hasFittedInitialData = useRef(false);
@@ -248,6 +249,15 @@ export function BoundariesMap({
       : [],
   }), [hoveredFeature]);
 
+  // The label follows the pointer on the map, or the hovered or focused list row.
+  const labelId = pointedBoundaryId ?? hoveredBoundaryId;
+  const labelFeature = labelId
+    ? data.features.find((feature) => String(feature.properties.id) === labelId) ?? null
+    : null;
+  const labelCentre = labelFeature ? boundaryCentroid(labelFeature.geometry) : null;
+  const labelCase = labelFeature ? primaryCase(labelFeature) : null;
+  const labelMoreCases = labelFeature ? labelFeature.properties.cases.length - 1 : 0;
+
   const compareSource = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: compareFeature
@@ -349,6 +359,7 @@ export function BoundariesMap({
     lastFocusedLocation.current = null;
     mapRef.current = null;
     setZoom(OPERATING_AREA_VIEW.zoom);
+    setPointedBoundaryId(null);
     setTransientError(false);
     setProviderState("loading");
     setMapInstanceKey((key) => key + 1);
@@ -358,28 +369,17 @@ export function BoundariesMap({
     onClearSelection?.();
   };
 
-  const handleClick = (event: MapLayerMouseEvent) => {
-    const clickedIds = new Set<string>();
+  /** The newest survey of the field under the pointer. */
+  const boundaryIdAt = (event: MapLayerMouseEvent): string | null => {
+    const ids = new Set<string>();
     for (const item of event.features ?? []) {
       const rawId = item?.properties?.boundary_id;
       if (rawId !== undefined && rawId !== null) {
-        clickedIds.add(String(rawId));
+        ids.add(String(rawId));
       }
     }
-    const cluster = event.features?.find((item) => item.properties?.cluster_id !== undefined);
-    if (cluster) {
-      const source = mapRef.current?.getSource("field-boundaries-points") as { getClusterExpansionZoom: (id: number) => Promise<number> } | undefined;
-      const coordinates = cluster.geometry.type === "Point" ? cluster.geometry.coordinates as [number, number] : null;
-      if (source && coordinates) void source.getClusterExpansionZoom(Number(cluster.properties.cluster_id)).then((clusterZoom) => mapRef.current?.easeTo({ center: coordinates, zoom: clusterZoom }));
-      return;
-    }
-    if (clickedIds.size === 0) {
-      handleClear();
-      return;
-    }
-
-    const coordinates: FieldSurveyPosition = [event.lngLat.lng, event.lngLat.lat];
-    const matchingFeatures = groups.filter((group) => group.some((feature) => clickedIds.has(String(feature.properties.id)))).flat();
+    if (ids.size === 0) return null;
+    const matchingFeatures = groups.filter((group) => group.some((feature) => ids.has(String(feature.properties.id)))).flat();
     const sorted = sortPlotsNewestFirst(
       matchingFeatures.map((feature) => ({
         id: feature.properties.id,
@@ -387,9 +387,24 @@ export function BoundariesMap({
         outlineFromSurveyId: feature.properties.outlineFromSurveyId,
       })),
     );
+    return sorted[0] ? String(sorted[0].id) : [...ids][0];
+  };
 
-    const firstId = sorted[0] ? String(sorted[0].id) : [...clickedIds][0];
-    onSelect?.(firstId, coordinates);
+  const handleClick = (event: MapLayerMouseEvent) => {
+    const cluster = event.features?.find((item) => item.properties?.cluster_id !== undefined);
+    if (cluster) {
+      const source = mapRef.current?.getSource("field-boundaries-points") as { getClusterExpansionZoom: (id: number) => Promise<number> } | undefined;
+      const coordinates = cluster.geometry.type === "Point" ? cluster.geometry.coordinates as [number, number] : null;
+      if (source && coordinates) void source.getClusterExpansionZoom(Number(cluster.properties.cluster_id)).then((clusterZoom) => mapRef.current?.easeTo({ center: coordinates, zoom: clusterZoom }));
+      return;
+    }
+    const boundaryId = boundaryIdAt(event);
+    if (boundaryId === null) {
+      handleClear();
+      return;
+    }
+
+    onSelect?.(boundaryId, [event.lngLat.lng, event.lngLat.lat]);
   };
 
   return (
@@ -413,6 +428,9 @@ export function BoundariesMap({
               mapStyle={basemapStyle}
               interactiveLayerIds={["field-boundaries-fill", "field-boundaries-outline", "field-boundaries-outline-unlinked", "field-boundaries-damage-fill", "field-boundaries-clusters", "field-boundaries-dots"]}
               onClick={handleClick}
+              onMouseMove={(event) => setPointedBoundaryId(boundaryIdAt(event))}
+              onMouseOut={() => setPointedBoundaryId(null)}
+              cursor={pointedBoundaryId ? "pointer" : undefined}
               onLoad={handleMapLoad}
               onError={handleMapError}
               onSourceData={handleSourceData}
@@ -546,6 +564,26 @@ export function BoundariesMap({
                   paint={{ "line-color": paint.boundarySelected, "line-width": 3 }}
                 />
               </Source>
+              {labelFeature && labelCentre ? (
+                <Popup
+                  longitude={labelCentre.longitude}
+                  latitude={labelCentre.latitude}
+                  anchor="bottom"
+                  offset={12}
+                  closeButton={false}
+                  closeOnClick={false}
+                  focusAfterOpen={false}
+                  className="boundaries-map__hover-label"
+                >
+                  <strong>{fieldMapName(labelFeature)}</strong>
+                  <span>
+                    {labelCase
+                      ? `${labelCase.referenceCode}${labelMoreCases > 0 ? ` +${labelMoreCases}` : ""}`
+                      : "No linked case"}
+                  </span>
+                  <span>{FIELD_MAP_STATUS_LABEL[fieldMapStatus(labelFeature)]}</span>
+                </Popup>
+              ) : null}
               {showCasePins && focusedCaseLocation ? (
                 <Marker
                   longitude={focusedCaseLocation.longitude}
