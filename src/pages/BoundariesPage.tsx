@@ -515,6 +515,7 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
             >
               {selectedFeature ? (
                 <FieldMapWorkbench
+                  key={selectedFeature.properties.id}
                   feature={selectedFeature}
                   allFeatures={allWorkbenchFeatures}
                   groupMembers={selectedGroupMembers}

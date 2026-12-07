@@ -203,15 +203,17 @@ export function BoundariesMap({
   const damageData = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: showDamage
-      ? visibleFeatures.flatMap((feature) =>
-          feature.properties.affectedAreas.map((geometry) => ({
+      ? visibleFeatures.flatMap((feature) => {
+          const id = String(feature.properties.id);
+          const dimmed = isolateActive && id !== selectedBoundaryId && id !== compareId;
+          return feature.properties.affectedAreas.map((geometry) => ({
             type: "Feature" as const,
             geometry,
-            properties: { boundary_id: String(feature.properties.id) },
-          })),
-        )
+            properties: { boundary_id: id, dimmed },
+          }));
+        })
       : [],
-  }), [visibleFeatures, showDamage]);
+  }), [visibleFeatures, showDamage, isolateActive, selectedBoundaryId, compareId]);
 
   const highlightedSource = useMemo(() => {
     const highlightedSet = new Set(highlightedBoundaryIds);
@@ -469,13 +471,20 @@ export function BoundariesMap({
                   id="field-boundaries-damage-fill"
                   type="fill"
                   minzoom={14}
-                  paint={{ "fill-color": paint.boundaryDamage, "fill-opacity": 0.55 }}
+                  paint={{
+                    "fill-color": paint.boundaryDamage,
+                    "fill-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.08, 0.55],
+                  }}
                 />
                 <Layer
                   id="field-boundaries-damage-line"
                   type="line"
                   minzoom={14}
-                  paint={{ "line-color": paint.boundaryDamage, "line-width": 1.5 }}
+                  paint={{
+                    "line-color": paint.boundaryDamage,
+                    "line-width": 1.5,
+                    "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.2, 1],
+                  }}
                 />
               </Source>
               <Source id="field-boundaries-cross-case-overlaps" type="geojson" data={crossCaseOverlapData}>

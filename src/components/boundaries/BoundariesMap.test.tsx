@@ -168,7 +168,7 @@ describe("BoundariesMap", () => {
     render(<BoundariesMap data={data} />);
 
     expect(mapTestState.sources["field-boundaries-damage"].data?.features).toEqual([
-      { type: "Feature", geometry: damage, properties: { boundary_id: "123" } },
+      { type: "Feature", geometry: damage, properties: { boundary_id: "123", dimmed: false } },
     ]);
     expect(mapTestState.layers["field-boundaries-damage-fill"]).toMatchObject({
       type: "fill",
@@ -218,7 +218,7 @@ describe("BoundariesMap", () => {
       properties: {
         ...data.features[0].properties,
         id: 125,
-        affectedAreas: [],
+        affectedAreas: [damage],
         cases: [{ uuid: "case-2", referenceCode: "CG-2", link: "confirmed" }],
       },
     });
@@ -255,7 +255,10 @@ describe("BoundariesMap", () => {
         isolateSelected
       />,
     );
-    expect(mapTestState.sources["field-boundaries-damage"].data?.features).toHaveLength(1);
+    expect(mapTestState.sources["field-boundaries-damage"].data?.features).toHaveLength(2);
+    const damageFeatures = mapTestState.sources["field-boundaries-damage"].data?.features as Array<{ properties: { boundary_id: string; dimmed: boolean } }>;
+    expect(damageFeatures.find((f) => f.properties.boundary_id === "123")?.properties.dimmed).toBe(false);
+    expect(damageFeatures.find((f) => f.properties.boundary_id === "125")?.properties.dimmed).toBe(true);
     expect(screen.getByLabelText("Case location CG-1")).toBeInTheDocument();
     const baseFeatures = mapTestState.sources["field-boundaries"].data?.features as Array<{ properties: { boundary_id: string; dimmed: boolean } }>;
     expect(baseFeatures.find((f) => f.properties.boundary_id === "123")?.properties.dimmed).toBe(false);

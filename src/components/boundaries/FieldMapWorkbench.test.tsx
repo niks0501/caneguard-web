@@ -411,4 +411,268 @@ describe("FieldMapWorkbench", () => {
     expect(resetMutation).toHaveBeenCalled();
     expect(refetchReport).toHaveBeenCalled();
   });
+
+  it("distinguishes unmeasured plot-only maps from confirmed zero and preserves 40 m² and <0.01% precision", () => {
+    const plotOnly = makeFeature({
+      id: 101,
+      areaSqm: 12_000,
+      affectedAreaSqm: 0,
+      affectedAreaMeasurement: "not_measured",
+    });
+    const { rerender } = render(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={plotOnly}
+          allFeatures={[plotOnly]}
+          groupMembers={[plotOnly]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={vi.fn()}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const panel = screen.getByRole("complementary", { name: "Lot 7" });
+    expect(within(panel).getByText("1.2 ha")).toBeInTheDocument();
+    expect(within(panel).getByText("Not measured")).toBeInTheDocument();
+    expect(within(panel).queryByText("0%")).not.toBeInTheDocument();
+    expect(within(panel).queryByText("0 ha")).not.toBeInTheDocument();
+
+    const confirmedZero = makeFeature({
+      id: 101,
+      areaSqm: 12_000,
+      affectedAreaSqm: 0,
+      affectedAreaMeasurement: "measured",
+    });
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={confirmedZero}
+          allFeatures={[confirmedZero]}
+          groupMembers={[confirmedZero]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={vi.fn()}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(within(panel).getByText("0 ha (none found) · 0%")).toBeInTheDocument();
+
+    const smallPatch = makeFeature({
+      id: 101,
+      areaSqm: 100_000,
+      affectedAreaSqm: 40,
+      affectedAreaMeasurement: "measured",
+    });
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={smallPatch}
+          allFeatures={[smallPatch]}
+          groupMembers={[smallPatch]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={vi.fn()}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(within(panel).getByText("0.004 ha")).toBeInTheDocument();
+    expect(within(panel).getByText("0.04%")).toBeInTheDocument();
+
+    const tinyPatch = makeFeature({
+      id: 101,
+      areaSqm: 100_000,
+      affectedAreaSqm: 1,
+      affectedAreaMeasurement: "measured",
+    });
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={tinyPatch}
+          allFeatures={[tinyPatch]}
+          groupMembers={[tinyPatch]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={vi.fn()}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(within(panel).getByText("<0.01%")).toBeInTheDocument();
+
+    const standard = makeFeature({
+      id: 101,
+      areaSqm: 12_000,
+      affectedAreaSqm: 3_000,
+      affectedAreaMeasurement: "measured",
+    });
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={standard}
+          allFeatures={[standard]}
+          groupMembers={[standard]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={vi.fn()}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(within(panel).getByText("1.2 ha")).toBeInTheDocument();
+    expect(within(panel).getByText("0.3 ha")).toBeInTheDocument();
+    expect(within(panel).getByText("25%")).toBeInTheDocument();
+  });
+
+  it("switches versions via survey history pills newest-first", async () => {
+    const user = userEvent.setup();
+    const oldest = makeFeature({ id: 101, label: "Oldest Plot", capturedAt: "2026-09-20T01:00:00Z" });
+    const middle = makeFeature({ id: 102, label: null, capturedAt: "2026-10-04T02:30:00Z", cases: [] });
+    const newest = makeFeature({
+      id: 103,
+      label: "Newer Plot",
+      capturedAt: "2026-10-06T03:00:00Z",
+      cases: [{ uuid: "case-1", referenceCode: "CG-2026-0419", link: "attached" }],
+    });
+    const onSelectBoundary = vi.fn();
+
+    render(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={newest}
+          allFeatures={[oldest, middle, newest]}
+          groupMembers={[oldest, middle, newest]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={onSelectBoundary}
+          onChangeCompareTarget={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    const history = screen.getByRole("group", { name: "Survey history" });
+    expect(within(history).getByText("3 surveys (newest first)")).toBeInTheDocument();
+    const pills = within(history).getAllByRole("button");
+    expect(pills).toHaveLength(3);
+    expect(pills[0]).toHaveTextContent("Newer Plot");
+    expect(pills[0]).toHaveTextContent("Latest");
+    expect(pills[1]).toHaveTextContent("Map 102");
+    expect(pills[2]).toHaveTextContent("Oldest Plot");
+
+    await user.click(pills[2]);
+    expect(onSelectBoundary).toHaveBeenCalledWith("101");
+  });
+
+  it("handles cross-case overlap Compare and Inspect actions, offline state, 423 mutation errors, and case-load failures", async () => {
+    const user = userEvent.setup();
+    const plotA = makeFeature({ id: 101, label: "Lot 7" });
+    const plotB = makeFeature({
+      id: 103,
+      label: "South Strip",
+      cases: [{ uuid: "case-2", referenceCode: "CG-2026-0420", link: "confirmed" }],
+    }, squareB);
+    const onSelectBoundary = vi.fn();
+    const onChangeCompareTarget = vi.fn();
+
+    vi.mocked(useOnlineStatus).mockReturnValue(false);
+    vi.mocked(useUpdateReportAffectedFields).mockReturnValue({
+      mutateAsync,
+      reset: resetMutation,
+      isPending: false,
+      isError: true,
+      error: new ApiError("Locked", { status: 423 }),
+    } as never);
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={plotA}
+          allFeatures={[plotA, plotB]}
+          groupMembers={[plotA]}
+          crossCaseOverlaps={[{ first: plotA, second: plotB, ratioOfSmaller: 0.35, intersectionRings: [] }]}
+          compareTargetId={null}
+          onSelectBoundary={onSelectBoundary}
+          onChangeCompareTarget={onChangeCompareTarget}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("Cross-case overlap detected")).toBeInTheDocument();
+    expect(screen.getByText(/South Strip \(CG-2026-0420\) · 35% overlap/)).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "Compare" })[0]);
+    expect(onChangeCompareTarget).toHaveBeenCalledWith("103");
+    await user.click(screen.getByRole("button", { name: "Inspect" }));
+    expect(onSelectBoundary).toHaveBeenCalledWith("103");
+
+    expect(screen.getByText("You are offline. Reconnect to save field map changes.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove from case" })).toBeDisabled();
+    expect(screen.getByText(REVIEW_LOCKED_MESSAGE)).toBeInTheDocument();
+
+    // Case-load error surfaces retry control instead of silently disabling buttons.
+    vi.mocked(useOnlineStatus).mockReturnValue(true);
+    vi.mocked(useUpdateReportAffectedFields).mockReturnValue({
+      mutateAsync,
+      reset: resetMutation,
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+    vi.mocked(useReport).mockReturnValue({
+      data: undefined,
+      isPending: false,
+      isError: true,
+      refetch: refetchReport,
+    } as never);
+
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={plotA}
+          allFeatures={[plotA]}
+          groupMembers={[plotA]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={onSelectBoundary}
+          onChangeCompareTarget={onChangeCompareTarget}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Case details could not be loaded right now.");
+    await user.click(screen.getByRole("button", { name: "Retry case" }));
+    expect(refetchReport).toHaveBeenCalled();
+
+    // Missing reviewVersion shows explicit refresh notice.
+    vi.mocked(useReport).mockReturnValue({
+      data: makeReport({ reviewVersion: undefined }),
+      isPending: false,
+      isError: false,
+      refetch: refetchReport,
+    } as never);
+    rerender(
+      <MemoryRouter>
+        <FieldMapWorkbench
+          feature={plotA}
+          allFeatures={[plotA]}
+          groupMembers={[plotA]}
+          crossCaseOverlaps={[]}
+          compareTargetId={null}
+          onSelectBoundary={onSelectBoundary}
+          onChangeCompareTarget={onChangeCompareTarget}
+          onClose={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Refresh this case before changing its field map.");
+  });
 });

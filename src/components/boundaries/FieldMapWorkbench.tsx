@@ -95,7 +95,7 @@ export function FieldMapWorkbench({
   const [linkPickerOpen, setLinkPickerOpen] = useState(false);
   const [caseSearch, setCaseSearch] = useState("");
   const [pickedCaseUuid, setPickedCaseUuid] = useState<string>("");
-  const [savedNotice, setSavedNotice] = useState<{ featureId: number; text: string } | null>(null);
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
 
   const status = fieldMapStatus(feature);
   const linkedCase = primaryCase(feature);
@@ -244,8 +244,9 @@ export function FieldMapWorkbench({
   const reviewClaimedByOther = Boolean(activeReport?.reviewClaim && !activeReport.reviewClaim.heldByMe);
   const staleVersion = updateMutation.error instanceof ApiError && updateMutation.error.status === 409;
   const reviewLocked = updateMutation.error instanceof ApiError && updateMutation.error.status === 423;
-  const actionDisabled = updateMutation.isPending || !online || !activeReport || activeReport.reviewVersion === undefined || reviewClaimedByOther;
-  const activeNotice = savedNotice?.featureId === feature.properties.id ? savedNotice.text : null;
+  const caseLoadError = Boolean(targetCaseUuid) && reportQuery.isError && !activeReport;
+  const missingReviewVersion = Boolean(activeReport) && activeReport?.reviewVersion === undefined;
+  const actionDisabled = updateMutation.isPending || !online || !activeReport || missingReviewVersion || reviewClaimedByOther;
 
   const runMutation = async (nextIds: number[], notice: string) => {
     if (!activeReport || activeReport.reviewVersion === undefined) return;
@@ -255,7 +256,7 @@ export function FieldMapWorkbench({
         expectedVersion: activeReport.reviewVersion,
         affectedFields: nextIds.map((fieldSurveyId) => ({ fieldSurveyId })),
       });
-      setSavedNotice({ featureId: feature.properties.id, text: notice });
+      setSavedNotice(notice);
       setLinkPickerOpen(false);
       setPickedCaseUuid("");
     } catch {
@@ -570,6 +571,34 @@ export function FieldMapWorkbench({
           </p>
         ) : null}
 
+        {caseLoadError ? (
+          <div className="field-map-workbench__error" role="alert">
+            <p>Case details could not be loaded right now. Retry before changing its field map.</p>
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<RefreshCw aria-hidden="true" />}
+              onClick={() => void reportQuery.refetch()}
+            >
+              Retry case
+            </Button>
+          </div>
+        ) : null}
+
+        {missingReviewVersion ? (
+          <div className="field-map-workbench__error" role="alert">
+            <p>Refresh this case before changing its field map.</p>
+            <Button
+              type="button"
+              variant="secondary"
+              icon={<RefreshCw aria-hidden="true" />}
+              onClick={() => void handleRefreshCase()}
+            >
+              Refresh case
+            </Button>
+          </div>
+        ) : null}
+
         {updateMutation.isError ? (
           <div className="field-map-workbench__error" role="alert">
             <p>{mutationErrorMessage(updateMutation.error)}</p>
@@ -586,8 +615,8 @@ export function FieldMapWorkbench({
           </div>
         ) : null}
 
-        {activeNotice ? (
-          <p className="success-banner" role="status">{activeNotice}</p>
+        {savedNotice ? (
+          <p className="success-banner" role="status">{savedNotice}</p>
         ) : null}
       </section>
 

@@ -5,6 +5,7 @@ import {
   latestPlotId,
   sortPlotsNewestFirst,
   summarizeCaseFieldMaps,
+  summarizeFieldMapTriage,
   supersededConfirmedIdsForNewPlot,
   supersedingPlotIds,
 } from "./fieldMapFreshness";
@@ -130,5 +131,72 @@ describe("summarizeCaseFieldMaps", () => {
     const waiting = plot(5, "2026-02-01T00:00:00Z");
     const s = summarizeCaseFieldMaps({ inspectorAttachment: { clientUuid: "c", arrived: true, confirmed: false, boundary: waiting } });
     expect(s).toMatchObject({ primaryBoundaryId: 5, newerWaitingPlot: null, state: "ready" });
+  });
+
+  it("deduplicates multi-version confirmed fields and sums only latest confirmed hectares in summarizeFieldMapTriage", () => {
+    const poly = {
+      type: "Polygon" as const,
+      coordinates: [[[120.64, 14.09], [120.642, 14.09], [120.642, 14.0914], [120.64, 14.0914], [120.64, 14.09]]] as [number, number][][],
+    };
+    const v1 = {
+      type: "Feature" as const,
+      id: "1",
+      geometry: poly,
+      properties: {
+        id: 1,
+        capturedAt: "2026-10-01T00:00:00Z",
+        areaSqm: 10_000,
+        areaSource: "device_reported" as const,
+        affectedAreas: [],
+        affectedAreaSqm: 2_000,
+        affectedAreaMeasurement: "measured" as const,
+        cases: [{ uuid: "c1", referenceCode: "CG-1", link: "confirmed" as const }],
+        inspector: { uuid: "i1", name: "Ana" },
+      },
+    };
+    const v2Confirmed = {
+      ...v1,
+      id: "2",
+      properties: {
+        ...v1.properties,
+        id: 2,
+        outlineFromSurveyId: 1,
+        capturedAt: "2026-10-03T00:00:00Z",
+        areaSqm: 15_000,
+        affectedAreaSqm: 3_000,
+      },
+    };
+    const v3Waiting = {
+      ...v1,
+      id: "3",
+      properties: {
+        ...v1.properties,
+        id: 3,
+        outlineFromSurveyId: 2,
+        capturedAt: "2026-10-05T00:00:00Z",
+        areaSqm: 18_000,
+        cases: [{ uuid: "c1", referenceCode: "CG-1", link: "attached" as const }],
+      },
+    };
+    const unlinked = {
+      ...v1,
+      id: "4",
+      geometry: {
+        type: "Polygon" as const,
+        coordinates: [[[120.66, 14.09], [120.662, 14.09], [120.662, 14.0914], [120.66, 14.0914], [120.66, 14.09]]] as [number, number][][],
+      },
+      properties: { ...v1.properties, id: 4, cases: [] },
+    };
+
+    const summary = summarizeFieldMapTriage([v1, v2Confirmed, v3Waiting, unlinked], []);
+    expect(summary).toEqual({
+      confirmedFieldCount: 1,
+      confirmedAreaHa: 1.5,
+      confirmedMeasuredDamageHa: 0.3,
+      hasMeasuredDamage: true,
+      waitingCount: 1,
+      overlapPairCount: 0,
+      unlinkedCount: 1,
+    });
   });
 });

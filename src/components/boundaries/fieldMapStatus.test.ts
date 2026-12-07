@@ -6,6 +6,7 @@ import {
   fieldMapStatus,
   filterFieldMaps,
   isAffectedAreaMeasured,
+  matchesFieldMapSearch,
   NO_FIELD_MAP_FILTERS,
   percentAffected,
   primaryCase,
@@ -96,5 +97,17 @@ describe("field map status", () => {
   it("lists each inspector once, by name", () => {
     const features = [feature(1, [], { inspector: "Ben" }), feature(2, [], { inspector: "Ana" }), feature(3, [], { inspector: "Ben" })];
     expect(fieldMapInspectors(features).map((entry) => entry.name)).toEqual(["Ana", "Ben"]);
+  });
+
+  it("matches search across plot label, case ref, boundary ID, and inspector name", () => {
+    const f = feature(42, [confirmed], { inspector: "Maria Santos" });
+    f.properties.label = "North Lot";
+    expect(matchesFieldMapSearch(f, undefined)).toBe(true);
+    expect(matchesFieldMapSearch(f, "north")).toBe(true);
+    expect(matchesFieldMapSearch(f, "cg-0001")).toBe(true);
+    expect(matchesFieldMapSearch(f, "map 42")).toBe(true);
+    expect(matchesFieldMapSearch(f, "42")).toBe(true);
+    expect(matchesFieldMapSearch(f, "santos")).toBe(true);
+    expect(matchesFieldMapSearch(f, "unmatched")).toBe(false);
   });
 });
