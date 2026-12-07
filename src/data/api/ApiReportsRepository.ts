@@ -267,6 +267,12 @@ export class ApiReportsRepository implements ReportsRepository {
     );
   }
 
+  async setPossibleMatchDismissed(reportId: string, candidateId: string, dismissed: boolean): Promise<void> {
+    const url = `/api/v1/reports/${encodeURIComponent(reportId)}/possible-matches/${encodeURIComponent(candidateId)}/dismiss`;
+    if (dismissed) await this.client.post(url);
+    else await this.client.delete(url);
+  }
+
   async updateReview(
     reportId: string,
     input: ReportReviewInput,
@@ -563,6 +569,7 @@ export class ApiReportsRepository implements ReportsRepository {
         data: {
           reason: input.reason?.trim() || undefined,
           expected_version: input.expectedVersion,
+          reopen: input.reopen,
         },
       },
     );

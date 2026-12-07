@@ -25,6 +25,7 @@ import {
   caseReadsInFlight,
   caseReadsStartedCount,
   monthlySummaryQueryOptions,
+  isCaseDetailQuery,
   possibleRecentMatchesQueryOptions,
   reportKeys,
   reportQueryOptions,
@@ -148,6 +149,7 @@ export function useOpenCase(reportId: string) {
 function useReportMutation<TInput>(
   reportId: string,
   mutationFn: (input: TInput) => Promise<DiseaseReport>,
+  refreshLinkedCases = false,
 ) {
   const queryClient = useQueryClient();
 
@@ -168,13 +170,28 @@ function useReportMutation<TInput>(
       } else {
         queryClient.setQueryData<DiseaseReport>(reportKeys.detail(reportId), report);
       }
-      return invalidateReportDependentQueries(queryClient, { reportId });
+      await invalidateReportDependentQueries(queryClient, { reportId });
+      // Linking changes the original's detail as well as the duplicate's.
+      // Unlinking removes the original ID from the response, so invalidate all
+      // cached case details in both directions rather than guessing that ID.
+      if (refreshLinkedCases) {
+        await queryClient.invalidateQueries({ queryKey: reportKeys.details(), predicate: isCaseDetailQuery });
+      }
     },
   });
 }
 
 export function usePossibleRecentMatches(reportId: string) {
   return useQuery(possibleRecentMatchesQueryOptions(reportId));
+}
+
+export function useSetPossibleMatchDismissed(reportId: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ candidateId, dismissed }: { candidateId: string; dismissed: boolean }) =>
+      reportsRepository.setPossibleMatchDismissed(reportId, candidateId, dismissed),
+    onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
+  });
 }
 
 export function useUpdateReportReview(reportId: string) {
@@ -217,6 +234,7 @@ export function useLinkDuplicateReport(reportId: string) {
   return useReportMutation<DuplicateLinkInput>(
     reportId,
     (input) => reportsRepository.linkDuplicate(reportId, input),
+    true,
   );
 }
 
@@ -224,6 +242,7 @@ export function useUnlinkDuplicateReport(reportId: string) {
   return useReportMutation<DuplicateUnlinkInput>(
     reportId,
     (input) => reportsRepository.unlinkDuplicate(reportId, input),
+    true,
   );
 }
 

@@ -35,6 +35,7 @@ class LinkDuplicateReportRequest extends ApiFormRequest
             'close_duplicate' => $this->isMethod('delete')
                 ? ['prohibited']
                 : ['sometimes', 'boolean'],
+            'reopen' => $this->isMethod('delete') ? ['sometimes', 'boolean'] : ['prohibited'],
             'expected_version' => ['required', 'integer', 'min:0'],
         ];
     }

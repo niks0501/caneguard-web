@@ -42,6 +42,7 @@ class LinkDuplicateReportController extends Controller
             $report,
             (int) $data['expected_version'],
             $data['reason'] ?? null,
+            (bool) ($data['reopen'] ?? false),
         );
 
         return $this->resource($unlinked);
@@ -54,6 +55,8 @@ class LinkDuplicateReportController extends Controller
             'reviewer',
             'advisory',
             'canonicalReport',
+            'duplicateReports.reporter',
+            'duplicateReports.audits.actor',
             'fieldValidationAssignment.assignee',
             'fieldValidationAssignment.assignedBy',
             'fieldValidationAssignment.completion',

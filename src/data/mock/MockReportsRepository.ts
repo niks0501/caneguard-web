@@ -148,6 +148,9 @@ function mockPossibleMatch(candidate: DiseaseReport, distanceMeters: number): Po
     farmerOrFarmOwnerName: candidate.farmerOrFarmOwnerName ?? null,
     submittedByName: candidate.submittedByName,
     workflowStatus: deriveWorkflowStatus(candidate),
+    version: candidate.reviewVersion,
+    linkBlockedReason: duplicateLinkBlockedReason(candidate),
+    fieldNotes: candidate.fieldNotes,
     imageUrl: candidate.imageStatus === "available" ? candidate.imageUrl ?? null : null,
     imageStatus: candidate.imageStatus === "available" ? "available" : "missing",
   };
@@ -168,6 +171,16 @@ const mockFarmerTokens = (value: string) =>
 
 export class MockReportsRepository implements ReportsRepository {
   private reports = mockReportStore;
+  private dismissedPairs = new Set<string>(this.readDismissedPairs());
+
+  private readDismissedPairs(): string[] {
+    try {
+      const value: unknown = JSON.parse(localStorage.getItem("caneguard.mock.dismissed-pairs") ?? "[]");
+      return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+    } catch {
+      return [];
+    }
+  }
   private advisories: MockAdvisory[] = seededAdvisories.map((advisory) => ({ ...advisory }));
   private usedAdvisoryUuids = new Set(seededUsedAdvisoryUuids);
 
@@ -422,7 +435,18 @@ export class MockReportsRepository implements ReportsRepository {
 
   async getReportById(reportId: string): Promise<DiseaseReport | null> {
     const report = this.reports.find((item) => item.uuid === reportId);
-    return report ? cloneMockReport(report) : null;
+    if (!report) return null;
+    const copy = cloneMockReport(report);
+    const linked = this.reports.filter((item) => item.canonicalLinkage?.canonicalCase?.uuid === reportId);
+    if (linked.length && !copy.canonicalLinkage) copy.canonicalLinkage = { isDuplicate: false, canonicalCase: null, linkedBy: null };
+    if (copy.canonicalLinkage) copy.canonicalLinkage.linkedDuplicates = linked.map((item) => ({
+      uuid: item.uuid, referenceCode: item.referenceCode, submittedAt: item.submittedAt,
+      submittedByName: item.submittedByName, caseState: item.lifecycle?.caseState ?? "open",
+      version: item.reviewVersion ?? 0, linkBlockedReason: duplicateLinkBlockedReason(item),
+      linkedBy: item.canonicalLinkage?.linkedBy?.name ?? null,
+      linkedAt: item.canonicalLinkage?.linkedAt ?? null, reason: item.canonicalLinkage?.reason ?? null,
+    }));
+    return copy;
   }
 
   async claimReview(): Promise<boolean> {
@@ -451,17 +475,29 @@ export class MockReportsRepository implements ReportsRepository {
         : [];
     });
 
+    const active = matches.filter((match) => !this.dismissedPairs.has([reportId, match.uuid].sort().join(':')));
+    const dismissed = this.reports.filter((item) => item.uuid !== reportId && this.dismissedPairs.has([reportId, item.uuid].sort().join(':')))
+      .map((item) => ({ uuid: item.uuid, referenceCode: item.referenceCode }));
+
     return {
-      matches,
-      message: matches.length
+      matches: active,
+      dismissed,
+      message: active.length
         ? "Possible recent matches found. You can still submit a new case."
         : "No possible recent match was found for this case.",
-      possibleMatch: matches.length > 0,
+      possibleMatch: active.length > 0,
       canSubmit: true,
       assessment: "condition_and_location",
       recentWindowHours: 72,
       locationRadiusMeters: 100,
     };
+  }
+
+  async setPossibleMatchDismissed(reportId: string, candidateId: string, dismissed: boolean): Promise<void> {
+    const pair = [reportId, candidateId].sort().join(':');
+    if (dismissed) this.dismissedPairs.add(pair);
+    else this.dismissedPairs.delete(pair);
+    try { localStorage.setItem("caneguard.mock.dismissed-pairs", JSON.stringify([...this.dismissedPairs])); } catch { /* Storage may be unavailable. */ }
   }
 
   async updateReview(
@@ -956,12 +992,14 @@ export class MockReportsRepository implements ReportsRepository {
     if (!current.canonicalLinkage?.isDuplicate) {
       return cloneMockReport(current);
     }
-    if (duplicateLinkBlockedReason(current)) {
-      throw new ApiError("Duplicate links can only be changed while a case is open.", { status: 422 });
+    const blocked = duplicateLinkBlockedReason(current);
+    if (blocked && !(input.reopen && blocked === "closed" && current.lifecycle?.fieldValidationState !== "completed")) {
+      throw new ApiError("Duplicate links can only be changed while a case is open and without completed field evidence.", { status: 422 });
     }
 
     const updated: DiseaseReport = {
       ...current,
+      lifecycle: input.reopen && current.lifecycle ? { ...current.lifecycle, caseState: "open" } : current.lifecycle,
       canonicalLinkage: {
         ...current.canonicalLinkage,
         isDuplicate: false,

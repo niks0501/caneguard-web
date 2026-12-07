@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Actions\Reports\GuardDuplicateLinkLifecycle;
 use App\Models\Report;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -33,6 +34,12 @@ class OfficePossibleRecentMatchResource extends PossibleRecentMatchResource
             'farmer_or_farm_owner_name' => $this->farmer_or_farm_owner_name,
             'submitted_by_name' => $this->reporter?->name,
             'workflow_status' => $this->resource->workflowStatus(),
+            'version' => (int) $this->lock_version,
+            'link_blocked_reason' => app(GuardDuplicateLinkLifecycle::class)->blockedReason($this->resource),
+            'locked_by_another' => $this->resource->reviewClaimedByAnother($request->user()),
+            'field_notes' => $this->field_notes === null ? null : mb_strimwidth(trim($this->field_notes), 0, 240, '…'),
+            'dismissed_at' => $this->resource->getAttribute('dismissed_at'),
+            'dismissed_by' => $this->resource->getAttribute('dismissed_by_name'),
             'image_url' => $hasImage
                 ? route('api.v1.reports.image', ['report' => $this->uuid], false)
                 : null,

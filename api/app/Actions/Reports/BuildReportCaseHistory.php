@@ -106,8 +106,23 @@ final class BuildReportCaseHistory
         }
 
         if ($report->relationLoaded('audits')) {
+            $linkUuids = $report->audits->where('field', Report::AUDIT_FIELD_CANONICAL_REPORT)
+                ->flatMap(fn ($audit) => [$audit->original_value, $audit->corrected_value])->filter()->unique();
+            $references = Report::query()->visibleTo(request()->user())->whereIn('uuid', $linkUuids)->pluck('reference_code', 'uuid');
             foreach ($report->audits as $audit) {
                 if ($audit->field === Report::AUDIT_FIELD_CANONICAL_REPORT) {
+                    $linked = $audit->corrected_value !== null;
+                    $reference = $references->get($linked ? $audit->corrected_value : $audit->original_value, 'Unavailable case');
+                    $entries[] = $this->entry(
+                        'duplicate-link-'.$audit->getKey(),
+                        'duplicate_link',
+                        'Duplicate link',
+                        $audit->created_at,
+                        $audit->actor?->name ?? 'Authorized reviewer',
+                        [['label' => 'Action', 'value' => ($linked ? 'Linked to ' : 'Unlinked from ').$reference]],
+                        $audit->reason,
+                    );
+
                     continue;
                 }
 

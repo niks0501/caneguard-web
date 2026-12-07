@@ -573,15 +573,10 @@ export function ReviewDecisionForm({ report, onRefresh, locked = false, onMarkDu
             onChange={() => { setAction(item.value); if (item.value === "field") setVerification("not_determined"); setClosedConfirmed(false); setReopenConfirmed(false); changed(); }} />
           <span className="review-action-pill__text"><strong id={`next-action-${item.value}-label`}><item.icon aria-hidden="true" size={16} />{item.label}</strong><small id={`next-action-${item.value}-consequence`}>{item.consequence}</small></span>
         </label>)}
-        {onMarkDuplicate ? <button type="button" className="review-action-pill review-action-pill--duplicate"
-          disabled={Boolean(duplicateBlockedMessage)} aria-describedby="duplicate-action-consequence" onClick={onMarkDuplicate}>
-          <span className="review-action-pill__text">
-            <strong><span className="review-action-pill__title"><GitBranch aria-hidden="true" size={16} />Mark as duplicate of an existing case</span>
-              {duplicateMatchCount > 0 ? <span className="review-action-pill__chip">{duplicateMatchCount === 1 ? "1 nearby match" : `${duplicateMatchCount} nearby matches`}</span> : null}</strong>
-            <small id="duplicate-action-consequence">{duplicateBlockedMessage ?? "Link to the original case without deleting or merging submitted evidence."}</small>
-          </span>
-        </button> : null}</div>
+        </div>
       </fieldset>{error("action")}
+      {onMarkDuplicate ? <p>Duplicate of another case? <button type="button" onClick={onMarkDuplicate}><GitBranch aria-hidden="true" size={16} /> Compare &amp; link</button>{duplicateMatchCount > 0 ? ` · ${duplicateMatchCount} nearby ${duplicateMatchCount === 1 ? "match" : "matches"}` : ""}</p> : null}
+      {duplicateBlockedMessage ? <p>{duplicateBlockedMessage}</p> : null}
       {currentClosed ? <div className="review-reopen">
         <Button id="reopen-case-button" type="button" variant="secondary" disabled={mutation.isPending || !online || conflict}
           onClick={() => void reopenCase()}>Reopen case</Button>

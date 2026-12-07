@@ -30,6 +30,7 @@ export interface DuplicateLinkInput {
 }
 
 export interface DuplicateUnlinkInput {
+  reopen?: boolean;
   reason?: string;
   expectedVersion: number;
 }

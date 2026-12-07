@@ -22,6 +22,8 @@ class FindPossibleRecentMatches
         ?float $latitude,
         ?float $longitude,
         ?int $excludeReportId = null,
+        ?CarbonImmutable $referenceSubmittedAt = null,
+        array $excludeCandidateIds = [],
     ): Collection {
         if ($latitude === null || $longitude === null) {
             return new Collection;
@@ -31,11 +33,15 @@ class FindPossibleRecentMatches
         $latitudeDelta = $radiusMeters / 111_320;
         $longitudeDelta = $latitudeDelta / max(cos(deg2rad($latitude)), 0.01);
         $now = CarbonImmutable::now()->utc();
-        $minimumSubmittedAt = $now->subHours($this->windowHours());
+        $reference = $referenceSubmittedAt?->utc() ?? $now;
+        $minimumSubmittedAt = $reference->subHours($this->windowHours());
+        $maximumSubmittedAt = $referenceSubmittedAt === null ? $now : $reference->addHours($this->windowHours());
 
         $candidates = Report::query()->visibleTo(request()->user())
+            ->when($excludeReportId !== null, fn ($query) => $query->whereNull('canonical_report_id'))
+            ->whereNotIn('id', $excludeCandidateIds)
             ->where('predicted_label', $predictedLabel)
-            ->whereBetween('submitted_at', [$minimumSubmittedAt, $now])
+            ->whereBetween('submitted_at', [$minimumSubmittedAt, $maximumSubmittedAt])
             ->whereNotNull('final_latitude')
             ->whereNotNull('final_longitude')
             ->whereBetween('final_latitude', [
