@@ -330,4 +330,44 @@ describe("Farmer requests", () => {
     await userEvent.click(within(lightbox).getByRole("button", { name: "Back to request" }));
     expect(await screen.findByRole("dialog", { name: /Request from Marites/ })).toBeInTheDocument();
   });
+  it("shows concern, photo count, reviewer name and RSSI hint label in rows", async () => {
+    vi.mocked(api.listFarmerInquiries).mockResolvedValue({
+      data: [
+        { ...base, status: "reviewing", reviewed_by: "Ofelia Cruz", ai_hint: { label: "rssi", confidence_percent: 84, verified: false }, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] },
+      ],
+      meta: { page: 1, per_page: 25, total: 1, waiting: 1 },
+    });
+    renderPage();
+    expect(await screen.findByText(/Spreading to other leaves · 2 photos/)).toBeInTheDocument();
+    expect(screen.getByText("AI · RSSI")).toBeInTheDocument();
+    expect(screen.getByText("Ofelia Cruz")).toBeInTheDocument();
+  });
+  it("supports keyboard row open, Prev/Next stepper, photo tabs, advisory toggle and Send & next waiting", async () => {
+    const user = userEvent.setup();
+    const secondRow = { ...base, uuid: "00000000-0000-4000-8000-000000000102", farmer: { uuid: "00000000-0000-4000-8000-000000000202", name: "Pedro Santos" } };
+    vi.mocked(api.listFarmerInquiries).mockResolvedValue({
+      data: [
+        { ...base, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] },
+        secondRow,
+      ],
+      meta: { page: 1, per_page: 25, total: 2, waiting: 2 },
+    });
+    renderPage();
+    const firstRowEl = (await screen.findByText("Marites Dalisay")).closest("tr")!;
+    firstRowEl.focus();
+    await user.keyboard("{Enter}");
+    const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+    await user.click(within(dialog).getByRole("tab", { name: "2 · Check Again" }));
+    expect(within(dialog).getByAltText("Farmer photo 2")).toBeInTheDocument();
+
+    await user.selectOptions(within(dialog).getByLabelText("Validated advisory"), "00000000-0000-4000-8000-000000000801");
+    await user.click(within(dialog).getByRole("button", { name: "Show full" }));
+    expect(within(dialog).getByRole("button", { name: "Collapse" })).toBeInTheDocument();
+
+    await user.type(within(dialog).getByLabelText("Note to the farmer"), "Hello");
+    expect(within(dialog).getByText("5/1,000")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("button", { name: "Send & next waiting" }));
+    expect(await screen.findByRole("dialog", { name: /Request from Pedro Santos/ })).toBeInTheDocument();
+  });
 });

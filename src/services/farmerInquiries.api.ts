@@ -11,7 +11,7 @@ export const concernLabels: Record<string, string> = {
   new_leaves: "New leaves affected",
   want_to_be_sure: "Wants to be sure",
 };
-export const hintLabels: Record<string, string> = { healthy: "Healthy", mosaic: "Mosaic", rust: "Rust", smut: "Smut", uncertain: "Uncertain" };
+export const hintLabels: Record<string, string> = { healthy: "Healthy", mosaic: "Mosaic", rust: "Rust", rssi: "RSSI", smut: "Smut", uncertain: "Uncertain" };
 
 const photoSchema = z.object({ position: z.number().int(), url: z.string(), content_type: z.string(), bytes: z.number().int() });
 const replySchema = z.object({
