@@ -19,7 +19,7 @@ export interface FieldReporter {
 
 export interface FieldValidationFilters {
   queue?: FieldValidationQueue;
-  /** Older links only; the filter bar uses `workflowStatus`, the same six statuses Cases uses. */
+  /** Older links only; the filter bar uses `workflowStatus`, the same five statuses Cases uses. */
   status?: ReviewStatus;
   workflowStatus?: WorkflowStatus;
   disease?: DiseaseKey;

@@ -82,9 +82,6 @@ class TableQueueFilterContractTest extends TestCase
             'report_id' => $fieldValidation->id,
             'assignee_id' => $officer->id,
         ]);
-        $referred = $this->lifecycleReport([
-            'referral_state' => Report::REFERRAL_STATE_REFERRED,
-        ]);
         $resolved = $this->lifecycleReport([
             'case_state' => Report::CASE_STATE_CLOSED,
             'verification_outcome' => Report::VERIFICATION_OUTCOME_VERIFIED,
@@ -94,7 +91,6 @@ class TableQueueFilterContractTest extends TestCase
             'needs_review' => $needsReview,
             'under_review' => $underReview,
             'field_validation' => $fieldValidation,
-            'referred' => $referred,
             'resolved' => $resolved,
         ];
     }

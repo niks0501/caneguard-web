@@ -207,17 +207,6 @@ class ApplyReportFilters
 
         $this->excludeActiveFieldValidation($query, $activeValidation);
 
-        if ($status === Report::WORKFLOW_STATUS_REFERRED) {
-            $query->whereIn('referral_state', [
-                Report::REFERRAL_STATE_REFERRED,
-                Report::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED,
-            ]);
-
-            return;
-        }
-
-        $this->excludeReferred($query);
-
         if ($status === Report::WORKFLOW_STATUS_UNDER_REVIEW) {
             $query->whereNotNull('first_reviewed_at');
 
@@ -245,18 +234,6 @@ class ApplyReportFilters
             $query
                 ->whereNull('field_validation_state')
                 ->orWhereNotIn('field_validation_state', $activeValidation);
-        });
-    }
-
-    private function excludeReferred(Builder $query): void
-    {
-        $query->where(function (Builder $query): void {
-            $query
-                ->whereNull('referral_state')
-                ->orWhereNotIn('referral_state', [
-                    Report::REFERRAL_STATE_REFERRED,
-                    Report::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED,
-                ]);
         });
     }
 

@@ -20,13 +20,23 @@ describe("deriveWorkflowTrackReached", () => {
     ["needs_review", completedFieldCheck],
     ["under_review", { ...completedFieldCheck, firstReviewedAt: "2026-11-11" }],
     ["follow_up", { ...completedFieldCheck, scheduledRevisit: true }],
-    ["referred", {
-      ...completedFieldCheck,
-      lifecycle: { ...completedFieldCheck.lifecycle!, referralState: "referred" },
-    }],
   ] as const)("retains the completed field-check milestone for %s", (status, input) => {
     expect(deriveWorkflowStatus(input)).toBe(status);
     expect(deriveWorkflowTrackReached(input, status)).toBe(2);
+  });
+
+  it("maps historical referralState records to under_review or needs_review", () => {
+    const referredUnreviewed: WorkflowStatusInput = {
+      lifecycle: { ...completedFieldCheck.lifecycle!, referralState: "referred" },
+    };
+    const expertResponseReviewed: WorkflowStatusInput = {
+      ...referredUnreviewed,
+      firstReviewedAt: "2026-11-11",
+      lifecycle: { ...completedFieldCheck.lifecycle!, referralState: "expert_response_received" },
+    };
+
+    expect(deriveWorkflowStatus(referredUnreviewed)).toBe("needs_review");
+    expect(deriveWorkflowStatus(expertResponseReviewed)).toBe("under_review");
   });
 
   it("preserves the field-check milestone from legacy latest-validation evidence", () => {

@@ -6,14 +6,13 @@ import type { FollowUpOutcome, LatestValidationSummary, ReportLifecycle } from "
  * plus the first-reviewed signal and the explicit scheduled-revisit flag.
  *
  * Ratified precedence (section 7, Q7):
- * Resolved > Follow-Up > Field Validation > Referred > Under Review > Needs Review
+ * Resolved > Follow-Up > Field Validation > Under Review > Needs Review
  * (server and client agree; audit wave 2, BUG-03).
  */
 export const workflowStatusValues = [
   "needs_review",
   "under_review",
   "field_validation",
-  "referred",
   "follow_up",
   "resolved",
 ] as const;
@@ -24,17 +23,15 @@ export const workflowStatusLabels: Record<WorkflowStatus, string> = {
   needs_review: "Needs Review",
   under_review: "Under Review",
   field_validation: "Field Validation",
-  referred: "Referred",
   follow_up: "Follow-Up",
   resolved: "Resolved",
 };
 
-/** Plain-words chip text for the same six values; filters keep the labels above. */
+/** Plain-words chip text for the same five values; filters keep the labels above. */
 export const workflowStatusChipLabels: Record<WorkflowStatus, string> = {
   needs_review: "Waiting for your decision",
   under_review: "Being reviewed",
   field_validation: "Field visit assigned",
-  referred: "Referred to expert",
   follow_up: "Follow-up planned",
   resolved: "Resolved",
 };
@@ -50,7 +47,6 @@ export const workflowTrackSteps = [
 export const workflowTrackReached: Record<WorkflowStatus, number> = {
   needs_review: 0,
   under_review: 1,
-  referred: 1,
   follow_up: 1,
   field_validation: 2,
   resolved: 3,
@@ -126,13 +122,6 @@ export function deriveWorkflowStatus(input: WorkflowStatusInput): WorkflowStatus
     lifecycle?.fieldValidationState === "in_progress"
   ) {
     return "field_validation";
-  }
-
-  if (
-    lifecycle?.referralState === "referred" ||
-    lifecycle?.referralState === "expert_response_received"
-  ) {
-    return "referred";
   }
 
   if (input.firstReviewedAt) return "under_review";

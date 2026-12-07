@@ -187,7 +187,7 @@ class DashboardAttentionTest extends TestCase
                 ->assertOk()
                 ->json('data.workload_by_stage');
 
-            $this->assertCount(6, $stages);
+            $this->assertCount(5, $stages);
             foreach ($stages as $stage) {
                 $rows = $this->getJson('/api/v1/reports?'.http_build_query([
                     'workflow_status' => $stage['status'],

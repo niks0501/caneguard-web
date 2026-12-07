@@ -217,7 +217,6 @@ describe("queue contract - Status vocabulary (STATUS)", () => {
       "Needs Review",
       "Under Review",
       "Field Validation",
-      "Referred",
       "Follow-Up",
       "Resolved",
     ]);

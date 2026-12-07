@@ -114,9 +114,10 @@ export function parseReportListUrl(
     ? reportedConcernSchema.safeParse(rawReportedConcern)
     : null;
   const farmerLink = rawFarmerLink ? farmerLinkSchema.safeParse(rawFarmerLink) : null;
-  const workflowStatus = rawWorkflowStatus
-    ? workflowStatusSchema.safeParse(rawWorkflowStatus)
-    : null;
+  const workflowStatus =
+    rawWorkflowStatus && rawWorkflowStatus !== "referred"
+      ? workflowStatusSchema.safeParse(rawWorkflowStatus)
+      : null;
   const reviewer = rawReviewer ? reviewerSchema.safeParse(rawReviewer) : null;
   const calendarMonth = rawCalendarMonth
     ? calendarMonthSchema.safeParse(rawCalendarMonth)

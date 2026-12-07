@@ -223,8 +223,6 @@ class Report extends Model
 
     public const WORKFLOW_STATUS_FIELD_VALIDATION = 'field_validation';
 
-    public const WORKFLOW_STATUS_REFERRED = 'referred';
-
     public const WORKFLOW_STATUS_FOLLOW_UP = 'follow_up';
 
     public const WORKFLOW_STATUS_RESOLVED = 'resolved';
@@ -517,7 +515,6 @@ class Report extends Model
         return [
             self::WORKFLOW_STATUS_RESOLVED,
             self::WORKFLOW_STATUS_FIELD_VALIDATION,
-            self::WORKFLOW_STATUS_REFERRED,
             self::WORKFLOW_STATUS_FOLLOW_UP,
             self::WORKFLOW_STATUS_UNDER_REVIEW,
             self::WORKFLOW_STATUS_NEEDS_REVIEW,
@@ -649,7 +646,7 @@ class Report extends Model
      * src/domain/workflowStatus.ts except that a scheduled revisit outranks the
      * generic field-validation state, so the server's follow_up filter is
      * reachable (audit wave 2, BUG-03). Precedence: resolved, follow_up (scheduled
-     * revisit), field_validation, referred, under_review, needs_review.
+     * revisit), field_validation, under_review, needs_review.
      */
     public function workflowStatus(): string
     {
@@ -670,13 +667,6 @@ class Report extends Model
             self::FIELD_VALIDATION_STATE_IN_PROGRESS,
         ], true)) {
             return 'field_validation';
-        }
-
-        if (in_array($lifecycle['referral_state'], [
-            self::REFERRAL_STATE_REFERRED,
-            self::REFERRAL_STATE_EXPERT_RESPONSE_RECEIVED,
-        ], true)) {
-            return 'referred';
         }
 
         return $this->first_reviewed_at !== null ? 'under_review' : 'needs_review';
