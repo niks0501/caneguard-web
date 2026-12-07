@@ -507,7 +507,7 @@ export function SubmittedReportsPage() {
             />
             <SelectFilter
               label="Sort by"
-              value={urlState.filters.sort ?? "due_soonest"}
+              value={urlState.filters.sort ?? "newest"}
               onChange={(event) =>
                 updateFilter("sort", event.target.value)
               }

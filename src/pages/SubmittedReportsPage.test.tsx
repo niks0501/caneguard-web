@@ -331,11 +331,16 @@ describe("SubmittedReportsPage", () => {
 
   it("clears every filter back to the documented default view", async () => {
     const user = userEvent.setup();
-    renderPage("/reports?queue=needs_review&barangay=Mabini&sort=oldest&page=2");
+    renderPage("/reports?queue=needs_review&barangay=Mabini&sort=due_soonest&page=2");
+    expect(screen.getByLabelText("Sort by")).toHaveValue("due_soonest");
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
 
     expect(screen.getByTestId("location")).toHaveTextContent(/^$/);
-    expect(screen.getByLabelText("Sort by")).toHaveValue("due_soonest");
+    expect(screen.getByLabelText("Sort by")).toHaveValue("newest");
+    expect(vi.mocked(useReports)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: "newest" }),
+      expect.anything(),
+    );
   });
 
   it("stamps queue freshness in 12-hour Manila time and marks stale data", async () => {
