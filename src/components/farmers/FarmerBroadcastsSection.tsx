@@ -15,6 +15,7 @@ import {
   listValidatedAdvisories,
   publishFarmerBroadcast,
   retireFarmerBroadcast,
+  translateFarmerBroadcast,
 } from "../../services/farmerBroadcasts.api";
 import type {
   BroadcastCommand,
@@ -444,6 +445,9 @@ function PublishDialog({
   const [previewLang, setPreviewLang] = useState<"tl" | "en">("tl");
   // Set when the advisory changes after Tagalog was written: that text may describe the old advisory.
   const [tagalogStale, setTagalogStale] = useState(false);
+  const [translatingLang, setTranslatingLang] = useState<"tl" | "en" | null>(null);
+  const [translationError, setTranslationError] = useState<string | null>(null);
+  const [machineTranslated, setMachineTranslated] = useState<"tl" | "en" | "both" | null>(null);
 
   const advisories = useQuery({
     queryKey: ["farmer-inquiries", "advisories"],
@@ -524,12 +528,15 @@ function PublishDialog({
       headline_en: form.headline_en.trim(),
       body_tl: form.body_tl.trim(),
       body_en: form.body_en.trim(),
+      ...(machineTranslated ? { machine_translated: machineTranslated } : {}),
       all_barangays: form.all,
       barangays: form.all ? [] : form.barangays,
       expires_in_days: form.expires_in_days,
     };
     try {
       await publishFarmerBroadcast(command);
+      setMachineTranslated(null);
+      setTranslationError(null);
       await onPublished();
     } catch (failure) {
       setError(
@@ -541,6 +548,39 @@ function PublishDialog({
       );
     } finally {
       setPending(false);
+    }
+  }
+
+  async function handleTranslate(targetLang: "tl" | "en") {
+    const sourceLang = targetLang === "tl" ? "en" : "tl";
+    const headline = (sourceLang === "en" ? form.headline_en : form.headline_tl).trim();
+    const body = (sourceLang === "en" ? form.body_en : form.body_tl).trim();
+    if (!headline || !body) return;
+
+    setTranslatingLang(targetLang);
+    setTranslationError(null);
+    try {
+      const result = await translateFarmerBroadcast({
+        source_lang: sourceLang,
+        target_lang: targetLang,
+        headline,
+        body,
+      });
+      if (targetLang === "tl") {
+        setTagalogStale(false);
+        update({ headline_tl: result.headline, body_tl: result.body });
+      } else {
+        update({ headline_en: result.headline, body_en: result.body });
+      }
+      setMachineTranslated((prev) => (prev && prev !== targetLang ? "both" : targetLang));
+    } catch (failure) {
+      setTranslationError(
+        failure instanceof Error
+          ? failure.message
+          : "Translation is unavailable right now. You can type the translation manually.",
+      );
+    } finally {
+      setTranslatingLang(null);
     }
   }
 
@@ -615,7 +655,17 @@ function PublishDialog({
 
         <div className="broadcast-bilingual-grid">
           <div className="broadcast-lang-column">
-            <h3 className="broadcast-lang-column__title">Tagalog (default on farmer phones)</h3>
+            <div className="broadcast-field-header">
+              <h3 className="broadcast-lang-column__title">Tagalog (default on farmer phones)</h3>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending || translatingLang !== null || !form.headline_en.trim() || !form.body_en.trim()}
+                onClick={() => { void handleTranslate("tl"); }}
+              >
+                {translatingLang === "tl" ? "Translating..." : "Translate from English"}
+              </Button>
+            </div>
             {tagalogStale ? (
               <div role="alert" className="settings-alert settings-alert--error broadcast-stale-tagalog">
                 <span>The advisory changed. This Tagalog may describe the previous one.</span>
@@ -661,7 +711,17 @@ function PublishDialog({
           </div>
 
           <div className="broadcast-lang-column">
-            <h3 className="broadcast-lang-column__title">English</h3>
+            <div className="broadcast-field-header">
+              <h3 className="broadcast-lang-column__title">English</h3>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={pending || translatingLang !== null || !form.headline_tl.trim() || !form.body_tl.trim()}
+                onClick={() => { void handleTranslate("en"); }}
+              >
+                {translatingLang === "en" ? "Translating..." : "Translate from Tagalog"}
+              </Button>
+            </div>
             <div className="broadcast-field-group">
               <div className="broadcast-field-header">
                 <label htmlFor="broadcast-headline-en">Headline (English)</label>
@@ -698,6 +758,12 @@ function PublishDialog({
             </div>
           </div>
         </div>
+
+        {translationError ? (
+          <div role="alert" className="settings-alert settings-alert--error">
+            {translationError}
+          </div>
+        ) : null}
 
         <fieldset className="broadcast-reach-fieldset" disabled={pending}>
           <legend>Barangays</legend>

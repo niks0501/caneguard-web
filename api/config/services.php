@@ -44,4 +44,11 @@ return [
         'burst_window_seconds' => (int) env('EXPO_PUSH_BURST_WINDOW', 30),
     ],
 
+    // Automatic broadcast translation (Google Cloud Translation). Off by default.
+    'broadcast_translation' => [
+        'enabled' => (bool) env('CANEGUARD_BROADCAST_TRANSLATION_ENABLED', false),
+        'google_api_key' => env('GOOGLE_CLOUD_TRANSLATE_API_KEY'),
+        'google_url' => env('GOOGLE_CLOUD_TRANSLATE_URL', 'https://translation.googleapis.com/language/translate/v2'),
+    ],
+
 ];
