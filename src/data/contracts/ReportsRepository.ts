@@ -51,6 +51,7 @@ export interface ReportsRepository {
    */
   releaseReview(reportId: string, note?: string): Promise<void>;
   getPossibleRecentMatches(reportId: string): Promise<PossibleRecentMatches>;
+  setPossibleMatchDismissed(reportId: string, candidateId: string, dismissed: boolean): Promise<void>;
   updateReview(
     reportId: string,
     input: ReportReviewInput,

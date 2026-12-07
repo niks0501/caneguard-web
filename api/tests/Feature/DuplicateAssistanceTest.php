@@ -528,6 +528,7 @@ class DuplicateAssistanceTest extends TestCase
                 'predicted_label' => Report::LABEL_RUST,
                 'final_latitude' => 14.0667000,
                 'final_longitude' => 120.6319000,
+                'submitted_at' => $now,
             ]);
             $match = Report::factory()->inDistrict($district)->create([
                 'reporter_id' => $reporter->id,
@@ -579,7 +580,9 @@ class DuplicateAssistanceTest extends TestCase
                 [
                     'uuid', 'reference_code', 'submitted_at', 'barangay',
                     'farmer_or_farm_owner_name', 'submitted_by_name',
-                    'workflow_status', 'image_url', 'image_status',
+                    'workflow_status', 'image_url', 'image_status', 'version',
+                    'link_blocked_reason', 'locked_by_another', 'field_notes',
+                    'dismissed_at', 'dismissed_by',
                 ],
                 array_keys($web->json('data.0.case')),
             );

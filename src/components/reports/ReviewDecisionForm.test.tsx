@@ -87,10 +87,10 @@ describe("Close with an open details request", () => {
   });
 });
 
-describe("Mark as duplicate card", () => {
+describe("Duplicate comparison entry", () => {
   it("is absent unless the page wires the duplicate comparison", () => {
     renderForm();
-    expect(screen.queryByRole("button", { name: /Mark as duplicate of an existing case/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Compare & link" })).not.toBeInTheDocument();
     expect(screen.getAllByRole("radio")).toHaveLength(3);
   });
 
@@ -99,10 +99,9 @@ describe("Mark as duplicate card", () => {
     const onMarkDuplicate = vi.fn();
     render(<MemoryRouter><ReviewDecisionForm report={base} onRefresh={vi.fn()} onMarkDuplicate={onMarkDuplicate} duplicateMatchCount={2} /></MemoryRouter>);
 
-    const card = screen.getByRole("button", { name: /Mark as duplicate of an existing case/ });
-    expect(card).toHaveTextContent("2 nearby matches");
-    expect(card).toHaveAccessibleDescription(/without deleting or merging submitted evidence/);
-    await user.click(card);
+    const entry = screen.getByRole("button", { name: "Compare & link" });
+    expect(entry.parentElement).toHaveTextContent("2 nearby matches");
+    await user.click(entry);
 
     expect(onMarkDuplicate).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("radio").every((radio) => !(radio as HTMLInputElement).checked)).toBe(true);
@@ -110,16 +109,15 @@ describe("Mark as duplicate card", () => {
     expect(save).not.toHaveBeenCalled();
   });
 
-  it("is disabled with the reason when linking is unavailable", async () => {
+  it("explains when linking is unavailable while allowing comparison", async () => {
     const user = userEvent.setup({ delay: null });
     const onMarkDuplicate = vi.fn();
     render(<MemoryRouter><ReviewDecisionForm report={base} onRefresh={vi.fn()} onMarkDuplicate={onMarkDuplicate} duplicateBlockedMessage="This case is closed. Reopen it to change duplicate links." /></MemoryRouter>);
 
-    const card = screen.getByRole("button", { name: /Mark as duplicate of an existing case/ });
-    expect(card).toBeDisabled();
-    expect(card).toHaveAccessibleDescription("This case is closed. Reopen it to change duplicate links.");
-    await user.click(card);
-    expect(onMarkDuplicate).not.toHaveBeenCalled();
+    expect(screen.getByText("This case is closed. Reopen it to change duplicate links.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Compare & link" }));
+    expect(onMarkDuplicate).toHaveBeenCalledTimes(1);
+    expect(save).not.toHaveBeenCalled();
   });
 });
 

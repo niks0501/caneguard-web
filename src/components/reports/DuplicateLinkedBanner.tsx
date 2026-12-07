@@ -3,7 +3,6 @@ import { Link } from "react-router";
 import { routes } from "../../app/routes";
 import type { CanonicalCaseLink } from "../../domain/report.types";
 import { useUnlinkDuplicateReport } from "../../hooks/useReports";
-import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { duplicateUnlinkErrorMessage } from "./duplicateLinkMessages";
 
@@ -31,7 +30,7 @@ export function DuplicateLinkedBanner({
   const remove = async () => {
     if (reviewVersion === undefined) return;
     try {
-      await unlink.mutateAsync({ expectedVersion: reviewVersion });
+      await unlink.mutateAsync({ expectedVersion: reviewVersion, reopen: true });
       onRemoved();
     } catch {
       return;
@@ -50,16 +49,7 @@ export function DuplicateLinkedBanner({
             "another case"
           )}
         </h2>
-        {linkage.linkedBy || linkage.linkedAt ? (
-          <p className="duplicate-banner__meta">
-            {linkage.linkedBy ? `Linked by ${linkage.linkedBy.name}` : "Linked"}
-            {linkage.linkedAt ? ` · ${formatDateTime(linkage.linkedAt)}` : ""}
-          </p>
-        ) : null}
-        {linkage.reason ? <p className="duplicate-banner__meta">Reason: {linkage.reason}</p> : null}
-        <p className="duplicate-banner__meta">
-          This submission and its photo stay preserved. Follow-up belongs on the original case.
-        </p>
+        <p className="duplicate-banner__meta">Preserved. Follow-up belongs on the original case.</p>
         {blockedMessage ? (
           <p id="duplicate-banner-blocked" className="duplicate-banner__blocked">{blockedMessage}</p>
         ) : null}
@@ -72,7 +62,7 @@ export function DuplicateLinkedBanner({
         aria-describedby={blockedMessage ? "duplicate-banner-blocked" : undefined}
         onClick={remove}
       >
-        {unlink.isPending ? "Removing link..." : "Remove duplicate link"}
+        {unlink.isPending ? "Removing link..." : "Remove link & reopen"}
       </Button>
     </section>
   );

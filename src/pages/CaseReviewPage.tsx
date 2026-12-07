@@ -42,7 +42,7 @@ import { AskReporterModal, DetailRequestWaiting } from "../components/reports/De
 import { canAskReporter, detailProvenanceFor, detailRequestFieldLabels, openDetailRequest } from "../domain/detailRequests";
 import { DuplicateCompareModal } from "../components/reports/DuplicateCompareModal";
 import { DuplicateLinkedBanner } from "../components/reports/DuplicateLinkedBanner";
-import { DuplicateMatchStrip } from "../components/reports/DuplicateMatchStrip";
+import { LinkedDuplicatesPanel } from "../components/reports/LinkedDuplicatesPanel";
 import { duplicateLinkBlockedMessage } from "../components/reports/duplicateLinkMessages";
 import { AiInferenceBadge, DiseaseBadge } from "../components/reports/ReportBadges";
 import { QueueStatusCell } from "../components/reports/QueueRowCells";
@@ -573,8 +573,6 @@ function CaseReviewContent() {
   const [metadataBaseVersion, setMetadataBaseVersion] = useState<number | undefined>();
   const [correctionReason, setCorrectionReason] = useState("");
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
-  // "Not a duplicate" hides the strip for this page view only; nothing is saved.
-  const [matchStripDismissed, setMatchStripDismissed] = useState(false);
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [metadataCorrectionModalOpen, setMetadataCorrectionModalOpen] = useState(false);
   const [correctionSubmitted, setCorrectionSubmitted] = useState(false);
@@ -1018,6 +1016,7 @@ function CaseReviewContent() {
   );
   const detailsPanel = (
     <section className="review-card review-evidence" aria-label="Details and farmer">
+          <LinkedDuplicatesPanel items={report.canonicalLinkage?.linkedDuplicates ?? []} onRemoved={() => void reportQuery.refetch()} />
           <div className="review-evidence__facts">
             <FactGroup title="Place" fields={placeFields}>
               <div className="case-location">
@@ -1336,29 +1335,30 @@ function CaseReviewContent() {
     attentionItems.push({
       id: "duplicate",
       chip: "Marked duplicate",
+      inline: true,
       content: (
         <DuplicateLinkedBanner
           reportId={report.uuid}
           reviewVersion={report.reviewVersion}
           linkage={report.canonicalLinkage}
-          blockedMessage={duplicateBlockedMessage}
+          blockedMessage={report.canonicalLinkage.linkBlockedReason === "closed" && !reviewLocked ? null : duplicateBlockedMessage}
           onRemoved={() => setSaveNotice(`${report.referenceCode} - Duplicate link removed. The submitted record remains preserved.`)}
         />
       ),
     });
-  } else if (!matchStripDismissed && possibleMatches.length > 0) {
+  } else if (possibleMatches.length > 0) {
     attentionItems.push({
       id: "duplicate",
       chip: `${possibleMatches.length} possible ${possibleMatches.length === 1 ? "duplicate" : "duplicates"}`,
-      content: (
-        <DuplicateMatchStrip
-          matches={possibleMatches}
-          windowHours={possibleMatchesQuery.data?.recentWindowHours}
-          blockedMessage={duplicateBlockedMessage}
-          onCompare={() => setDuplicateModalOpen(true)}
-          onDismiss={() => setMatchStripDismissed(true)}
-        />
-      ),
+      onClick: () => setDuplicateModalOpen(true),
+      content: null,
+    });
+  }
+  if (report.canonicalLinkage?.linkedDuplicates?.length) {
+    attentionItems.push({
+      id: "linked-duplicates",
+      chip: `${report.canonicalLinkage.linkedDuplicates.length} linked ${report.canonicalLinkage.linkedDuplicates.length === 1 ? "duplicate" : "duplicates"}`,
+      content: <LinkedDuplicatesPanel items={report.canonicalLinkage.linkedDuplicates} onRemoved={() => void reportQuery.refetch()} />,
     });
   }
   if (cautions.length > 0) {
@@ -1515,15 +1515,17 @@ function CaseReviewContent() {
         onClose={() => setDuplicateModalOpen(false)}
         report={report}
         matches={possibleMatches}
+        dismissedMatches={possibleMatchesQuery.data?.dismissed ?? []}
         matchesPending={possibleMatchesQuery.isPending}
         matchesError={possibleMatchesQuery.isError}
         initialMatchUuid={possibleMatches[0]?.uuid ?? null}
         blockedMessage={duplicateBlockedMessage}
-        onRefresh={() => void reportQuery.refetch()}
-        onLinked={({ referenceCode, closed }) => {
+        onRefresh={() => { void reportQuery.refetch(); void possibleMatchesQuery.refetch(); }}
+        onLinked={({ referenceCode, closed, duplicateReference }) => {
           setDuplicateModalOpen(false);
+          void reportQuery.refetch();
           setSaveNotice(
-            `${report.referenceCode} - Marked as a duplicate${referenceCode ? ` of ${referenceCode}` : ""}${closed ? " and closed" : ""}. The submitted record remains preserved.`,
+            `${duplicateReference} - Marked as a duplicate${referenceCode ? ` of ${referenceCode}` : ""}${closed ? " and closed" : ""}. The submitted record remains preserved.`,
           );
         }}
       />

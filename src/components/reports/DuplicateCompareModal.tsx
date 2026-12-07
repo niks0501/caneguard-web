@@ -1,7 +1,9 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "../../api/ApiError";
 import type { DiseaseReport, PossibleRecentMatch } from "../../domain/report.types";
-import { useLinkDuplicateReport } from "../../hooks/useReports";
+import { useLinkDuplicateReport, useSetPossibleMatchDismissed } from "../../hooks/useReports";
+import { Link } from "react-router";
+import { routes } from "../../app/routes";
 import { formatDateTime } from "../../lib/formatters";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
@@ -24,6 +26,7 @@ export interface DuplicateLinkedResult {
   /** The original case's reference code, when it is known. */
   referenceCode: string | null;
   closed: boolean;
+  duplicateReference: string;
 }
 
 interface DuplicateCompareModalProps {
@@ -31,6 +34,7 @@ interface DuplicateCompareModalProps {
   onClose: () => void;
   report: DiseaseReport;
   matches: PossibleRecentMatch[];
+  dismissedMatches: Array<{ uuid: string; referenceCode: string }>;
   matchesPending?: boolean;
   matchesError?: boolean;
   /** Nearby match to compare first; the reviewer can pick another. */
@@ -45,6 +49,14 @@ type Choice =
   | { kind: "match"; uuid: string }
   | { kind: "search"; selected: CompareCase }
   | { kind: "pasted"; uuid: string };
+
+function timeGap(candidate: string, current: string): string {
+  const difference = Date.parse(candidate) - Date.parse(current);
+  const minutes = Math.round(Math.abs(difference) / 60000);
+  if (minutes === 0) return "Same time";
+  const amount = minutes >= 60 ? `${Math.round(minutes / 60)} hr` : `${minutes} min`;
+  return `${amount} ${difference < 0 ? "earlier" : "later"}`;
+}
 
 function Row({ label, children, same = false }: { label: string; children: ReactNode; same?: boolean }) {
   return (
@@ -96,6 +108,8 @@ function CasePane({
         <Row label="Submitted">{formatDateTime(subject.submittedAt)}</Row>
         <Row label="Reporter">{subject.reporter ?? "Not provided"}</Row>
         <Row label="Status">{subject.status}</Row>
+        {subject.fieldNotes ? <Row label="Field notes">{subject.fieldNotes}</Row> : null}
+        <Row label="Record"><Link to={routes.reportDetail(subject.uuid)}>Open case</Link></Row>
       </dl>
     </section>
   );
@@ -105,6 +119,7 @@ function CompareDialog({
   onClose,
   report,
   matches,
+  dismissedMatches,
   matchesPending,
   matchesError,
   initialMatchUuid,
@@ -112,8 +127,8 @@ function CompareDialog({
   onLinked,
   onRefresh,
 }: Omit<DuplicateCompareModalProps, "open">) {
-  const link = useLinkDuplicateReport(report.uuid);
-  // Open on the comparison itself; the default first-field focus would scroll past the photos.
+  const dismissal = useSetPossibleMatchDismissed(report.uuid);
+  // Keep the candidate controls and comparison at the start of the dialog.
   const comparisonRef = useRef<HTMLDivElement>(null);
   const nearbyLegendId = useId();
   const reasonId = useId();
@@ -123,9 +138,9 @@ function CompareDialog({
   );
   const [pasted, setPasted] = useState("");
   const [reason, setReason] = useState("");
-  const [closeDuplicate, setCloseDuplicate] = useState(false);
+  const [swapped, setSwapped] = useState<boolean | null>(null);
 
-  const dirty = Boolean(reason.trim() || closeDuplicate || pasted.trim());
+  const dirty = Boolean(reason.trim() || pasted.trim());
   useUnsavedWorkGuard(dirty);
 
   const thisCase = compareCaseFromReport(report);
@@ -136,26 +151,32 @@ function CompareDialog({
       ? compareCaseFromMatch(selectedMatch)
       : null;
   const targetUuid = choice?.kind === "pasted" ? choice.uuid : candidate?.uuid ?? null;
+  const candidateIsDuplicate = candidate !== null && (swapped ?? (Date.parse(candidate.submittedAt) > Date.parse(thisCase.submittedAt)));
+  const duplicate = candidateIsDuplicate ? candidate : thisCase;
+  const original = candidateIsDuplicate ? thisCase : candidate;
+  const link = useLinkDuplicateReport(duplicate?.uuid ?? report.uuid);
   const errorMessage = duplicateLinkErrorMessage(link.error);
   const stale = link.error instanceof ApiError && link.error.status === 409;
-  const canLink = Boolean(targetUuid) && !blockedMessage && report.reviewVersion !== undefined;
+  const duplicateBlocked = candidateIsDuplicate ? Boolean(candidate?.blockedReason || candidate?.lockedByAnother) : Boolean(blockedMessage);
+  const canLink = Boolean(targetUuid) && !duplicateBlocked && duplicate?.version !== undefined;
 
   const edit = () => link.reset();
   const choose = (next: Choice | null) => {
     setChoice(next);
+    setSwapped(null);
     edit();
   };
 
   const submit = async () => {
-    if (!canLink || !targetUuid || report.reviewVersion === undefined) return;
+    if (!canLink || !targetUuid || duplicate?.version === undefined) return;
     try {
       await link.mutateAsync({
-        canonicalReportUuid: targetUuid,
+        canonicalReportUuid: candidateIsDuplicate ? report.uuid : targetUuid,
         reason: reason.trim() || undefined,
-        expectedVersion: report.reviewVersion,
-        closeDuplicate,
+        expectedVersion: duplicate.version,
+        closeDuplicate: true,
       });
-      onLinked({ referenceCode: candidate?.referenceCode ?? null, closed: closeDuplicate });
+      onLinked({ referenceCode: original?.referenceCode ?? null, closed: true, duplicateReference: duplicate.referenceCode });
     } catch {
       return;
     }
@@ -165,8 +186,8 @@ function CompareDialog({
     <Modal
       id="duplicate-compare-modal"
       className="duplicate-compare-modal"
-      title="Compare with original case"
-      description="Both records stay preserved. Linking only marks this case as a duplicate of the original."
+      title="Compare possible duplicate"
+      description="Both records stay preserved. Choose which case remains the original."
       open
       onClose={onClose}
       initialFocusRef={comparisonRef}
@@ -174,6 +195,13 @@ function CompareDialog({
       isDirty={dirty}
       footer={
         <>
+          {targetUuid ? <Button type="button" variant="secondary" disabled={dismissal.isPending || link.isPending} onClick={async () => {
+            try {
+              await dismissal.mutateAsync({ candidateId: targetUuid, dismissed: true });
+              const next = matches.find((match) => match.uuid !== targetUuid);
+              if (next) choose({ kind: "match", uuid: next.uuid }); else onClose();
+            } catch { /* The mutation error remains visible in the dialog. */ }
+          }}>Not a duplicate</Button> : null}
           <Button type="button" variant="secondary" disabled={link.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(dirty)) onClose(); }}>
             Cancel
           </Button>
@@ -181,32 +209,17 @@ function CompareDialog({
             {link.isPending
               ? "Linking case..."
               : candidate
-                ? `Link as duplicate of ${candidate.referenceCode}`
+                ? `Mark ${duplicate?.referenceCode} as duplicate of ${original?.referenceCode}`
                 : "Link as duplicate"}
           </Button>
         </>
       }
     >
-      {blockedMessage ? (
+      {blockedMessage && !candidateIsDuplicate ? (
         <p className="duplicate-compare__blocked" role="status">{blockedMessage}</p>
       ) : null}
 
-      <div ref={comparisonRef} tabIndex={-1} className="duplicate-compare" role="group" aria-label="Side-by-side comparison">
-        <CasePane heading="This case" subject={thisCase} against={candidate ?? undefined} />
-        {candidate ? (
-          <CasePane heading="Original case" subject={candidate} against={thisCase} />
-        ) : (
-          <section className="duplicate-compare__pane duplicate-compare__pane--empty" aria-label="Original case">
-            <p>
-              {choice?.kind === "pasted"
-                ? "A case reference was entered. Its details are not previewed."
-                : "Choose an original case to compare."}
-            </p>
-          </section>
-        )}
-      </div>
-
-      <div className="duplicate-compare__choose">
+      <div ref={comparisonRef} tabIndex={-1} className="duplicate-compare__choose">
         {matchesPending ? <p className="duplicate-compare__status" role="status">Checking nearby cases...</p> : null}
         {matchesError ? (
           <p className="duplicate-compare__status" role="alert">
@@ -230,14 +243,14 @@ function CompareDialog({
                 <span>
                   <strong>{match.referenceCode}</strong>
                   <small>
-                    {Math.round(match.distanceMeters)} m away · {match.condition ? "AI · " : ""}{possibleConditionName(match.condition)} · {match.barangay} · {formatDateTime(match.submittedAt)}
+                    {Math.round(match.distanceMeters)} m away · {timeGap(match.submittedAt, report.submittedAt)} · {match.condition ? "AI · " : ""}{possibleConditionName(match.condition)} · {match.barangay}
                   </small>
                 </span>
               </label>
             ))}
           </fieldset>
         ) : null}
-        <ReportPicker
+        <details><summary>Search other case</summary><ReportPicker
           excludeUuid={report.uuid}
           value={null}
           onSelect={() => undefined}
@@ -246,14 +259,14 @@ function CompareDialog({
             choose({ kind: "search", selected: compareCaseFromReport(selected) });
           }}
           disabled={link.isPending}
-        />
+        /></details>
         {choice?.kind === "search" ? (
           <p className="duplicate-compare__status" role="status">Comparing with {choice.selected.referenceCode} from search.</p>
         ) : null}
         <details className="uuid-fallback">
-          <summary>Advanced: paste a case reference</summary>
+          <summary>Advanced: enter an internal case ID</summary>
           <label className="select-filter" htmlFor={pastedId}>
-            <span>Case reference</span>
+            <span>Internal case ID (UUID)</span>
             <input
               id={pastedId}
               value={pasted}
@@ -269,6 +282,31 @@ function CompareDialog({
         </details>
       </div>
 
+
+      {candidate ? <Button type="button" variant="secondary"
+        disabled={candidateIsDuplicate ? Boolean(blockedMessage) : Boolean(candidate.blockedReason || candidate.lockedByAnother || candidate.version === undefined)}
+        onClick={() => { setSwapped(!candidateIsDuplicate); edit(); }}>Swap original / duplicate</Button> : null}
+      {candidate && (candidateIsDuplicate ? Boolean(blockedMessage) : Boolean(candidate.blockedReason || candidate.lockedByAnother || candidate.version === undefined))
+        ? <p role="status">The other direction is unavailable because that case is closed, has completed field evidence, is locked, or needs a refresh.</p> : null}
+      {duplicateBlocked ? <p role="status">The selected duplicate is closed, has completed field evidence, or is locked by another reviewer.</p> : null}
+      <div className="duplicate-compare" role="group" aria-label="Side-by-side comparison">
+        {original ? <CasePane heading="Keep as original" subject={original} against={duplicate ?? undefined} /> : null}
+        {duplicate && candidate ? (
+          <CasePane heading="Mark as duplicate" subject={duplicate} against={original ?? undefined} />
+        ) : (
+          <section className="duplicate-compare__pane duplicate-compare__pane--empty" aria-label="Original case">
+            <p>
+              {choice?.kind === "pasted"
+                ? "A case reference was entered. Its details are not previewed."
+                : "Choose an original case to compare."}
+            </p>
+          </section>
+        )}
+      </div>
+
+      {dismissedMatches.length > 0 ? <details><summary>Dismissed matches ({dismissedMatches.length})</summary>
+        {dismissedMatches.map((match) => <div key={match.uuid}>{match.referenceCode} <Button type="button" variant="secondary" disabled={dismissal.isPending} onClick={() => void dismissal.mutateAsync({ candidateId: match.uuid, dismissed: false }).catch(() => undefined)}>Restore</Button></div>)}
+      </details> : null}
       <TextArea
         id={reasonId}
         label="Reason (optional)"
@@ -282,18 +320,7 @@ function CompareDialog({
           edit();
         }}
       />
-      <label className="case-confirmation duplicate-compare__close">
-        <input
-          type="checkbox"
-          checked={closeDuplicate}
-          disabled={link.isPending}
-          onChange={(event) => {
-            setCloseDuplicate(event.target.checked);
-            edit();
-          }}
-        />
-        <span>Also close this duplicate case</span>
-      </label>
+      {dismissal.error ? <p className="form-error" role="alert">Could not update the dismissal. Try again.</p> : null}
 
       {errorMessage ? (
         <div className="duplicate-compare__error" role="alert">
