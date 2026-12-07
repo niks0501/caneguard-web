@@ -29,7 +29,13 @@ import { Skeleton } from "../ui/States";
 import { useUnsavedWorkGuard } from "../ui/unsavedWorkContext";
 import { affectedFieldFormState } from "./affectedFieldFormState";
 import { isAffectedAreaMeasured, percentAffected } from "../boundaries/fieldMapStatus";
-import { latestPlotId, sortPlotsNewestFirst, summarizeCaseFieldMaps, supersedingPlotIds } from "../boundaries/fieldMapFreshness";
+import {
+  latestPlotId,
+  sortPlotsNewestFirst,
+  summarizeCaseFieldMaps,
+  supersededConfirmedIdsForNewPlot,
+  supersedingPlotIds,
+} from "../boundaries/fieldMapFreshness";
 import { createReturnContext, withReturnContext } from "../navigation/mapNavigationContext";
 import { boundaryCentroid, boundaryOutline, distanceMeters, pointInBoundary } from "./boundaryShape";
 
@@ -351,7 +357,18 @@ export function AffectedFieldLinkage({
           actions={(
             <>
               {viewOnMap(attached.id)}
-              <Button type="button" disabled={busy} onClick={() => void commit([...linkedIds, attached.id], "Field confirmed.")}>
+              <Button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  const superseded = supersededConfirmedIdsForNewPlot(attached, linked);
+                  const nextIds = [...linkedIds.filter((id) => !superseded.has(id)), attached.id];
+                  const notice = superseded.size > 0
+                    ? "Field confirmed. Earlier version replaced."
+                    : "Field confirmed.";
+                  void commit(nextIds, notice);
+                }}
+              >
                 {updateMutation.isPending ? "Confirming…" : "Confirm field"}
               </Button>
               <Button type="button" variant="secondary" disabled={busy} onClick={openDrawer}>

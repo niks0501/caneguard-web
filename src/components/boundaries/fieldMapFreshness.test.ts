@@ -5,6 +5,7 @@ import {
   latestPlotId,
   sortPlotsNewestFirst,
   summarizeCaseFieldMaps,
+  supersededConfirmedIdsForNewPlot,
   supersedingPlotIds,
 } from "./fieldMapFreshness";
 
@@ -37,6 +38,42 @@ describe("approved field map survey grouping", () => {
       feature(4, 120.65105, 120.65205),
     ]);
     expect(groups.map((group) => group.map((item) => item.properties.id))).toEqual([[4], [3, 2, 1]]);
+  });
+
+  it("prioritizes the latest confirmed survey over a newer unconfirmed draft and groups shifted redraws", () => {
+    const confirmedFeature = {
+      type: "Feature" as const, id: "1",
+      geometry: { type: "Polygon" as const, coordinates: [[[120.65, 14.09], [120.651, 14.09], [120.651, 14.091], [120.65, 14.091], [120.65, 14.09]] as [number, number][]] },
+      properties: { id: 1, capturedAt: "2026-01-01T00:00:00Z", outlineFromSurveyId: null, areaSqm: 12000, areaSource: "device_reported" as const, affectedAreas: [], affectedAreaSqm: null, cases: [{ uuid: "case-1", referenceCode: "CG-0001", link: "confirmed" as const }], inspector: { uuid: "u1", name: "Ana" } },
+    };
+    const newerShiftedDraft = {
+      type: "Feature" as const, id: "2",
+      geometry: { type: "Polygon" as const, coordinates: [[[120.6505, 14.09], [120.6515, 14.09], [120.6515, 14.091], [120.6505, 14.091], [120.6505, 14.09]] as [number, number][]] },
+      properties: { id: 2, capturedAt: "2026-01-05T00:00:00Z", outlineFromSurveyId: null, areaSqm: 12000, areaSource: "device_reported" as const, affectedAreas: [], affectedAreaSqm: null, cases: [], inspector: { uuid: "u1", name: "Ana" } },
+    };
+    const groups = groupFieldSurveys([confirmedFeature, newerShiftedDraft]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].map((f) => f.properties.id)).toEqual([1, 2]);
+  });
+
+  it("identifies superseded confirmed plots on the same field while keeping separate non-overlapping parcels", () => {
+    const northOld = {
+      id: 1,
+      outlineFromSurveyId: null,
+      geometry: { type: "Polygon" as const, coordinates: [[[120.65, 14.09], [120.651, 14.09], [120.651, 14.091], [120.65, 14.091], [120.65, 14.09]] as [number, number][]] },
+    };
+    const southParcel = {
+      id: 2,
+      outlineFromSurveyId: null,
+      geometry: { type: "Polygon" as const, coordinates: [[[120.66, 14.08], [120.661, 14.08], [120.661, 14.081], [120.66, 14.081], [120.66, 14.08]] as [number, number][]] },
+    };
+    const northRedraw = {
+      id: 3,
+      outlineFromSurveyId: null,
+      geometry: { type: "Polygon" as const, coordinates: [[[120.6504, 14.09], [120.6514, 14.09], [120.6514, 14.091], [120.6504, 14.091], [120.6504, 14.09]] as [number, number][]] },
+    };
+    const superseded = supersededConfirmedIdsForNewPlot(northRedraw, [northOld, southParcel]);
+    expect([...superseded]).toEqual([1]);
   });
 });
 

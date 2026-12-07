@@ -1,9 +1,9 @@
 import { Button } from "../ui/Button";
 import {
+  DEFAULT_FIELD_MAP_FILTERS,
   FIELD_MAP_PERIOD_LABEL,
   FIELD_MAP_STATUS_LABEL,
   fieldMapFiltersActive,
-  NO_FIELD_MAP_FILTERS,
   type FieldMapFilters as Filters,
   type FieldMapPeriod,
   type FieldMapStatus,
@@ -52,10 +52,10 @@ export function FieldMapFilters({
         </select>
       </label>
       {fieldMapFiltersActive(filters) ? (
-        <Button type="button" variant="quiet" onClick={() => onChange(NO_FIELD_MAP_FILTERS)}>Clear filters</Button>
+        <Button type="button" variant="quiet" onClick={() => onChange(DEFAULT_FIELD_MAP_FILTERS)}>Clear filters</Button>
       ) : null}
       <span className="field-map-filters__count" role="status">
-        {fieldMapFiltersActive(filters) ? `${shown} of ${loaded} loaded maps` : `${loaded} loaded ${loaded === 1 ? "map" : "maps"}`}
+        {shown !== loaded || fieldMapFiltersActive(filters) ? `${shown} of ${loaded} loaded maps` : `${loaded} loaded ${loaded === 1 ? "map" : "maps"}`}
       </span>
     </form>
   );

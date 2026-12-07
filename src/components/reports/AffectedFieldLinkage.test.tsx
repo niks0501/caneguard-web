@@ -380,5 +380,34 @@ describe("AffectedFieldLinkage", () => {
       renderLinkage(report());
       expect(screen.getByRole("link", { name: "View Field Map" }).getAttribute("href")).not.toContain("boundary=");
     });
+
+    it("replaces superseded confirmed plots on confirm while keeping separate non-overlapping parcels", async () => {
+      const user = userEvent.setup();
+      const mutateAsync = vi.fn().mockResolvedValue({ affectedFields: [], version: 4 });
+      vi.mocked(useUpdateReportAffectedFields).mockReturnValue({
+        mutateAsync,
+        isPending: false,
+        isError: false,
+        error: null,
+        reset: vi.fn(),
+      } as never);
+
+      const northOld = { ...linkedField(10, nearPlot), capturedAt: "2026-09-01T02:00:00.000Z" };
+      const southSeparate = { ...linkedField(20, farPlot), capturedAt: "2026-09-02T02:00:00.000Z" };
+      const northNew = { ...linkedField(30, nearPlot), capturedAt: "2026-10-01T02:00:00.000Z", outlineFromSurveyId: 10 };
+
+      renderLinkage(report({
+        reviewVersion: 3,
+        affectedFields: [northOld, southSeparate],
+        inspectorAttachment: attachmentFor(northNew),
+      }));
+
+      await user.click(screen.getByRole("button", { name: "Confirm field" }));
+
+      expect(mutateAsync).toHaveBeenCalledWith({
+        expectedVersion: 3,
+        affectedFields: [{ fieldSurveyId: 20 }, { fieldSurveyId: 30 }],
+      });
+    });
   });
 });

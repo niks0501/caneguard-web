@@ -568,4 +568,61 @@ describe("BoundariesMap", () => {
       "/reports/case-1|Field maps:/monitoring?view=boundaries&fm_status=confirmed",
     );
   });
+
+  it("does not stack superseded versions when highlightedBoundaryIds includes historical plots", () => {
+    const data = boundaryData();
+    data.features[0].properties.cases = [{ uuid: "case-1", referenceCode: "CG-1", link: "confirmed" }];
+    data.features.push({
+      ...data.features[0],
+      id: "124",
+      properties: {
+        ...data.features[0].properties,
+        id: 124,
+        capturedAt: "2026-10-05T02:30:00Z",
+        outlineFromSurveyId: 123,
+        cases: [{ uuid: "case-1", referenceCode: "CG-1", link: "confirmed" }],
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <BoundariesMap data={data} highlightedBoundaryIds={["124", "123"]} />
+      </MemoryRouter>,
+    );
+
+    const boundariesSource = mapTestState.sources["field-boundaries"].data as { features: Array<{ properties: { boundary_id: string } }> };
+    expect(boundariesSource.features.map((f) => f.properties.boundary_id)).toEqual(["124"]);
+
+    const highlightedSource = mapTestState.sources["field-boundaries-highlighted"].data as { features: Array<{ properties: { boundary_id: string } }> };
+    expect(highlightedSource.features.map((f) => f.properties.boundary_id)).toEqual(["124"]);
+  });
+
+  it("highlights partial intersections between two different confirmed cases and shows overlap count", () => {
+    const data = boundaryData();
+    data.features[0].properties.cases = [{ uuid: "case-1", referenceCode: "CG-1", link: "confirmed" }];
+    data.features[0].geometry = {
+      type: "Polygon",
+      coordinates: [[[122.95, 10.7], [122.951, 10.7], [122.951, 10.701], [122.95, 10.701], [122.95, 10.7]]],
+    };
+    data.features.push({
+      ...data.features[0],
+      id: "125",
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[122.9507, 10.7], [122.9517, 10.7], [122.9517, 10.701], [122.9507, 10.701], [122.9507, 10.7]]],
+      },
+      properties: {
+        ...data.features[0].properties,
+        id: 125,
+        capturedAt: "2026-10-06T02:30:00Z",
+        cases: [{ uuid: "case-2", referenceCode: "CG-2", link: "confirmed" }],
+      },
+    });
+
+    render(<MemoryRouter><BoundariesMap data={data} /></MemoryRouter>);
+
+    expect(screen.getByText(/2 fields · 2 surveys · 1 overlap/)).toBeInTheDocument();
+    const overlapSource = mapTestState.sources["field-boundaries-cross-case-overlaps"].data as { features: unknown[] };
+    expect(overlapSource.features.length).toBeGreaterThan(0);
+  });
 });
