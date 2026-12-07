@@ -20,7 +20,7 @@ import { SubmittedReportsPage } from "./SubmittedReportsPage";
  *   A3 - Reviewer filter = field-validation assignee.
  *   A4 - two condition controls (Possible Condition + Staff-classified condition).
  *   A5 - From/To on the submitted date, a new `workflow_status` parameter for the
- *        six workflow states, and Due-soonest as the default sort.
+ *        six workflow states, and Newest as the default sort.
  *   A6 - Search, Queue and Reported concern survive.
  *   A11 - the sixth column header is "Review".
  *
@@ -226,11 +226,12 @@ describe("queue contract - Status vocabulary (STATUS)", () => {
 });
 
 describe("queue contract - sort and six-column row surface", () => {
-  it("SORT: the queue opens on Due soonest (A5)", async () => {
+  it("SORT: the queue opens on Newest (A5)", async () => {
     renderPage();
 
+    expect(screen.getByLabelText("Sort by")).toHaveValue("newest");
     await waitFor(() =>
-      expect(listRequests.some((url) => url.includes("sort=due_soonest"))).toBe(true),
+      expect(listRequests.some((url) => url.includes("sort=-submitted_at"))).toBe(true),
     );
   });
 

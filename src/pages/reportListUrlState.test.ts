@@ -57,8 +57,8 @@ describe("parseReportListUrl", () => {
     });
   });
 
-  it("opens the unscoped reviewer queue on the due-soonest case", () => {
-    expect(parseReportListUrl(new URLSearchParams()).filters.sort).toBe("due_soonest");
+  it("opens the unscoped reviewer queue on the newest case", () => {
+    expect(parseReportListUrl(new URLSearchParams()).filters.sort).toBe("newest");
   });
 
   it("maps the one workflow status and the reviewer filter", () => {
@@ -79,10 +79,10 @@ describe("parseReportListUrl", () => {
     expect(parseReportListUrl(new URLSearchParams(query)).invalid).toBe(true);
   });
 
-  it("defaults the follow-up queue to the nearest due date", () => {
+  it("defaults the follow-up queue to newest unless a sort is specified", () => {
     expect(
       parseReportListUrl(new URLSearchParams("queue=follow_up_due")).filters.sort,
-    ).toBe("due_soonest");
+    ).toBe("newest");
   });
 
   it("no longer accepts confidence sorting", () => {

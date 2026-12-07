@@ -187,8 +187,8 @@ export function parseReportListUrl(
         ? workflowStatus.data
         : undefined,
       reviewer: reviewer?.success ? reviewer.data : undefined,
-      // The reviewer queue opens on the case that needs attention soonest.
-      sort: sort?.success ? sort.data : "due_soonest",
+      // The reviewer queue opens on the newest submitted cases first.
+      sort: sort?.success ? sort.data : "newest",
     },
     hasActiveFilters: Boolean(
       rawQueue ||
