@@ -12097,11 +12097,32 @@ input[type="checkbox"] {
   background: var(--color-surface-soft);
 }
 
+.broadcast-lang-column__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
 .broadcast-lang-column__title {
   margin: 0;
   font-size: var(--text-body-sm);
   font-weight: 700;
   color: var(--color-primary-dark);
+}
+
+.broadcast-translate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-body-sm);
+}
+
+.broadcast-translate-badge {
+  margin: 0;
+  font-size: var(--text-machine);
+  color: var(--color-muted);
 }
 
 .broadcast-field-group {

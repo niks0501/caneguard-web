@@ -17,6 +17,7 @@ vi.mock("../../services/farmerBroadcasts.api", async (original) => ({
   publishFarmerBroadcast: vi.fn(),
   retireFarmerBroadcast: vi.fn(),
   listValidatedAdvisories: vi.fn(),
+  translateFarmerBroadcast: vi.fn(),
 }));
 
 const advisory = {
@@ -321,5 +322,43 @@ describe("Barangay broadcasts", () => {
     const rows = within(table).getAllByRole("row");
     expect(within(rows[1]).getByText("Paused — advisory retired")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Ended")).toBeInTheDocument();
+  });
+
+  it("translates English into Tagalog and sends machine_translated on publish", async () => {
+    vi.mocked(api.translateFarmerBroadcast).mockResolvedValue({
+      headline: "Suriin ang mga dahon",
+      body: "Putulin ang mga dahong may kalawang.",
+      target_lang: "tl",
+    });
+    vi.mocked(api.publishFarmerBroadcast).mockResolvedValue({ ...live, machine_translated: "tl" });
+    renderSection();
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+
+    await user.click(within(dialog).getByRole("button", { name: "Translate from English" }));
+    expect(await within(dialog).findByLabelText("Headline (Tagalog)")).toHaveValue("Suriin ang mga dahon");
+    expect(within(dialog).getByLabelText("Message (Tagalog)")).toHaveValue("Putulin ang mga dahong may kalawang.");
+
+    await user.click(within(dialog).getByRole("button", { name: "Publish" }));
+    expect(api.publishFarmerBroadcast).toHaveBeenCalledWith(
+      expect.objectContaining({ machine_translated: "tl" }),
+    );
+  });
+
+  it("shows an error and keeps typed text when translation fails", async () => {
+    vi.mocked(api.translateFarmerBroadcast).mockRejectedValue(new Error("Translation service is unavailable."));
+    renderSection();
+    const user = userEvent.setup({ delay: null });
+
+    await user.click(await screen.findByRole("button", { name: "Publish broadcast" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish broadcast" });
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+
+    await user.click(within(dialog).getByRole("button", { name: "Translate from English" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Translation service is unavailable.");
+    expect(within(dialog).getByLabelText("Headline (English)")).toHaveValue(advisory.title);
   });
 });

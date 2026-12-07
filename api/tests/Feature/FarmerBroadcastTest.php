@@ -8,6 +8,7 @@ use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -351,5 +352,92 @@ class FarmerBroadcastTest extends TestCase
                 'Aga' => 2,
                 'Banilad' => 1,
             ]);
+    }
+
+    public function test_translate_returns_503_when_disabled(): void
+    {
+        $this->actingAs($this->office());
+
+        $this->postJson('/api/v1/farmer-broadcasts/translate', [
+            'source_lang' => 'en',
+            'target_lang' => 'tl',
+            'headline' => 'Inspect cane leaves',
+            'body' => 'Check lower leaves for rust spots.',
+        ])
+            ->assertStatus(503)
+            ->assertJsonPath('code', 'TRANSLATION_UNAVAILABLE');
+    }
+
+    public function test_translate_returns_translated_text_when_enabled(): void
+    {
+        config([
+            'services.broadcast_translation.enabled' => true,
+            'services.broadcast_translation.google_api_key' => 'test-key',
+        ]);
+
+        Http::fake([
+            'https://translation.googleapis.com/*' => Http::response([
+                'data' => [
+                    'translations' => [
+                        ['translatedText' => 'Suriin ang mga dahon ng tubo'],
+                        ['translatedText' => 'Tingnan ang mga ibabang dahon para sa kalawang.'],
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $this->actingAs($this->office());
+
+        $this->postJson('/api/v1/farmer-broadcasts/translate', [
+            'source_lang' => 'en',
+            'target_lang' => 'tl',
+            'headline' => 'Inspect cane leaves',
+            'body' => 'Check lower leaves for rust spots.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.headline', 'Suriin ang mga dahon ng tubo')
+            ->assertJsonPath('data.body', 'Tingnan ang mga ibabang dahon para sa kalawang.')
+            ->assertJsonPath('data.target_lang', 'tl');
+    }
+
+    public function test_translate_returns_503_when_provider_fails(): void
+    {
+        config([
+            'services.broadcast_translation.enabled' => true,
+            'services.broadcast_translation.google_api_key' => 'test-key',
+        ]);
+
+        Http::fake([
+            'https://translation.googleapis.com/*' => Http::response([], 500),
+        ]);
+
+        $this->actingAs($this->office());
+
+        $this->postJson('/api/v1/farmer-broadcasts/translate', [
+            'source_lang' => 'en',
+            'target_lang' => 'tl',
+            'headline' => 'Inspect cane leaves',
+            'body' => 'Check lower leaves for rust spots.',
+        ])
+            ->assertStatus(503)
+            ->assertJsonPath('code', 'TRANSLATION_UNAVAILABLE');
+    }
+
+    public function test_store_persists_machine_translated_flag(): void
+    {
+        $this->actingAs($this->office());
+        $advisory = Advisory::factory()->validated()->create();
+
+        $this->postJson('/api/v1/farmer-broadcasts', [
+            'advisory_uuid' => $advisory->uuid,
+            'headline_tl' => 'Suriin ang tubo',
+            'headline_en' => 'Inspect cane',
+            'body_tl' => 'Mag-ingat sa kalawang.',
+            'body_en' => 'Watch out for rust.',
+            'machine_translated' => 'tl',
+            'all_barangays' => true,
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.machine_translated', 'tl');
     }
 }
