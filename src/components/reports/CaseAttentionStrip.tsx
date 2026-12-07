@@ -6,21 +6,25 @@ export interface CaseAttentionItem {
   chip: string;
   summary?: string;
   content: ReactNode;
+  onClick?: () => void;
+  inline?: boolean;
 }
 
 export function CaseAttentionStrip({ items }: { items: CaseAttentionItem[] }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [lead, ...rest] = items;
+  const [lead] = items;
   if (!lead) return null;
   const selected = items.find((item) => item.id === selectedId);
-  const inlineLead = lead.id === "lock" || lead.id === "refresh-error" || lead.id === "open-error";
+  const inlineItems = items.filter((item) => item.inline || ["lock", "refresh-error", "open-error"].includes(item.id));
+  const chips = items.filter((item) => !inlineItems.includes(item));
 
   return (
     <section className="case-attention" aria-label="Case cautions">
-      {inlineLead ? <div className="case-attention__item">{lead.content}</div> : lead.summary ? <p className="review-caution-line" role="status" title={lead.summary}>{lead.summary}</p> : null}
+      {inlineItems.map((item) => <div key={item.id} className="case-attention__item">{item.content}</div>)}
+      {!inlineItems.includes(lead) && lead.summary ? <p className="review-caution-line" role="status" title={lead.summary}>{lead.summary}</p> : null}
       <ul className="case-attention__chips" aria-label="Case alerts">
-        {(inlineLead ? rest : items).map((item) => <li key={item.id}>
-          <button type="button" className="case-attention__chip" aria-haspopup="dialog" onClick={() => setSelectedId(item.id)}>{item.chip}</button>
+        {chips.map((item) => <li key={item.id}>
+          <button type="button" className="case-attention__chip" aria-haspopup="dialog" onClick={() => item.onClick ? item.onClick() : setSelectedId(item.id)}>{item.chip}</button>
         </li>)}
       </ul>
       <Modal title={selected?.chip ?? "Case alert"} open={Boolean(selected)} onClose={() => setSelectedId(null)}>

@@ -636,6 +636,12 @@ export function mapReportDetail(
     canonicalLinkage: dto.duplicate_linkage
       ? {
           isDuplicate: dto.duplicate_linkage.is_duplicate,
+          linkedDuplicates: dto.duplicate_linkage.linked_duplicates?.map((item) => ({
+            uuid: item.uuid, referenceCode: item.reference_code, submittedAt: item.submitted_at,
+            submittedByName: item.submitted_by_name, caseState: item.case_state, version: item.version,
+            linkBlockedReason: item.link_blocked_reason, lockedByAnother: item.locked_by_another,
+            linkedBy: item.linked_by, linkedAt: item.linked_at, reason: item.reason,
+          })),
           canonicalCase: dto.duplicate_linkage.canonical_case
             ? {
                 uuid: dto.duplicate_linkage.canonical_case.uuid,

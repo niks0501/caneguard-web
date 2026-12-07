@@ -30,6 +30,7 @@ vi.mock("../hooks/useReports", () => ({
   useUpdateAdvisory: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useDeleteAdvisory: vi.fn(() => ({ mutateAsync: vi.fn() })),
   useLinkDuplicateReport: vi.fn(),
+  useSetPossibleMatchDismissed: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false, error: null })),
   usePossibleRecentMatches: vi.fn(),
   useReports: vi.fn(),
   useUnlinkDuplicateReport: vi.fn(),
@@ -520,7 +521,7 @@ describe("CaseReviewPage", () => {
     await user.click(within(dialog).getByRole("button", { name: "Close" }));
     await user.click(within(strip).getByRole("button", { name: /possible duplicate/ }));
     dialog = screen.getByRole("dialog", { name: /possible duplicate/ });
-    expect(within(dialog).getByRole("button", { name: "Compare & link duplicate" })).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Not a duplicate" })).toBeVisible();
   });
 
   it("puts the read-only lock ahead of the handoff note and cautions", () => {

@@ -1,4 +1,5 @@
 import { predictedDiseaseLabel } from "../../domain/report.metadata";
+import { duplicateLinkBlockedReason } from "../../domain/duplicateLink";
 import type {
   DiseaseKey,
   DiseaseReport,
@@ -20,6 +21,10 @@ export interface CompareCase {
   imageStatus: ImageStatus;
   imageUrl?: string;
   distanceMeters?: number;
+  version?: number;
+  blockedReason?: string | null;
+  lockedByAnother?: boolean;
+  fieldNotes?: string | null;
 }
 
 /** "Rust", "Mosaic", "No supported disease detected" (or "No AI scan"). */
@@ -44,6 +49,10 @@ export function compareCaseFromReport(report: DiseaseReport): CompareCase {
     status: workflowStatusLabels[deriveWorkflowStatus(report)],
     imageStatus: report.imageStatus,
     imageUrl: report.imageUrl,
+    version: report.reviewVersion,
+    blockedReason: duplicateLinkBlockedReason(report),
+    lockedByAnother: Boolean(report.reviewClaim && !report.reviewClaim.heldByMe),
+    fieldNotes: report.fieldNotes,
   };
 }
 
@@ -60,6 +69,10 @@ export function compareCaseFromMatch(match: PossibleRecentMatch): CompareCase {
     imageStatus: match.imageStatus === "available" && match.imageUrl ? "available" : "unavailable",
     imageUrl: match.imageUrl ?? undefined,
     distanceMeters: match.distanceMeters,
+    version: match.version,
+    blockedReason: match.linkBlockedReason,
+    lockedByAnother: match.lockedByAnother,
+    fieldNotes: match.fieldNotes,
   };
 }
 

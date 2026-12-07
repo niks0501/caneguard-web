@@ -78,7 +78,9 @@ Clients must not replace possible-match wording with certain duplicate wording.
 
 The reviewer workspace can read possible matches through `GET /api/v1/reports/{report}/possible-matches`.
 
-That endpoint uses the same matching policy and excludes the report in the route from its own candidate list.
+The web endpoint matches the same condition and 100-meter radius within 72 hours before or after the reviewed report's submission.
+It excludes the report itself, linked duplicates, and pairs dismissed by reviewers.
+Mobile keeps its previous 72-hour window and candidate behavior.
 
 The mobile response above is unchanged by the web enrichment: the web endpoint uses a separate resource, so no farmer or reporter detail reaches other field reporters.
 
@@ -88,14 +90,24 @@ Each web candidate keeps every key of the mobile candidate and adds these keys t
 - `farmer_or_farm_owner_name`: the submitted farmer or farm owner name, or `null`.
 - `submitted_by_name`: the submitting reporter's display name.
 - `workflow_status`: one of `needs_review`, `under_review`, `field_validation`, `referred`, `follow_up`, `resolved`.
+- `version`, `link_blocked_reason`, and `locked_by_another`: the candidate's version and lifecycle or review-lock signals.
+- `field_notes`: a short submitted field-notes excerpt, or `null`.
+- `dismissed_at` and `dismissed_by`: dismissal metadata when present.
 - `image_url`: a relative, authenticated URL for the candidate image, or `null` when the case has no image.
 - `image_status`: `available` when the stored image can be served, `missing` when an image is recorded but the file is absent, and `none` when the case has no image.
+
+The web response also includes a `dismissed` array of previously dismissed visible pairs, with case UUID, reference code, dismissal time, and reviewer name.
+`POST /api/v1/reports/{report}/possible-matches/{candidate}/dismiss` dismisses the pair for all reviewers.
+`DELETE` on the same URL restores it.
+The pair is symmetric, and neither operation deletes a report.
 
 Reviewer or admin users can explicitly link a report to a canonical case through `POST /api/v1/reports/{report}/duplicate-link`.
 
 The link request requires `canonical_report_uuid` and `expected_version`, and may include an optional `reason` of up to 1,000 characters.
 
-The link request may also include `close_duplicate` (boolean, default `false`). Linking stays non-destructive unless it is `true`.
+The link request may also include `close_duplicate` (boolean, default `false`).
+The web comparison sends `true` automatically.
+Both cases and their submitted evidence remain preserved.
 
 When `close_duplicate` is `true`, the API links the duplicate and closes its case in one database transaction with one version bump. The closure reuses the review closure writes (case state, review status, reviewer stamps, review event and final-review notification) and the link still writes its `report_audits` row. If the case cannot be closed, nothing persists. `close_duplicate` is rejected on `DELETE`.
 
@@ -116,6 +128,10 @@ The duplicate report, its submitted evidence, its child observations, and its re
 The link creates a `report_audits` row with the authorized actor, timestamp, canonical case UUID, and reason.
 
 The report detail response exposes the current `duplicate_linkage` and `audit.duplicate_linkages` values.
+The original's `duplicate_linkage.linked_duplicates` lists visible linked records.
+Case history displays link and unlink entries with reference codes rather than raw identifiers.
+`DELETE /api/v1/reports/{report}/duplicate-link` accepts `reopen: true` to remove a link and reopen a closed duplicate in one transaction when no field evidence has been completed.
+The operation checks the review lease and expected version.
 
 `duplicate_linkage.link_blocked_reason` is `null` when linking can change, `closed` when the case is not open, and `visit_completed` when field evidence is completed. It is computed by the same guard the link endpoint enforces.
 

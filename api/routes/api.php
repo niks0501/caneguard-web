@@ -52,6 +52,7 @@ use App\Http\Controllers\Api\V1\ReportAnalyticsController;
 use App\Http\Controllers\Api\V1\ReportController;
 use App\Http\Controllers\Api\V1\ReportDetailRequestController;
 use App\Http\Controllers\Api\V1\ReportDocumentController;
+use App\Http\Controllers\Api\V1\ReportDuplicateDismissalController;
 use App\Http\Controllers\Api\V1\ReportExportController;
 use App\Http\Controllers\Api\V1\ReportFarmerController;
 use App\Http\Controllers\Api\V1\ReportHarvestOutcomeController;
@@ -240,6 +241,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         )->where('operation', '.*');
         Route::get('/reports/{report}/possible-matches', ReportPossibleMatchesController::class)
             ->name('api.v1.reports.possible-matches');
+        Route::post('/reports/{report}/possible-matches/{candidate}/dismiss', [ReportDuplicateDismissalController::class, 'store']);
+        Route::delete('/reports/{report}/possible-matches/{candidate}/dismiss', [ReportDuplicateDismissalController::class, 'destroy']);
         Route::get('/reports/{report}', [ReportController::class, 'show']);
         Route::post('/reports/{report}/aerial-analyses', [ReportAerialAnalysisController::class, 'store'])
             ->middleware('throttle:6,1')

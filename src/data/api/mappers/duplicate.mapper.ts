@@ -26,6 +26,10 @@ export function mapPossibleRecentMatch(
     workflowStatus: dto.case.workflow_status,
     imageUrl: resolveReportImageUrl(dto.case.image_url, env.apiBaseUrl) ?? null,
     imageStatus: dto.case.image_status,
+    version: dto.case.version,
+    linkBlockedReason: dto.case.link_blocked_reason,
+    lockedByAnother: dto.case.locked_by_another,
+    fieldNotes: dto.case.field_notes,
   };
 }
 
@@ -34,6 +38,7 @@ export function mapPossibleRecentMatches(
 ): PossibleRecentMatches {
   return {
     matches: dto.data.map(mapPossibleRecentMatch),
+    dismissed: (dto.dismissed ?? []).map((item) => ({ uuid: item.case.uuid, referenceCode: item.case.reference_code })),
     message: dto.message,
     possibleMatch: dto.meta.possible_match,
     canSubmit: dto.meta.can_submit,

@@ -238,10 +238,15 @@ export interface PossibleRecentMatch {
   workflowStatus: WorkflowStatus;
   imageUrl: string | null;
   imageStatus: PossibleMatchImageStatus;
+  version?: number;
+  linkBlockedReason?: DuplicateLinkBlockedReason | null;
+  lockedByAnother?: boolean;
+  fieldNotes?: string | null;
 }
 
 export interface PossibleRecentMatches {
   matches: PossibleRecentMatch[];
+  dismissed?: Array<{ uuid: string; referenceCode: string }>;
   message: string;
   possibleMatch: boolean;
   canSubmit: boolean;
@@ -255,6 +260,12 @@ export type DuplicateLinkBlockedReason = "closed" | "visit_completed";
 
 export interface CanonicalCaseLink {
   isDuplicate: boolean;
+  linkedDuplicates?: Array<{
+    uuid: string; referenceCode: string; submittedAt: string | null; submittedByName: string | null;
+    caseState: string; version: number; linkBlockedReason: DuplicateLinkBlockedReason | null;
+    lockedByAnother?: boolean;
+    linkedBy: string | null; linkedAt: string | null; reason: string | null;
+  }>;
   canonicalCase: {
     uuid: string;
     referenceCode: string;
@@ -379,7 +390,8 @@ export type CaseHistoryEntryType =
   | "correction"
   | "aerial"
   | "detail_request"
-  | "farmer_link";
+  | "farmer_link"
+  | "duplicate_link";
 
 export const DETAIL_REQUEST_FIELDS = ["sugarcane_variety", "crop_age", "cane_class"] as const;
 export type DetailRequestField = (typeof DETAIL_REQUEST_FIELDS)[number];

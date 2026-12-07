@@ -487,6 +487,26 @@ class ReportResource extends JsonResource
 
         return [
             'is_duplicate' => $isDuplicate,
+            'linked_duplicates' => $this->relationLoaded('duplicateReports')
+                ? $this->duplicateReports->filter(fn (Report $duplicate) => app(DistrictAccess::class)->report(request()->user(), $duplicate))
+                    ->map(function (Report $duplicate): array {
+                        $audit = $duplicate->audits->first(fn (ReportAudit $item): bool => $item->field === Report::AUDIT_FIELD_CANONICAL_REPORT && $item->corrected_value === $this->uuid);
+
+                        return [
+                            'uuid' => $duplicate->uuid,
+                            'reference_code' => $duplicate->reference_code,
+                            'submitted_at' => $duplicate->submitted_at?->utc()->toISOString(),
+                            'submitted_by_name' => $duplicate->reporter?->name,
+                            'case_state' => $duplicate->lifecycleSnapshot()['case_state'],
+                            'version' => (int) $duplicate->lock_version,
+                            'link_blocked_reason' => app(GuardDuplicateLinkLifecycle::class)->blockedReason($duplicate),
+                            'locked_by_another' => $duplicate->reviewClaimedByAnother(request()->user()),
+                            'linked_by' => $audit?->actor?->name,
+                            'linked_at' => $audit?->created_at?->utc()->toISOString(),
+                            'reason' => $audit?->reason,
+                        ];
+                    })->values()->all()
+                : [],
             'canonical_case' => $isDuplicate && $canonical ? [
                 'uuid' => $canonical->uuid,
                 'reference_code' => $canonical->reference_code,

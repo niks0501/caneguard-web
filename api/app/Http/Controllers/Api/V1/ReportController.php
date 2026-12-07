@@ -32,6 +32,8 @@ class ReportController extends Controller
             'reviewer',
             'advisory',
             'canonicalReport',
+            'duplicateReports.reporter',
+            'duplicateReports.audits.actor',
             'fieldValidationAssignment.assignee',
             'fieldValidationAssignment.assignedBy',
             'fieldValidationAssignment.completion',

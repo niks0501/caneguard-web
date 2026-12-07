@@ -73,6 +73,13 @@ export const canonicalCaseSchema = z.object({
 });
 export const duplicateLinkageSchema = z.object({
   is_duplicate: z.boolean(),
+  linked_duplicates: z.array(z.object({
+    uuid: z.string(), reference_code: z.string(), submitted_at: z.string().nullable(),
+    submitted_by_name: z.string().nullable(), case_state: z.string(), version: z.number(),
+    link_blocked_reason: z.enum(["closed", "visit_completed"]).nullable(),
+    locked_by_another: z.boolean().optional(),
+    linked_by: z.string().nullable(), linked_at: z.string().nullable(), reason: z.string().nullable(),
+  })).optional(),
   canonical_case: canonicalCaseSchema.nullable(),
   linked_by: userSchema.pick({ uuid: true, name: true }).nullable(),
   linked_at: z.iso.datetime({ offset: true }).nullable(),
@@ -214,6 +221,10 @@ export const possibleRecentMatchSchema = z.object({
     farmer_or_farm_owner_name: z.string().nullable(),
     submitted_by_name: z.string().nullable(),
     workflow_status: z.enum(workflowStatusValues),
+    version: z.number().int().optional(),
+    link_blocked_reason: z.enum(["closed", "visit_completed"]).nullable().optional(),
+    locked_by_another: z.boolean().optional(),
+    field_notes: z.string().nullable().optional(),
     image_url: z.string().nullable(),
     image_status: z.enum(["available", "missing", "none"]),
   }),
@@ -226,6 +237,7 @@ export const possibleRecentMatchSchema = z.object({
 });
 export const possibleRecentMatchesResponseSchema = z.object({
   data: z.array(possibleRecentMatchSchema),
+  dismissed: z.array(z.object({ case: z.object({ uuid: z.string(), reference_code: z.string() }), dismissed_at: z.string(), dismissed_by: z.string().nullable() })).optional(),
   message: z.string(),
   meta: z.object({
     possible_match: z.boolean(),
@@ -510,7 +522,7 @@ export const farmerUnlinkResponseSchema = z.object({
 
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
-  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link"]),
+  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link", "duplicate_link"]),
   type_label: z.string(),
   timestamp: z.iso.datetime({ offset: true }),
   actor: z.string(),
