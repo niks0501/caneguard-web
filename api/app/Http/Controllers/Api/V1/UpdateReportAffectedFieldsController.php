@@ -16,10 +16,14 @@ class UpdateReportAffectedFieldsController extends Controller
         Report $report,
     ): JsonResponse {
         $data = $request->validated();
-        $updated = DB::transaction(function () use ($report, $data): Report {
+        $updated = DB::transaction(function () use ($request, $report, $data): Report {
             $locked = Report::query()
                 ->lockForUpdate()
                 ->findOrFail($report->getKey());
+
+            // 423 is distinct from the 409 version conflict: the case is
+            // not stale, another reviewer holds it right now.
+            abort_if($locked->reviewClaimedByAnother($request->user()), 423, 'This case is being reviewed by another reviewer.');
 
             abort_unless(
                 (int) $locked->lock_version === (int) $data['expected_version'],

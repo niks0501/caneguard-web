@@ -1,20 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Layer, Map, Marker, NavigationControl, Popup, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
+import { Layer, Map, Marker, NavigationControl, Source, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
 import "../../lib/mapLibreWorker";
-import { Link } from "react-router";
-import { X } from "lucide-react";
 import type { FieldSurveyBoundariesData, FieldSurveyBoundaryFeature, FieldSurveyPosition } from "../../domain/fieldSurvey.types";
-import { formatAreaHectares, formatDateTime, formatMeasuredArea, formatMeasuredPercent } from "../../lib/formatters";
+import { formatAreaHectares } from "../../lib/formatters";
 import { env } from "../../config/env";
-import { routes } from "../../app/routes";
 import { useMapPaint } from "../../theme/mapTheme";
 import { useTheme } from "../../theme/useTheme";
 import { resolveBasemapStyle } from "../fieldValidation/localBasemap";
-import { createReturnContext, withReturnContext, type MapReturnContext } from "../navigation/mapNavigationContext";
 import { boundaryCentroid } from "../reports/boundaryShape";
-import { detectCrossCaseOverlaps } from "./boundaryGeometry";
-import { groupFieldSurveys, sortPlotsNewestFirst, supersedingPlotIds } from "./fieldMapFreshness";
-import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus, isAffectedAreaMeasured, percentAffected, type FieldMapStatus } from "./fieldMapStatus";
+import { detectCrossCaseOverlaps, polygonOverlap } from "./boundaryGeometry";
+import { groupFieldSurveys, sortPlotsNewestFirst } from "./fieldMapFreshness";
+import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus } from "./fieldMapStatus";
 
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -23,7 +19,6 @@ const OPERATING_AREA_VIEW = {
   latitude: 14.09,
   zoom: 9,
 } as const;
-
 
 type MapProviderState = "loading" | "ready" | "error";
 type Bounds = [[number, number], [number, number]];
@@ -39,12 +34,6 @@ function boundsForFeatures(features: FieldSurveyBoundaryFeature[]): Bounds | nul
     ] as Bounds,
     [[positions[0][0], positions[0][1]], [positions[0][0], positions[0][1]]] as Bounds,
   );
-}
-
-function boundsCenter(feature: FieldSurveyBoundaryFeature): FieldSurveyPosition {
-  const bounds = boundsForFeatures([feature]);
-  if (!bounds) return [OPERATING_AREA_VIEW.longitude, OPERATING_AREA_VIEW.latitude];
-  return [(bounds[0][0] + bounds[1][0]) / 2, (bounds[0][1] + bounds[1][1]) / 2];
 }
 
 function MapProviderStatus({
@@ -107,28 +96,28 @@ export interface FocusedCaseLocation {
   referenceCode: string;
 }
 
-const COMPACT_STATUS_LABEL: Record<FieldMapStatus, string> = {
-  confirmed: "Confirmed",
-  waiting: "Waiting",
-  unlinked: "Not on a case",
-};
-
 export function BoundariesMap({
   data,
   selectedBoundaryId = null,
-  popupCoordinates = null,
+  hoveredBoundaryId = null,
+  compareFeature = null,
   highlightedBoundaryIds = [],
   focusedCaseLocation = null,
-  returnContext,
+  showDamage = true,
+  showCasePins = true,
+  isolateSelected = false,
   onSelect,
   onClearSelection,
 }: {
   data: FieldSurveyBoundariesData;
   selectedBoundaryId?: string | null;
-  popupCoordinates?: FieldSurveyPosition | null;
+  hoveredBoundaryId?: string | null;
+  compareFeature?: FieldSurveyBoundaryFeature | null;
   highlightedBoundaryIds?: string[];
   focusedCaseLocation?: FocusedCaseLocation | null;
-  returnContext?: MapReturnContext;
+  showDamage?: boolean;
+  showCasePins?: boolean;
+  isolateSelected?: boolean;
   onSelect?: (boundaryId: string, coordinates: FieldSurveyPosition) => void;
   onClearSelection?: () => void;
 }) {
@@ -136,15 +125,11 @@ export function BoundariesMap({
   const [transientError, setTransientError] = useState(false);
   const [mapInstanceKey, setMapInstanceKey] = useState(0);
   const [zoom, setZoom] = useState<number>(OPERATING_AREA_VIEW.zoom);
-  const [overlapState, setOverlapState] = useState<{ ids: string[]; coordinates: FieldSurveyPosition } | null>(null);
   const mapRef = useRef<MapRef | null>(null);
   const hasLoadedMap = useRef(false);
   const hasFittedInitialData = useRef(false);
   const lastFittedSelection = useRef<string | null>(null);
   const lastFocusedLocation = useRef<string | null>(null);
-  // The basemap and the polygon paints follow the appearance tokens, so a dark
-  // map is a real dark map rather than dimmed paper, and its boundaries stay
-  // legible on that ground.
   const theme = useTheme();
   const paint = useMapPaint();
   const basemapStyle = resolveBasemapStyle(env.mapTilerKey, import.meta.env.DEV, theme);
@@ -172,10 +157,25 @@ export function BoundariesMap({
       })),
     ),
   }), [crossCaseOverlaps]);
+
+  const compareId = compareFeature ? String(compareFeature.properties.id) : null;
+  const isolateActive = isolateSelected && selectedBoundaryId !== null;
   const sourceData = useMemo(() => ({
     type: "FeatureCollection" as const,
-    features: visibleFeatures.map((feature) => ({ ...feature, properties: { boundary_id: String(feature.properties.id), status: fieldMapStatus(feature) } })),
-  }), [visibleFeatures]);
+    features: visibleFeatures.map((feature) => {
+      const id = String(feature.properties.id);
+      const dimmed = isolateActive && id !== selectedBoundaryId && id !== compareId;
+      return {
+        ...feature,
+        properties: {
+          boundary_id: id,
+          status: fieldMapStatus(feature),
+          dimmed,
+        },
+      };
+    }),
+  }), [visibleFeatures, isolateActive, selectedBoundaryId, compareId]);
+
   const pointData = useMemo(() => ({
     type: "FeatureCollection" as const,
     features: groups.flatMap((group) => {
@@ -185,19 +185,34 @@ export function BoundariesMap({
       const bounds = boundsForFeatures([feature]);
       const width = bounds ? Math.max(bounds[1][0] - bounds[0][0], bounds[1][1] - bounds[0][1]) : 0;
       const minZoom = width > 0 ? Math.max(14, Math.log2(22 * 360 / (512 * width))) : 24;
-      return [{ type: "Feature" as const, geometry: { type: "Point" as const, coordinates: [centre.longitude, centre.latitude] }, properties: {
-        boundary_id: String(feature.properties.id), status: fieldMapStatus(feature),
-        label: `${fieldMapName(feature)}\n${formatAreaHectares(feature.properties.areaSqm / 10_000)} · ${group.length} ${group.length === 1 ? "survey" : "surveys"}`,
-        priority: group.some((survey) => survey.properties.cases.length > 0) ? 0 : 1, area: feature.properties.areaSqm, minZoom,
-      } }];
+      return [{
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [centre.longitude, centre.latitude] },
+        properties: {
+          boundary_id: String(feature.properties.id),
+          status: fieldMapStatus(feature),
+          label: `${fieldMapName(feature)}\n${formatAreaHectares(feature.properties.areaSqm / 10_000)} · ${group.length} ${group.length === 1 ? "survey" : "surveys"}`,
+          priority: group.some((survey) => survey.properties.cases.length > 0) ? 0 : 1,
+          area: feature.properties.areaSqm,
+          minZoom,
+        },
+      }];
     }),
   }), [groups]);
+
   const damageData = useMemo(() => ({
     type: "FeatureCollection" as const,
-    features: visibleFeatures.flatMap((feature) => feature.properties.affectedAreas.map((geometry) => ({
-      type: "Feature" as const, geometry, properties: { boundary_id: String(feature.properties.id) },
-    }))),
-  }), [visibleFeatures]);
+    features: showDamage
+      ? visibleFeatures.flatMap((feature) =>
+          feature.properties.affectedAreas.map((geometry) => ({
+            type: "Feature" as const,
+            geometry,
+            properties: { boundary_id: String(feature.properties.id) },
+          })),
+        )
+      : [],
+  }), [visibleFeatures, showDamage]);
+
   const highlightedSource = useMemo(() => {
     const highlightedSet = new Set(highlightedBoundaryIds);
     return {
@@ -210,6 +225,7 @@ export function BoundariesMap({
         .map((feature) => ({ ...feature, properties: { boundary_id: String(feature.properties.id) } })),
     };
   }, [visibleFeatures, highlightedBoundaryIds, selectedBoundaryId]);
+
   const selectedFeature = selectedBoundaryId
     ? data.features.find((feature) => String(feature.properties.id) === selectedBoundaryId) ?? null
     : null;
@@ -219,33 +235,38 @@ export function BoundariesMap({
       ? [{ ...selectedFeature, properties: { boundary_id: String(selectedFeature.properties.id) } }]
       : [],
   }), [selectedFeature]);
-  const supersedingByPlotId = useMemo(
-    () => supersedingPlotIds(
-      data.features.map((feature) => ({
-        id: feature.properties.id,
-        capturedAt: feature.properties.capturedAt,
-        outlineFromSurveyId: feature.properties.outlineFromSurveyId,
-      })),
-    ),
-    [data.features],
-  );
-  const overlappingFeatures = useMemo(() => {
-    if (!selectedBoundaryId) return [];
-    if (!overlapState || !overlapState.ids.includes(selectedBoundaryId)) {
-      return groups.find((group) => group.some((feature) => String(feature.properties.id) === selectedBoundaryId)) ?? [];
-    }
-    const byId = new globalThis.Map(data.features.map((feature) => [String(feature.properties.id), feature]));
-    const resolved = overlapState.ids
-      .map((id) => byId.get(id))
-      .filter((feature): feature is FieldSurveyBoundaryFeature => Boolean(feature));
-    return resolved.length >= 2 ? resolved : [];
-  }, [data.features, groups, overlapState, selectedBoundaryId]);
-  const popupPosition = selectedFeature
-    ? popupCoordinates ?? (overlappingFeatures.length >= 2 && overlapState ? overlapState.coordinates : boundsCenter(selectedFeature))
+
+  const hoveredFeature = hoveredBoundaryId && hoveredBoundaryId !== selectedBoundaryId
+    ? data.features.find((feature) => String(feature.properties.id) === hoveredBoundaryId) ?? null
     : null;
-  const linkState = withReturnContext(
-    returnContext ?? createReturnContext(`${routes.monitoring}?view=boundaries`, "Field maps"),
-  );
+  const hoveredSource = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: hoveredFeature
+      ? [{ ...hoveredFeature, properties: { boundary_id: String(hoveredFeature.properties.id) } }]
+      : [],
+  }), [hoveredFeature]);
+
+  const compareSource = useMemo(() => ({
+    type: "FeatureCollection" as const,
+    features: compareFeature
+      ? [{ ...compareFeature, properties: { boundary_id: String(compareFeature.properties.id) } }]
+      : [],
+  }), [compareFeature]);
+
+  const compareOverlapSource = useMemo(() => {
+    if (!selectedFeature || !compareFeature) {
+      return { type: "FeatureCollection" as const, features: [] };
+    }
+    const overlap = polygonOverlap(selectedFeature.geometry, compareFeature.geometry);
+    return {
+      type: "FeatureCollection" as const,
+      features: overlap.intersectionRings.map((ring, idx) => ({
+        type: "Feature" as const,
+        geometry: { type: "Polygon" as const, coordinates: [ring] },
+        properties: { overlap_id: `compare-${idx}` },
+      })),
+    };
+  }, [selectedFeature, compareFeature]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -267,14 +288,16 @@ export function BoundariesMap({
       lastFittedSelection.current = null;
       return;
     }
-    if (lastFittedSelection.current === selectedBoundaryId) return;
+    const fitKey = compareId ? `${selectedBoundaryId}:${compareId}` : selectedBoundaryId;
+    if (lastFittedSelection.current === fitKey) return;
 
-    const bounds = boundsForFeatures([selectedFeature]);
+    const targetFeatures = compareFeature ? [selectedFeature, compareFeature] : [selectedFeature];
+    const bounds = boundsForFeatures(targetFeatures);
     if (bounds) {
       map.fitBounds(bounds, { padding: 80, maxZoom: 15 });
-      lastFittedSelection.current = selectedBoundaryId;
+      lastFittedSelection.current = fitKey;
     }
-  }, [providerState, selectedBoundaryId, selectedFeature]);
+  }, [providerState, selectedBoundaryId, selectedFeature, compareFeature, compareId]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -330,7 +353,6 @@ export function BoundariesMap({
   };
 
   const handleClear = () => {
-    setOverlapState(null);
     onClearSelection?.();
   };
 
@@ -364,14 +386,6 @@ export function BoundariesMap({
       })),
     );
 
-    if (sorted.length >= 2) {
-      const orderedIds = sorted.map((item) => String(item.id));
-      setOverlapState({ ids: orderedIds, coordinates });
-      onSelect?.(orderedIds[0], coordinates);
-      return;
-    }
-
-    setOverlapState(null);
     const firstId = sorted[0] ? String(sorted[0].id) : [...clickedIds][0];
     onSelect?.(firstId, coordinates);
   };
@@ -413,10 +427,19 @@ export function BoundariesMap({
                       "confirmed", paint.boundaryFill,
                       "waiting", paint.boundaryWaiting,
                       paint.boundaryUnlinked],
-                    "fill-opacity": 0.16,
+                    "fill-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.04, 0.16],
                   }}
                 />
-                <Layer id="field-boundaries-casing" type="line" minzoom={14} paint={{ "line-color": paint.halo, "line-width": 3.5 }} />
+                <Layer
+                  id="field-boundaries-casing"
+                  type="line"
+                  minzoom={14}
+                  paint={{
+                    "line-color": paint.halo,
+                    "line-width": 3.5,
+                    "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.2, 1],
+                  }}
+                />
                 <Layer
                   id="field-boundaries-outline"
                   type="line"
@@ -425,6 +448,7 @@ export function BoundariesMap({
                   paint={{
                     "line-color": ["match", ["get", "status"], "waiting", paint.boundaryWaitingLine, paint.boundaryLine],
                     "line-width": 1.5,
+                    "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.25, 1],
                   }}
                 />
                 <Layer
@@ -432,7 +456,12 @@ export function BoundariesMap({
                   type="line"
                   minzoom={14}
                   filter={["==", ["get", "status"], "unlinked"]}
-                  paint={{ "line-color": paint.boundaryUnlinked, "line-width": 1.5, "line-dasharray": [2, 2] }}
+                  paint={{
+                    "line-color": paint.boundaryUnlinked,
+                    "line-width": 1.5,
+                    "line-dasharray": [2, 2],
+                    "line-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.25, 1],
+                  }}
                 />
               </Source>
               <Source id="field-boundaries-damage" type="geojson" data={damageData}>
@@ -463,11 +492,42 @@ export function BoundariesMap({
                   paint={{ "line-color": paint.note, "line-width": 2, "line-dasharray": [3, 2] }}
                 />
               </Source>
+              <Source id="field-boundaries-compare" type="geojson" data={compareSource}>
+                <Layer
+                  id="field-boundaries-compare-fill"
+                  type="fill"
+                  paint={{ "fill-color": paint.boundaryWaiting, "fill-opacity": 0.22 }}
+                />
+                <Layer
+                  id="field-boundaries-compare-line"
+                  type="line"
+                  paint={{ "line-color": paint.boundaryWaitingLine, "line-width": 2.5, "line-dasharray": [4, 2] }}
+                />
+              </Source>
+              <Source id="field-boundaries-compare-overlap" type="geojson" data={compareOverlapSource}>
+                <Layer
+                  id="field-boundaries-compare-overlap-fill"
+                  type="fill"
+                  paint={{ "fill-color": paint.boundaryDamage, "fill-opacity": 0.35 }}
+                />
+                <Layer
+                  id="field-boundaries-compare-overlap-line"
+                  type="line"
+                  paint={{ "line-color": paint.boundaryDamage, "line-width": 2 }}
+                />
+              </Source>
               <Source id="field-boundaries-highlighted" type="geojson" data={highlightedSource}>
                 <Layer
                   id="field-boundaries-highlighted-line"
                   type="line"
                   paint={{ "line-color": paint.boundarySelected, "line-width": 2, "line-dasharray": [3, 2] }}
+                />
+              </Source>
+              <Source id="field-boundaries-hovered" type="geojson" data={hoveredSource}>
+                <Layer
+                  id="field-boundaries-hovered-line"
+                  type="line"
+                  paint={{ "line-color": paint.ink, "line-width": 2.5, "line-dasharray": [2, 2] }}
                 />
               </Source>
               <Source id="field-boundaries-selected" type="geojson" data={selectedSource}>
@@ -477,7 +537,7 @@ export function BoundariesMap({
                   paint={{ "line-color": paint.boundarySelected, "line-width": 3 }}
                 />
               </Source>
-              {focusedCaseLocation ? (
+              {showCasePins && focusedCaseLocation ? (
                 <Marker
                   longitude={focusedCaseLocation.longitude}
                   latitude={focusedCaseLocation.latitude}
@@ -499,131 +559,6 @@ export function BoundariesMap({
                 <Layer id="field-boundaries-dot-labels" type="symbol" maxzoom={14} filter={["!", ["has", "point_count"]]} layout={{ "text-field": ["get", "label"], "text-font": ["Open Sans Bold"], "text-size": 12.5, "text-anchor": "top", "text-offset": [0, 0.9], "symbol-sort-key": ["-", ["*", ["get", "priority"], 1000000000], ["get", "area"]] }} paint={{ "text-color": paint.label, "text-halo-color": paint.halo, "text-halo-width": 1.5 }} />
                 <Layer id="field-boundaries-labels" type="symbol" minzoom={14} filter={["all", ["!", ["has", "point_count"]], ["<=", ["get", "minZoom"], zoom]]} layout={{ "text-field": ["get", "label"], "text-font": ["Open Sans Bold"], "text-size": 12.5, "text-anchor": "center", "symbol-sort-key": ["-", ["*", ["get", "priority"], 1000000000], ["get", "area"]], "text-allow-overlap": false }} paint={{ "text-color": paint.label, "text-halo-color": paint.halo, "text-halo-width": 1.5 }} />
               </Source>
-              {selectedFeature && popupPosition ? (() => {
-                const reusedFromId = selectedFeature.properties.outlineFromSurveyId;
-                const newerSurveyIds = supersedingByPlotId.get(selectedFeature.properties.id) ?? [];
-                const affectedMeasured = isAffectedAreaMeasured(
-                  selectedFeature.properties.affectedAreaSqm,
-                  selectedFeature.properties.affectedAreaMeasurement,
-                );
-                const affectedPct = percentAffected(
-                  selectedFeature.properties.areaSqm,
-                  selectedFeature.properties.affectedAreaSqm,
-                  selectedFeature.properties.affectedAreaMeasurement,
-                );
-                const confirmedZero = affectedMeasured && selectedFeature.properties.affectedAreaSqm === 0;
-                return (
-                <Popup
-                  longitude={popupPosition[0]}
-                  latitude={popupPosition[1]}
-                  anchor="top"
-                  maxWidth="360px"
-                  closeButton={false}
-                  closeOnClick={false}
-                  closeOnMove={false}
-                  onClose={handleClear}
-                >
-                  <div className="boundaries-map__popup" role="dialog" aria-labelledby="boundary-popup-heading">
-                    {overlappingFeatures.length >= 2 ? (
-                      <div className="boundaries-map__overlap" role="group" aria-label="Survey history">
-                        <p className="boundaries-map__overlap-title">
-                          {overlappingFeatures.length} surveys (newest first)
-                        </p>
-                        <div className="boundaries-map__overlap-list">
-                          {overlappingFeatures.map((feature, index) => {
-                            const id = String(feature.properties.id);
-                            const status = fieldMapStatus(feature);
-                            const isActive = id === selectedBoundaryId;
-                            return (
-                              <button
-                                key={id}
-                                type="button"
-                                className="boundaries-map__overlap-pill"
-                                aria-pressed={isActive}
-                                onClick={() => onSelect?.(id, overlapState?.coordinates ?? popupPosition)}
-                              >
-                                <span className="boundaries-map__overlap-name">{fieldMapName(feature)}</span>
-                                {index === 0 ? <span className="field-map-badge field-map-badge--latest">Latest</span> : null}
-                                <time className="boundaries-map__overlap-time" dateTime={feature.properties.capturedAt}>
-                                  {formatDateTime(feature.properties.capturedAt)}
-                                </time>
-                                <span className={`field-map-badge field-map-badge--${status}`}>
-                                  {COMPACT_STATUS_LABEL[status]}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    ) : null}
-                    <div className="boundaries-map__popup-heading">
-                      <h3 id="boundary-popup-heading">{fieldMapName(selectedFeature)}</h3>
-                      <button type="button" aria-label="Close field map details" onClick={handleClear}>
-                        <X aria-hidden="true" />
-                      </button>
-                    </div>
-                    <dl>
-                      <div><dt>Status</dt><dd>{FIELD_MAP_STATUS_LABEL[fieldMapStatus(selectedFeature)]}</dd></div>
-                      <div><dt>Captured</dt><dd>{formatDateTime(selectedFeature.properties.capturedAt)}</dd></div>
-                      <div><dt>Area · device-reported</dt><dd>{formatAreaHectares(selectedFeature.properties.areaSqm / 10_000)}</dd></div>
-                      <div>
-                        <dt>Damage · device-reported</dt>
-                        <dd>
-                          {confirmedZero
-                            ? "0 ha (none found) · 0%"
-                            : affectedMeasured
-                              ? formatMeasuredArea(selectedFeature.properties.affectedAreaSqm! / 10_000, "measured")
-                              : selectedFeature.properties.affectedAreas.length > 0
-                                ? `${selectedFeature.properties.affectedAreas.length} drawn`
-                                : "Not measured"}
-                        </dd>
-                      </div>
-                      {!confirmedZero && affectedPct !== null ? (
-                        <div>
-                          <dt>% affected</dt>
-                          <dd>{formatMeasuredPercent(affectedPct, "measured", { positiveArea: (selectedFeature.properties.affectedAreaSqm ?? 0) > 0 })}</dd>
-                        </div>
-                      ) : null}
-                      <div><dt>Inspector</dt><dd>{selectedFeature.properties.inspector.name}</dd></div>
-                      {selectedFeature.properties.cases.length > 0 ? (
-                        <div>
-                          <dt>Cases</dt>
-                          <dd>
-                            <ul className="boundaries-map__cases">
-                              {selectedFeature.properties.cases.map((link) => (
-                                <li key={link.uuid} className="boundaries-map__case-item">
-                                  <div>
-                                    <Link to={routes.reportDetail(link.uuid)} state={linkState}>{link.referenceCode}</Link>
-                                    {link.link === "attached" ? " · attached" : " · confirmed"}
-                                  </div>
-                                  <Link
-                                    className="boundaries-map__monitoring-link"
-                                    to={routes.monitoringMapForReport(link.uuid)}
-                                    state={linkState}
-                                  >
-                                    Show on Monitoring Map
-                                  </Link>
-                                </li>
-                              ))}
-                            </ul>
-                          </dd>
-                        </div>
-                      ) : null}
-                    </dl>
-                    {(reusedFromId !== null && reusedFromId !== undefined) || newerSurveyIds.length > 0 ? (
-                      <div className="boundaries-map__lineage">
-                        {reusedFromId !== null && reusedFromId !== undefined ? (
-                          <p>Reused plot outline from Map {reusedFromId}</p>
-                        ) : null}
-                        {newerSurveyIds.length > 0 ? (
-                          <p>Newer survey exists: {newerSurveyIds.map((id) => `Map ${id}`).join(", ")}</p>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </div>
-                </Popup>
-                );
-              })() : null}
             </Map>
             <MapProviderStatus state={providerState} transientError={transientError} onRetry={handleRetryMap} />
           </>

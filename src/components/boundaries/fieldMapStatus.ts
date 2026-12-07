@@ -7,6 +7,7 @@ import type { MeasurementProvenance } from "../../domain/report.types";
  * it to a case but no one confirmed it yet; `unlinked` — no case uses it.
  */
 export type FieldMapStatus = "confirmed" | "waiting" | "unlinked";
+export type FieldMapStatusFilter = FieldMapStatus | "all" | "overlaps";
 
 export const FIELD_MAP_STATUS_LABEL: Record<FieldMapStatus, string> = {
   confirmed: "Confirmed",
@@ -26,8 +27,10 @@ export const FIELD_MAP_PERIOD_LABEL: Record<FieldMapPeriod, string> = {
 export interface FieldMapFilters {
   /** Inspector uuid, or "all". */
   inspector: string;
-  status: FieldMapStatus | "all";
+  status: FieldMapStatusFilter;
   period: FieldMapPeriod;
+  /** Optional free-text search over plot label, case ref, boundary ID, and inspector name. */
+  search?: string;
 }
 
 export const NO_FIELD_MAP_FILTERS: FieldMapFilters = { inspector: "all", status: "all", period: "all" };
@@ -84,16 +87,35 @@ export function fieldMapName(feature: FieldSurveyBoundaryFeature): string {
   return feature.properties.label || primaryCase(feature)?.referenceCode || `Map ${feature.properties.id}`;
 }
 
+export function matchesFieldMapSearch(
+  feature: FieldSurveyBoundaryFeature,
+  rawQuery: string | undefined,
+): boolean {
+  const query = rawQuery?.trim().toLowerCase();
+  if (!query) return true;
+  const { id, label, inspector, cases } = feature.properties;
+  if (String(id).includes(query) || `map ${id}`.includes(query)) return true;
+  if (label && label.toLowerCase().includes(query)) return true;
+  if (inspector.name.toLowerCase().includes(query)) return true;
+  return cases.some((link) => link.referenceCode.toLowerCase().includes(query));
+}
+
 export function filterFieldMaps(
   features: FieldSurveyBoundaryFeature[],
   filters: FieldMapFilters,
   now: number,
+  overlappingBoundaryIds?: ReadonlySet<string>,
 ): FieldSurveyBoundaryFeature[] {
   const cutoff = filters.period === "all" ? null : now - Number(filters.period) * 86_400_000;
   return features.filter((feature) => {
     if (filters.inspector !== "all" && feature.properties.inspector.uuid !== filters.inspector) return false;
-    if (filters.status !== "all" && fieldMapStatus(feature) !== filters.status) return false;
+    if (filters.status === "overlaps") {
+      if (!overlappingBoundaryIds || !overlappingBoundaryIds.has(String(feature.properties.id))) return false;
+    } else if (filters.status !== "all" && fieldMapStatus(feature) !== filters.status) {
+      return false;
+    }
     if (cutoff !== null && Date.parse(feature.properties.capturedAt) < cutoff) return false;
+    if (!matchesFieldMapSearch(feature, filters.search)) return false;
     return true;
   });
 }
@@ -103,6 +125,7 @@ export function fieldMapFiltersActive(filters: FieldMapFilters): boolean {
     filters.inspector !== DEFAULT_FIELD_MAP_FILTERS.inspector
     || filters.status !== DEFAULT_FIELD_MAP_FILTERS.status
     || filters.period !== DEFAULT_FIELD_MAP_FILTERS.period
+    || Boolean(filters.search?.trim())
   );
 }
 

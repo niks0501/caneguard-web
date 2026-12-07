@@ -7,7 +7,14 @@ import {
   type FieldMapFilters as Filters,
   type FieldMapPeriod,
   type FieldMapStatus,
+  type FieldMapStatusFilter,
 } from "./fieldMapStatus";
+
+export interface FieldMapLayerToggles {
+  showDamage: boolean;
+  showCasePins: boolean;
+  isolateSelected: boolean;
+}
 
 /** Narrows the loaded field maps. It never refetches, so the counts say how many of the loaded maps match. */
 export function FieldMapFilters({
@@ -16,15 +23,30 @@ export function FieldMapFilters({
   shown,
   loaded,
   onChange,
+  layers,
+  hasSelection = false,
+  onChangeLayers,
 }: {
   filters: Filters;
   inspectors: Array<{ uuid: string; name: string }>;
   shown: number;
   loaded: number;
   onChange: (next: Filters) => void;
+  layers?: FieldMapLayerToggles;
+  hasSelection?: boolean;
+  onChangeLayers?: (next: FieldMapLayerToggles) => void;
 }) {
   return (
     <form className="field-map-filters" role="search" aria-label="Filter field maps" onSubmit={(event) => event.preventDefault()}>
+      <label className="field-map-filters__search">
+        <span>Search</span>
+        <input
+          type="search"
+          value={filters.search ?? ""}
+          placeholder="Plot, case, ID, or inspector"
+          onChange={(event) => onChange({ ...filters, search: event.target.value || undefined })}
+        />
+      </label>
       <label>
         <span>Inspector</span>
         <select value={filters.inspector} onChange={(event) => onChange({ ...filters, inspector: event.target.value })}>
@@ -36,11 +58,12 @@ export function FieldMapFilters({
       </label>
       <label>
         <span>Status</span>
-        <select value={filters.status} onChange={(event) => onChange({ ...filters, status: event.target.value as FieldMapStatus | "all" })}>
+        <select value={filters.status} onChange={(event) => onChange({ ...filters, status: event.target.value as FieldMapStatusFilter })}>
           <option value="all">All statuses</option>
           {(Object.keys(FIELD_MAP_STATUS_LABEL) as FieldMapStatus[]).map((status) => (
             <option key={status} value={status}>{FIELD_MAP_STATUS_LABEL[status]}</option>
           ))}
+          <option value="overlaps">Overlaps to check</option>
         </select>
       </label>
       <label>
@@ -51,6 +74,35 @@ export function FieldMapFilters({
           ))}
         </select>
       </label>
+      {layers && onChangeLayers ? (
+        <div className="field-map-filters__layers" role="group" aria-label="Map layers">
+          <button
+            type="button"
+            className="field-map-layer-toggle"
+            aria-pressed={layers.showDamage}
+            onClick={() => onChangeLayers({ ...layers, showDamage: !layers.showDamage })}
+          >
+            Damage patches
+          </button>
+          <button
+            type="button"
+            className="field-map-layer-toggle"
+            aria-pressed={layers.showCasePins}
+            onClick={() => onChangeLayers({ ...layers, showCasePins: !layers.showCasePins })}
+          >
+            Case GPS pins
+          </button>
+          <button
+            type="button"
+            className="field-map-layer-toggle"
+            aria-pressed={layers.isolateSelected}
+            disabled={!hasSelection && !layers.isolateSelected}
+            onClick={() => onChangeLayers({ ...layers, isolateSelected: !layers.isolateSelected })}
+          >
+            Isolate plot
+          </button>
+        </div>
+      ) : null}
       {fieldMapFiltersActive(filters) ? (
         <Button type="button" variant="quiet" onClick={() => onChange(DEFAULT_FIELD_MAP_FILTERS)}>Clear filters</Button>
       ) : null}

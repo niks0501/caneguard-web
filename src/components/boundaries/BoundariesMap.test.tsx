@@ -1,10 +1,8 @@
-import { createElement, useEffect, useState, type ReactNode } from "react";
+import { createElement, useEffect, type ReactNode } from "react";
 import { act, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FieldSurveyBoundariesData, FieldSurveyPolygon, FieldSurveyPosition } from "../../domain/fieldSurvey.types";
-import { createReturnContext, readReturnContext } from "../navigation/mapNavigationContext";
 import { BoundariesMap } from "./BoundariesMap";
 
 type CapturedMapProps = {
@@ -128,7 +126,7 @@ describe("BoundariesMap", () => {
       type: "fill",
       paint: {
         "fill-color": ["match", ["get", "status"], "confirmed", "#2d6b40", "waiting", "#ae8a1b", "#4a5650"],
-        "fill-opacity": 0.16,
+        "fill-opacity": ["case", ["boolean", ["get", "dimmed"], false], 0.04, 0.16],
       },
     });
     expect(mapTestState.layers["field-boundaries-outline"]).toMatchObject({
@@ -192,69 +190,7 @@ describe("BoundariesMap", () => {
     expect(mapTestState.layers["field-boundaries-labels"]).toMatchObject({ type: "symbol" });
   });
 
-  it("shows the damage size and the cases that use the selected boundary", () => {
-    const data = boundaryData();
-    data.features[0].properties.affectedAreas = [{
-      type: "Polygon",
-      coordinates: [[[122.9502, 10.7002], [122.9504, 10.7002], [122.9504, 10.7004], [122.9502, 10.7002]]],
-    }];
-    data.features[0].properties.affectedAreaSqm = 412.5;
-    data.features[0].properties.affectedAreaMeasurement = "measured";
-    data.features[0].properties.cases = [{ uuid: "case-1", referenceCode: "CG-1", link: "attached" }];
-    render(<MemoryRouter><BoundariesMap data={data} selectedBoundaryId="123" /></MemoryRouter>);
-
-    expect(screen.getByText("Damage · device-reported")).toBeInTheDocument();
-    expect(screen.getByText("6.79%")).toBeInTheDocument();
-    expect(screen.getByText("0.04 ha")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "CG-1" })).toHaveAttribute("href", "/reports/case-1");
-  });
-
-  it("distinguishes unmeasured plot-only maps from confirmed zero and preserves 40 m² precision", () => {
-    const plotOnly = boundaryData();
-    plotOnly.features[0].properties.areaSqm = 12_000;
-    plotOnly.features[0].properties.affectedAreaSqm = 0;
-    plotOnly.features[0].properties.affectedAreaMeasurement = "not_measured";
-    const { rerender } = render(<MemoryRouter><BoundariesMap data={plotOnly} selectedBoundaryId="123" /></MemoryRouter>);
-
-    const dialog = screen.getByRole("dialog", { name: "Map 123" });
-    expect(within(dialog).getByText("1.2 ha")).toBeInTheDocument();
-    expect(within(dialog).getByText("Not measured")).toBeInTheDocument();
-    expect(within(dialog).queryByText("0%")).not.toBeInTheDocument();
-    expect(within(dialog).queryByText("0 ha")).not.toBeInTheDocument();
-
-    const confirmedZero = boundaryData();
-    confirmedZero.features[0].properties.areaSqm = 12_000;
-    confirmedZero.features[0].properties.affectedAreaSqm = 0;
-    confirmedZero.features[0].properties.affectedAreaMeasurement = "measured";
-    rerender(<MemoryRouter><BoundariesMap data={confirmedZero} selectedBoundaryId="123" /></MemoryRouter>);
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("0 ha (none found) · 0%")).toBeInTheDocument();
-
-    const smallPatch = boundaryData();
-    smallPatch.features[0].properties.areaSqm = 100_000;
-    smallPatch.features[0].properties.affectedAreaSqm = 40;
-    smallPatch.features[0].properties.affectedAreaMeasurement = "measured";
-    rerender(<MemoryRouter><BoundariesMap data={smallPatch} selectedBoundaryId="123" /></MemoryRouter>);
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("0.004 ha")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("0.04%")).toBeInTheDocument();
-
-    const tinyPatch = boundaryData();
-    tinyPatch.features[0].properties.areaSqm = 100_000;
-    tinyPatch.features[0].properties.affectedAreaSqm = 1;
-    tinyPatch.features[0].properties.affectedAreaMeasurement = "measured";
-    rerender(<MemoryRouter><BoundariesMap data={tinyPatch} selectedBoundaryId="123" /></MemoryRouter>);
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("<0.01%")).toBeInTheDocument();
-
-    const separated = boundaryData();
-    separated.features[0].properties.areaSqm = 12_000;
-    separated.features[0].properties.affectedAreaSqm = 3_000;
-    separated.features[0].properties.affectedAreaMeasurement = "measured";
-    rerender(<MemoryRouter><BoundariesMap data={separated} selectedBoundaryId="123" /></MemoryRouter>);
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("1.2 ha")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("0.3 ha")).toBeInTheDocument();
-    expect(within(screen.getByRole("dialog", { name: "Map 123" })).getByText("25%")).toBeInTheDocument();
-  });
-
-  it("adds the selected boundary outline and a labelled detail popup", () => {
+  it("adds the selected boundary outline without rendering a blocking popup dialog", () => {
     render(<BoundariesMap data={boundaryData()} selectedBoundaryId="123" />);
 
     expect(mapTestState.sources["field-boundaries-selected"].data?.features).toHaveLength(1);
@@ -262,10 +198,68 @@ describe("BoundariesMap", () => {
       type: "line",
       paint: { "line-color": "#b8ad73", "line-width": 3 },
     });
-    expect(screen.getByRole("dialog", { name: "Map 123" })).toHaveTextContent("device-reported");
-    expect(screen.getByRole("dialog", { name: "Map 123" })).toHaveTextContent("Not on a case");
-    expect(screen.getByRole("dialog", { name: "Map 123" })).toHaveTextContent("0.61 ha");
-    expect(screen.getByRole("button", { name: "Close field map details" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("supports hover highlight, damage/pin toggles, isolate dimming, and compare overlay layers", () => {
+    const data = boundaryData();
+    const damage: FieldSurveyPolygon = {
+      type: "Polygon",
+      coordinates: [[[122.9502, 10.7002], [122.9504, 10.7002], [122.9504, 10.7004], [122.9502, 10.7002]]],
+    };
+    data.features[0].properties.affectedAreas = [damage];
+    data.features.push({
+      ...data.features[0],
+      id: "125",
+      geometry: {
+        type: "Polygon",
+        coordinates: [[[122.9505, 10.7], [122.9515, 10.7], [122.9515, 10.701], [122.9505, 10.701], [122.9505, 10.7]]],
+      },
+      properties: {
+        ...data.features[0].properties,
+        id: 125,
+        affectedAreas: [],
+        cases: [{ uuid: "case-2", referenceCode: "CG-2", link: "confirmed" }],
+      },
+    });
+    data.features[0].properties.cases = [{ uuid: "case-1", referenceCode: "CG-1", link: "confirmed" }];
+    const location = { longitude: 122.9505, latitude: 10.7005, referenceCode: "CG-1" };
+
+    const { rerender } = render(
+      <BoundariesMap
+        data={data}
+        selectedBoundaryId="123"
+        hoveredBoundaryId="125"
+        compareFeature={data.features[1]}
+        focusedCaseLocation={location}
+        showDamage={false}
+        showCasePins={false}
+        isolateSelected
+      />,
+    );
+
+    expect(mapTestState.sources["field-boundaries-damage"].data?.features).toHaveLength(0);
+    expect(screen.queryByLabelText("Case location CG-1")).not.toBeInTheDocument();
+    expect(mapTestState.sources["field-boundaries-hovered"].data?.features).toHaveLength(1);
+    expect(mapTestState.sources["field-boundaries-compare"].data?.features).toHaveLength(1);
+    expect(mapTestState.sources["field-boundaries-compare-overlap"].data?.features.length).toBeGreaterThan(0);
+
+    // Without compareFeature, non-selected plot 125 is marked dimmed when isolateSelected is true.
+    rerender(
+      <BoundariesMap
+        data={data}
+        selectedBoundaryId="123"
+        focusedCaseLocation={location}
+        showDamage
+        showCasePins
+        isolateSelected
+      />,
+    );
+    expect(mapTestState.sources["field-boundaries-damage"].data?.features).toHaveLength(1);
+    expect(screen.getByLabelText("Case location CG-1")).toBeInTheDocument();
+    const baseFeatures = mapTestState.sources["field-boundaries"].data?.features as Array<{ properties: { boundary_id: string; dimmed: boolean } }>;
+    expect(baseFeatures.find((f) => f.properties.boundary_id === "123")?.properties.dimmed).toBe(false);
+    expect(baseFeatures.find((f) => f.properties.boundary_id === "125")?.properties.dimmed).toBe(true);
   });
 
   it("selects a clicked polygon at the click coordinate", () => {
@@ -433,8 +427,7 @@ describe("BoundariesMap", () => {
     expect(mapTestState.controls.easeTo).toHaveBeenCalledTimes(1);
   });
 
-  it("disambiguates overlapping polygons newest-first in the popup and keeps the switcher active when switching", async () => {
-    const user = userEvent.setup();
+  it("selects the newest overlapping polygon on map click", () => {
     const data = boundaryData();
     data.features.push(
       {
@@ -461,33 +454,13 @@ describe("BoundariesMap", () => {
       },
     );
 
-    const selections: Array<{ id: string; coords: FieldSurveyPosition }> = [];
-    function Controlled() {
-      const [selected, setSelected] = useState<string | null>(null);
-      const [coords, setCoords] = useState<FieldSurveyPosition | null>(null);
-      return (
-        <MemoryRouter>
-          <BoundariesMap
-            data={data}
-            selectedBoundaryId={selected}
-            popupCoordinates={coords}
-            onSelect={(id, c) => {
-              selections.push({ id, coords: c });
-              setSelected(id);
-              setCoords(c);
-            }}
-          />
-        </MemoryRouter>
-      );
-    }
-
-    render(<Controlled />);
+    const onSelect = vi.fn();
+    render(<BoundariesMap data={data} onSelect={onSelect} />);
 
     act(() => {
       mapTestState.latestProps?.onClick?.({
         features: [
           { properties: { boundary_id: "122" } },
-          { properties: { boundary_id: "124" } },
           { properties: { boundary_id: "124" } },
           { properties: { boundary_id: "123" } },
         ],
@@ -495,78 +468,7 @@ describe("BoundariesMap", () => {
       } as never);
     });
 
-    // Selects newest first (124).
-    expect(selections[0]).toEqual({ id: "124", coords: [122.9505, 10.7005] });
-    const group = screen.getByRole("group", { name: "Survey history" });
-    expect(within(group).getByText("3 surveys (newest first)")).toBeInTheDocument();
-    const pills = within(group).getAllByRole("button");
-    expect(pills).toHaveLength(3);
-    expect(pills[0]).toHaveTextContent("Newer Plot");
-    expect(pills[0]).toHaveTextContent("Latest");
-    expect(pills[0]).toHaveTextContent("Oct 6, 2026, 11:00 AM");
-    expect(pills[0]).toHaveTextContent("Waiting");
-    expect(pills[1]).toHaveTextContent("Map 123");
-    expect(pills[1]).toHaveTextContent("Not on a case");
-    expect(pills[2]).toHaveTextContent("Oldest Plot");
-    expect(pills[2]).toHaveTextContent("Confirmed");
-
-    // Clicking another pill switches selectedBoundaryId without losing the overlap bar.
-    await user.click(pills[2]);
-    expect(selections[1]).toEqual({ id: "122", coords: [122.9505, 10.7005] });
-    expect(screen.getByRole("dialog", { name: "Oldest Plot" })).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Survey history" })).toBeInTheDocument();
-  });
-
-  it("shows re-measurement lineage cues when outlineFromSurveyId links plots", () => {
-    const data = boundaryData();
-    data.features.push({
-      ...data.features[0],
-      id: "124",
-      properties: {
-        ...data.features[0].properties,
-        id: 124,
-        capturedAt: "2026-10-05T02:30:00Z",
-        outlineFromSurveyId: 123,
-      },
-    });
-
-    const { rerender } = render(<MemoryRouter><BoundariesMap data={data} selectedBoundaryId="123" /></MemoryRouter>);
-    expect(screen.getByText("Newer survey exists: Map 124")).toBeInTheDocument();
-
-    rerender(<MemoryRouter><BoundariesMap data={data} selectedBoundaryId="124" /></MemoryRouter>);
-    expect(screen.getByText("Reused plot outline from Map 123")).toBeInTheDocument();
-  });
-
-  it("attaches returnContext state to popup case links and offers Show on Monitoring Map", async () => {
-    const user = userEvent.setup();
-    const data = boundaryData();
-    data.features[0].properties.cases = [{ uuid: "case-1", referenceCode: "CG-1", link: "confirmed" }];
-    const returnContext = createReturnContext("/monitoring?view=boundaries&fm_status=confirmed", "Field maps");
-
-    function Probe() {
-      const location = useLocation();
-      const ctx = readReturnContext(location.state);
-      return <output data-testid="nav-probe">{location.pathname}{location.search}|{ctx ? `${ctx.label}:${ctx.to}` : "none"}</output>;
-    }
-
-    render(
-      <MemoryRouter initialEntries={["/monitoring?view=boundaries"]}>
-        <Routes>
-          <Route path="/monitoring" element={<BoundariesMap data={data} selectedBoundaryId="123" returnContext={returnContext} />} />
-          <Route path="/reports/:reportId" element={<Probe />} />
-        </Routes>
-      </MemoryRouter>,
-    );
-
-    expect(screen.getByRole("link", { name: "Show on Monitoring Map" })).toHaveAttribute(
-      "href",
-      "/monitoring?view=map&report=case-1",
-    );
-
-    await user.click(screen.getByRole("link", { name: "CG-1" }));
-    expect(screen.getByTestId("nav-probe")).toHaveTextContent(
-      "/reports/case-1|Field maps:/monitoring?view=boundaries&fm_status=confirmed",
-    );
+    expect(onSelect).toHaveBeenCalledWith("124", [122.9505, 10.7005]);
   });
 
   it("does not stack superseded versions when highlightedBoundaryIds includes historical plots", () => {

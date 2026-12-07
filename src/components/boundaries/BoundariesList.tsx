@@ -14,7 +14,9 @@ function boundaryLabel(feature: FieldSurveyBoundaryFeature) {
 export function BoundariesList({
   data,
   selectedBoundaryId,
+  hoveredBoundaryId = null,
   onSelect,
+  onHover,
   isFetching = false,
   onRefresh,
   loadedCount,
@@ -23,7 +25,9 @@ export function BoundariesList({
 }: {
   data: FieldSurveyBoundariesData;
   selectedBoundaryId: string | null;
+  hoveredBoundaryId?: string | null;
   onSelect: (boundaryId: string) => void;
+  onHover?: (boundaryId: string | null) => void;
   isFetching?: boolean;
   onRefresh?: () => void;
   /** Maps loaded before filters; the truncation note counts these. */
@@ -104,8 +108,19 @@ export function BoundariesList({
                 const affectedAreaLabel = affectedMeasured
                   ? formatMeasuredArea(feature.properties.affectedAreaSqm! / 10_000, "measured")
                   : null;
+                const rowClasses = [
+                  selected ? "is-selected" : "",
+                  hoveredBoundaryId === id ? "is-hovered" : "",
+                ].filter(Boolean).join(" ") || undefined;
                 return (
-                  <tr key={id} className={selected ? "is-selected" : undefined}>
+                  <tr
+                    key={id}
+                    className={rowClasses}
+                    onMouseEnter={() => onHover?.(id)}
+                    onMouseLeave={() => onHover?.(null)}
+                    onFocus={() => onHover?.(id)}
+                    onBlur={() => onHover?.(null)}
+                  >
                     <td>
                       <button
                         type="button"
