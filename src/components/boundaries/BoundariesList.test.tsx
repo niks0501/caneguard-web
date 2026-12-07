@@ -1,4 +1,5 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import type { FieldSurveyBoundariesData, FieldSurveyBoundaryFeature } from "../../domain/fieldSurvey.types";
@@ -30,7 +31,10 @@ function feature(
   };
 }
 
-function renderList(features: FieldSurveyBoundaryFeature[]) {
+function renderList(
+  features: FieldSurveyBoundaryFeature[],
+  props: Partial<Parameters<typeof BoundariesList>[0]> = {},
+) {
   const data: FieldSurveyBoundariesData = {
     type: "FeatureCollection",
     features,
@@ -46,7 +50,7 @@ function renderList(features: FieldSurveyBoundaryFeature[]) {
 
   return render(
     <MemoryRouter>
-      <BoundariesList data={data} selectedBoundaryId={null} onSelect={vi.fn()} />
+      <BoundariesList data={data} selectedBoundaryId={null} onSelect={vi.fn()} {...props} />
     </MemoryRouter>,
   );
 }
@@ -74,5 +78,45 @@ describe("BoundariesList", () => {
     expect(within(rows[3]).getByText("0.004 ha · 0.33%")).toBeInTheDocument();
     expect(within(rows[4]).getByText("0.004 ha · 0.04%")).toBeInTheDocument();
     expect(within(rows[5]).getByText("0.0001 ha · <0.01%")).toBeInTheDocument();
+  });
+});
+
+// Intent: the approved Field maps plan - the Case column reviews the primary case,
+// counts the others, and a map pick brings its row into view.
+describe("BoundariesList case column and row reveal", () => {
+  it("shows Review for one case, +N for more, and status text only for none", async () => {
+    const user = userEvent.setup();
+    const onShowCases = vi.fn();
+    renderList([
+      feature(1, { label: "One", cases: [{ uuid: "a", referenceCode: "CG-1", link: "confirmed" }] }),
+      feature(2, { label: "Three", cases: [
+        { uuid: "b", referenceCode: "CG-2", link: "attached" },
+        { uuid: "c", referenceCode: "CG-3", link: "confirmed" },
+        { uuid: "d", referenceCode: "CG-4", link: "attached" },
+      ] }),
+      feature(3, { label: "None" }),
+    ], { onShowCases });
+
+    const cells = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1]);
+    expect(cells[0]).toHaveTextContent(/^ConfirmedReview CG-1$/);
+    expect(cells[1]).toHaveTextContent(/^ConfirmedReview CG-3\+2$/);
+    expect(cells[2]).toHaveTextContent(/^Not on a case$/);
+
+    await user.click(screen.getByRole("button", { name: "Show all 3 linked cases for Three" }));
+    expect(onShowCases).toHaveBeenCalledWith("2");
+  });
+
+  it("scrolls only the list to a selected row below its visible part", () => {
+    const boxes = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const [top, bottom] = this.tagName === "TR" ? [500, 560] : [0, 300];
+      return { top, bottom } as DOMRect;
+    });
+    try {
+      const { container } = renderList([feature(1)], { selectedBoundaryId: "1" });
+
+      expect(container.querySelector(".boundaries-list__scroll")!.scrollTop).toBe(260);
+    } finally {
+      boxes.mockRestore();
+    }
   });
 });
