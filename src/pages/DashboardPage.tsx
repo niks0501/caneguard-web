@@ -498,10 +498,6 @@ export function DashboardPage() {
               <TeamThroughput analytics={scopedAnalytics} scopeLabel={scopeLabel} />
             </Suspense>
           ) : null}
-          <p className="dashboard-scope-limits" data-testid="scope-limitations">
-            <strong>Scope and limitations:</strong> These figures describe submitted CaneGuard
-            reports and office workflow, not disease prevalence across all farms.
-          </p>
         </div>
       )}
 

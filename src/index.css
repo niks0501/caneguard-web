@@ -13708,12 +13708,6 @@ input[type="checkbox"] {
   color: var(--color-secondary-text);
 }
 
-.dashboard-scope-limits {
-  margin: var(--space-3) 0 0;
-  color: var(--color-secondary-text);
-  font-size: var(--text-body-sm);
-}
-
 .dashboard-report-table__waiting {
   display: block;
   margin-top: 2px;
