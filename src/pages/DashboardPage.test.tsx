@@ -1039,9 +1039,7 @@ describe("DashboardPage", () => {
     expect(screen.queryByText("Office targets")).not.toBeInTheDocument();
     openTab("Trends");
     expect(screen.queryByRole("heading", { name: "Team throughput" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("scope-limitations")).toHaveTextContent(
-      "These figures describe submitted CaneGuard reports and office workflow, not disease prevalence across all farms.",
-    );
+    expect(screen.queryByTestId("scope-limitations")).not.toBeInTheDocument();
   });
 
   it("shows admins the office targets editor", () => {
