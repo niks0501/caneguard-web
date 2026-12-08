@@ -311,7 +311,7 @@
 .farmer-photo-stage { display: flex; flex-direction: column; gap: var(--space-2, 8px); }
 .farmer-photo-heading, .farmer-photo-heading > div, .farmer-viewer-caption, .farmer-viewer-tools, .farmer-viewer-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2, 8px); }
 .farmer-photo-heading, .farmer-viewer-caption, .farmer-viewer-tools { justify-content: space-between; }
-.farmer-photo-heading h3, .farmer-request-context h3, .farmer-drawer-pane > h3 { margin: 0; font-size: 1rem; }
+.farmer-photo-heading h3, .farmer-request-context h3, .farmer-drawer-pane > h3 { margin: 0; font-size: var(--text-body-sm); }
 .farmer-photo-heading span { color: var(--color-text-secondary); font-size: var(--text-dashboard-support); }
 .farmer-photo-frame, .farmer-viewer-cell { min-width: 0; overflow: hidden; border: 1px solid var(--color-border); border-radius: var(--radius-md); }
 .farmer-image { position: relative; display: grid; place-items: center; height: 280px; overflow: hidden; background: var(--color-surface); }
