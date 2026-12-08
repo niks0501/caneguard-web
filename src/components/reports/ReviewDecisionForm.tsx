@@ -612,7 +612,7 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
         </div>
       </fieldset>
       </div>{error("action")}
-      {onMarkDuplicate ? <p>Duplicate of another case? <button type="button" onClick={onMarkDuplicate}><GitBranch aria-hidden="true" size={16} /> Compare &amp; link</button>{duplicateMatchCount > 0 ? ` · ${duplicateMatchCount} nearby ${duplicateMatchCount === 1 ? "match" : "matches"}` : ""}</p> : null}
+      {onMarkDuplicate ? <p>Duplicate of another case? <button type="button" className="review-duplicate-action" onClick={onMarkDuplicate}><GitBranch aria-hidden="true" size={16} /> Compare &amp; link</button>{duplicateMatchCount > 0 ? ` · ${duplicateMatchCount} nearby ${duplicateMatchCount === 1 ? "match" : "matches"}` : ""}</p> : null}
       {duplicateBlockedMessage ? <p>{duplicateBlockedMessage}</p> : null}
       {currentClosed ? <div className="review-reopen">
         <Button id="reopen-case-button" type="button" variant="secondary" disabled={mutation.isPending || !online || conflict}
