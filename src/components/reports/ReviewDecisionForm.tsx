@@ -45,6 +45,8 @@ const reopenStale = "This case changed since you opened it. Nothing was saved. R
 
 /** A finished round's date is history, not a default for the next one. */
 const nextRoundDate = (source: DiseaseReport, date: string) => (source.lifecycle?.fieldValidationState === "completed" ? "" : date);
+/** The answers a form starts from, compared to tell whether clearing the action leaves any unsaved work. */
+const startingAnswers = (...answers: [classification: string, verification: string, support: string, advisoryUuid: string, inspectorUuid: string, targetDate: string]) => JSON.stringify(answers);
 type DecisionStep = "action" | "details" | "review";
 const decisionSteps: { value: DecisionStep; label: string }[] = [
   { value: "action", label: "Choose" },
@@ -127,6 +129,7 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
   // Arriving from To do with "Send someone" already chosen skips straight to its details.
   const [step, setStep] = useState<DecisionStep>(() => (action === "field" ? "details" : "action"));
   const [dirty, setDirty] = useState(false);
+  const openedWith = useRef(startingAnswers(classification ?? "", verification, support, advisoryUuid, inspectorUuid, targetDate));
   const [saved, setSaved] = useState(false);
   const [receipt, setReceipt] = useState("");
   const [stale, setStale] = useState(false);
@@ -257,6 +260,16 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
             : "unavailable";
   const changed = () => { setDirty(true); setSaved(false); setOfflineResumed(false); mutation.reset(); };
 
+  const actionsRef = useRef<HTMLFieldSetElement>(null);
+  // Only the pick and its confirmations are undone; the other answers stay but nothing sends without an action.
+  const clearAction = () => {
+    setAction(null); setClosedConfirmed(false); setReopenConfirmed(false); changed();
+    // An open conflict keeps the draft held until the reviewer reconciles it.
+    setDirty(conflict || notes !== "" || clearNotes || followUpOn || followUpInspectorUuid !== "" || followUpDate !== ""
+      || startingAnswers(classification ?? "", verification, support, advisoryUuid, inspectorUuid, targetDate) !== openedWith.current);
+    actionsRef.current?.querySelector<HTMLInputElement>('input[name="next-action"]:not(:disabled)')?.focus();
+  };
+
   // A clean form can safely follow a sibling writer's newer version. Keep the
   // last successful write so a stale refetch cannot rewind the token and make
   // the next save conflict with this form's own earlier write.
@@ -287,6 +300,7 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
     setReopenConfirmed(false);
     setFailedMessages([]);
     setExpectedVersion(incomingVersion);
+    openedWith.current = startingAnswers(saved.classification, saved.verification, selection.support, selection.advisoryUuid, saved.inspector, nextRoundDate(report, saved.targetDate));
   }, [dirty, expectedVersion, report]);
 
   useUnsavedWorkGuard(dirty);
@@ -516,6 +530,8 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
       conflictFields.map((field) => [field, choices[field] === "latest" ? saved[field] : mine[field]]),
     ) as ConflictSnapshot;
     const selection = parseActionToken(resolved.action);
+    const savedSelection = parseActionToken(saved.action);
+    openedWith.current = startingAnswers(saved.classification, saved.verification, savedSelection.support, savedSelection.advisoryUuid, saved.inspector, nextRoundDate(conflictLatest, saved.targetDate));
     setClassification((resolved.classification || null) as AuthorityClassifiedCondition | null);
     setVerification(resolved.verification as VerificationOutcome);
     setAction(selection.action ? selection.action as NextAction : null);
@@ -582,17 +598,20 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
     {step === "action" ? <>
     <section className="review-card" aria-labelledby="choose-action-heading">
       <h2 id="choose-action-heading" ref={headingRef} tabIndex={-1}>Choose Action</h2>
-      <fieldset className="review-actions" disabled={mutation.isPending}>
+      <div className="review-actions-block">
+      {action ? <button type="button" className="review-actions__clear" disabled={mutation.isPending} onClick={clearAction}>Clear selection</button> : null}
+      <fieldset ref={actionsRef} className="review-actions" disabled={mutation.isPending}>
         <legend>What should happen next?</legend>
         <div className="review-actions__pills">{orderedActions.map((item) => <label key={item.value} className={`review-action-pill ${action === item.value ? "is-selected" : ""}`}>
           <input type="radio" name="next-action" value={item.value} checked={action === item.value}
             aria-labelledby={`next-action-${item.value}-label`} aria-describedby={`next-action-${item.value}-consequence`}
             disabled={item.value === "field" && (activeValidation || visitFinal)}
-            onChange={() => { setAction(item.value); if (item.value === "field") setVerification("not_determined"); setClosedConfirmed(false); setReopenConfirmed(false); changed(); }} />
+            onChange={() => { setAction(item.value); setClosedConfirmed(false); setReopenConfirmed(false); changed(); }} />
           <span className="review-action-pill__text"><strong id={`next-action-${item.value}-label`}><item.icon aria-hidden="true" size={16} />{item.label}</strong><small id={`next-action-${item.value}-consequence`}>{item.consequence}</small></span>
         </label>)}
         </div>
-      </fieldset>{error("action")}
+      </fieldset>
+      </div>{error("action")}
       {onMarkDuplicate ? <p>Duplicate of another case? <button type="button" onClick={onMarkDuplicate}><GitBranch aria-hidden="true" size={16} /> Compare &amp; link</button>{duplicateMatchCount > 0 ? ` · ${duplicateMatchCount} nearby ${duplicateMatchCount === 1 ? "match" : "matches"}` : ""}</p> : null}
       {duplicateBlockedMessage ? <p>{duplicateBlockedMessage}</p> : null}
       {currentClosed ? <div className="review-reopen">
