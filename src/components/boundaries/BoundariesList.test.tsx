@@ -100,7 +100,7 @@ describe("BoundariesList case column and row reveal", () => {
     const cells = screen.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1]);
     expect(cells[0]).toHaveTextContent(/^ConfirmedReview CG-1$/);
     expect(cells[1]).toHaveTextContent(/^ConfirmedReview CG-3\+2$/);
-    expect(cells[2]).toHaveTextContent(/^Not on a case$/);
+    expect(cells[2]).toHaveTextContent(/^Unlinked field map$/);
 
     await user.click(screen.getByRole("button", { name: "Show all 3 linked cases for Three" }));
     expect(onShowCases).toHaveBeenCalledWith("2");

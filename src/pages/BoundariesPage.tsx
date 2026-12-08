@@ -541,6 +541,7 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
                 onSelect={selectFromList}
                 onHover={setHoveredBoundaryId}
                 onShowCases={showLinkedCases}
+                onLinkCase={selectFromList}
                 isFetching={query.isFetching}
                 onRefresh={embedded ? () => void query.refetch() : undefined}
                 returnContext={currentReturnContext}

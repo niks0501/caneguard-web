@@ -893,7 +893,7 @@ describe("BoundariesPage case-focused mode", () => {
     expect(within(strip).getByRole("button", { name: /Confirmed fields/ })).toHaveTextContent("2.5 ha");
     expect(within(strip).getByRole("button", { name: /Waiting for office/ })).toHaveTextContent("1");
     expect(within(strip).getByRole("button", { name: /Overlaps to check/ })).toHaveTextContent("1");
-    expect(within(strip).getByRole("button", { name: /Not on a case/ })).toHaveTextContent("1");
+    expect(within(strip).getByRole("button", { name: /Unlinked field maps/ })).toHaveTextContent("1");
 
     // Clicking Waiting tile filters map & list to waiting surveys.
     await user.click(within(strip).getByRole("button", { name: /Waiting for office/ }));

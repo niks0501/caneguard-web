@@ -31,22 +31,16 @@ import {
   linkedCases,
 } from "./fieldMapNavigation";
 import {
+  FIELD_MAP_COMPACT_STATUS_LABEL,
   FIELD_MAP_STATUS_LABEL,
   fieldMapName,
   fieldMapStatus,
   isAffectedAreaMeasured,
   percentAffected,
   primaryCase,
-  type FieldMapStatus,
 } from "./fieldMapStatus";
 
 const UNDO_WINDOW_MS = 8000;
-
-const COMPACT_STATUS_LABEL: Record<FieldMapStatus, string> = {
-  confirmed: "Confirmed",
-  waiting: "Waiting",
-  unlinked: "Not on a case",
-};
 
 export interface CompareOption {
   feature: FieldSurveyBoundaryFeature;
@@ -193,7 +187,7 @@ export function FieldMapWorkbench({
     for (const member of orderedVersions) {
       if (seen.has(member.properties.id)) continue;
       seen.add(member.properties.id);
-      const memberStatus = COMPACT_STATUS_LABEL[fieldMapStatus(member)];
+      const memberStatus = FIELD_MAP_COMPACT_STATUS_LABEL[fieldMapStatus(member)];
       options.push({
         feature: member,
         kind: "version",
@@ -316,9 +310,12 @@ export function FieldMapWorkbench({
     const currentIds = (activeReport.affectedFields ?? []).map((item) => item.fieldSurveyId);
     const kept = currentIds.filter((id) => !supersededForConfirm.has(id) && id !== feature.properties.id);
     const nextIds = [...kept, feature.properties.id];
-    const notice = supersededForConfirm.size > 0
-      ? "Field confirmed. Earlier version replaced."
+    const baseNotice = status === "unlinked"
+      ? `Linked to ${activeReport.referenceCode}.`
       : "Field confirmed.";
+    const notice = supersededForConfirm.size > 0
+      ? `${baseNotice} Earlier version replaced.`
+      : baseNotice;
     if (await runMutation(nextIds, notice)) setOfferNextWaiting(true);
   };
 
@@ -581,10 +578,15 @@ export function FieldMapWorkbench({
 
         {status === "unlinked" ? (
           <div className="field-map-workbench__link-flow">
+            <p className="field-map-workbench__meta">
+              {orderedVersions.some((member) => fieldMapStatus(member) === "confirmed")
+                ? "Not linked to a case. Another survey for this plot is already confirmed."
+                : "Walked in the field without a case. Link it to a case to confirm it."}
+            </p>
             {!linkPickerOpen ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 icon={<Link2 aria-hidden="true" />}
                 disabled={!online}
                 onClick={() => {
@@ -629,6 +631,12 @@ export function FieldMapWorkbench({
                           >
                             <strong>{reportItem.referenceCode}</strong>
                             <span>{reportItem.barangay}</span>
+                            {reportItem.farmerOrFarmOwnerName ? (
+                              <span>{reportItem.farmerOrFarmOwnerName}</span>
+                            ) : null}
+                            {reportItem.submittedAt && !Number.isNaN(Date.parse(reportItem.submittedAt)) ? (
+                              <span>{formatDateTime(reportItem.submittedAt)}</span>
+                            ) : null}
                           </button>
                         </li>
                       );
@@ -637,6 +645,22 @@ export function FieldMapWorkbench({
                       <li className="field-map-workbench__meta">No matching cases found.</li>
                     ) : null}
                   </ul>
+                ) : null}
+                {pickedCaseUuid && reportQuery.isPending ? (
+                  <p className="field-map-workbench__meta" role="status">
+                    Loading case details...
+                  </p>
+                ) : null}
+                {pickedCaseUuid && activeReport ? (
+                  <p className="field-map-workbench__meta">
+                    {supersededForConfirm.size > 0
+                      ? "Replaces the earlier confirmed plot on this case."
+                      : gpsInsideSelected === false
+                        ? "Case GPS pin sits outside this plot."
+                        : gpsInsideSelected === true
+                          ? "Case GPS pin is inside this plot."
+                          : "Ready to link to this case."}
+                  </p>
                 ) : null}
                 <div className="field-map-workbench__action-row">
                   <Button
@@ -776,7 +800,7 @@ export function FieldMapWorkbench({
                     {formatDateTime(item.properties.capturedAt)}
                   </time>
                   <span className={`field-map-badge field-map-badge--${itemStatus}`}>
-                    {COMPACT_STATUS_LABEL[itemStatus]}
+                    {FIELD_MAP_COMPACT_STATUS_LABEL[itemStatus]}
                   </span>
                 </button>
               );
