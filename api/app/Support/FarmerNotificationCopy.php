@@ -45,6 +45,23 @@ final class FarmerNotificationCopy
                 'push_group' => '%d payo mula sa opisina',
             ],
         ],
+        'farmer_broadcast' => [
+            'en' => [
+                'title' => 'New office advisory',
+                'message' => 'The office shared a new farm advisory. Tap to read.',
+                'push_title' => 'New office advisory',
+                'push_body' => 'Office guidance is available',
+                'push_group' => '%d new office advisories',
+            ],
+            // --- TAGALOG (draft, needs approval) ---
+            'tl' => [
+                'title' => 'Bagong payo mula sa opisina',
+                'message' => 'Nagbahagi ang opisina ng bagong payo para sa bukid. I-tap para basahin.',
+                'push_title' => 'Bagong payo mula sa opisina',
+                'push_body' => 'May bagong payo mula sa opisina',
+                'push_group' => '%d bagong payo mula sa opisina',
+            ],
+        ],
         'office_review_completed' => [
             'en' => [
                 'title' => 'The office finished checking',

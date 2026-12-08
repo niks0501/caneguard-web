@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Advisory;
 use App\Models\FarmerAdvisoryBroadcast;
+use App\Models\NotificationDevice;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request as HttpClientRequest;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -439,5 +442,70 @@ class FarmerBroadcastTest extends TestCase
         ])
             ->assertCreated()
             ->assertJsonPath('data.machine_translated', 'tl');
+    }
+
+    public function test_publishing_a_broadcast_sends_android_push_to_targeted_farmers_only(): void
+    {
+        config([
+            'services.expo.enabled' => true,
+            'services.expo.burst_window_seconds' => 30,
+            'services.expo.access_token' => null,
+            'caneguard.farmer.advisories_enabled' => true,
+            'caneguard.farmer.notifications_enabled' => true,
+        ]);
+        $this->travelTo('2026-12-08 02:00:00');
+
+        Http::fake(['exp.host/*' => function (HttpClientRequest $request) {
+            return Http::response([
+                'data' => array_map(fn () => ['status' => 'ok', 'id' => (string) Str::uuid()], $request->data()),
+            ]);
+        }]);
+
+        $targetFarmer = User::factory()->farmer()->create(['barangay' => 'Aga', 'preferred_language' => 'en']);
+        $otherBarangayFarmer = User::factory()->farmer()->create(['barangay' => 'Tumalim', 'preferred_language' => 'en']);
+        $inactiveFarmer = User::factory()->farmer()->create(['barangay' => 'Aga', 'is_active' => false]);
+        $unverifiedFarmer = User::factory()->farmer()->unverified()->create(['barangay' => 'Aga']);
+
+        $registerAndroidDevice = function (User $user, string $suffix): string {
+            $token = 'ExponentPushToken[broadcast-'.$suffix.'-'.Str::random(6).']';
+            NotificationDevice::query()->create([
+                'user_id' => $user->id,
+                'installation_id' => (string) Str::uuid(),
+                'expo_push_token' => $token,
+                'expo_push_token_hash' => hash('sha256', $token),
+                'platform' => 'android',
+                'last_registered_at' => now(),
+            ]);
+
+            return $token;
+        };
+
+        $targetToken = $registerAndroidDevice($targetFarmer, 'target');
+        $registerAndroidDevice($otherBarangayFarmer, 'other');
+        $registerAndroidDevice($inactiveFarmer, 'inactive');
+        $registerAndroidDevice($unverifiedFarmer, 'unverified');
+
+        $this->office();
+        $advisory = Advisory::factory()->validated()->create();
+
+        $response = $this->postJson('/api/v1/farmer-broadcasts', $this->payload($advisory, [
+            'barangays' => ['Aga'],
+        ]))->assertCreated();
+
+        $broadcastUuid = $response->json('data.uuid');
+
+        $this->travel(31)->seconds();
+        Artisan::call('notifications:flush-pushes');
+
+        $sent = Http::recorded(fn (HttpClientRequest $r) => str_contains($r->url(), 'exp.host'));
+        $this->assertCount(1, $sent, 'Expected exactly 1 Expo push batch for the targeted farmer.');
+        $messages = $sent[0][0]->data();
+        $this->assertCount(1, $messages);
+        $this->assertSame($targetToken, $messages[0]['to']);
+        $this->assertSame('advisory', $messages[0]['channelId']);
+        $this->assertSame('farmer_broadcast', $messages[0]['data']['type']);
+        $this->assertSame('farmer_broadcast', $messages[0]['data']['event_type']);
+        $this->assertSame($broadcastUuid, $messages[0]['data']['broadcast_uuid']);
+        $this->assertStringNotContainsString('Aga', $messages[0]['title'].' '.$messages[0]['body']);
     }
 }

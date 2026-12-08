@@ -109,9 +109,11 @@ final class PushDispatcher
             : NotificationTaxonomy::pushCopy($eventType, $item->data['reference_code'] ?? null);
         $data = array_filter([
             'kind' => 'single',
+            'type' => $eventType === 'farmer_broadcast' ? 'farmer_broadcast' : null,
             'notification_id' => $item->id,
             'event_type' => $eventType,
             'category' => $item->category,
+            'broadcast_uuid' => $item->data['broadcast_uuid'] ?? null,
             'case_uuid' => $item->data['report_uuid'] ?? null,
             'assignment_uuid' => $item->data['assignment_uuid'] ?? null,
             'action_id' => NotificationTaxonomy::primaryActionId($eventType),
