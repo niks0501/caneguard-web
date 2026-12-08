@@ -21,6 +21,9 @@
 .review-finding > legend { font-size: var(--text-section-title); font-weight: 600; padding-inline: var(--space-2); }
 .review-finding__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
 .review-decision-flow .review-actions { margin: 0; }
+/* Sits on the question's line, out of flow, so the one-screen case review gains no height. A wrapper holds it because a fieldset positions its children below the legend. */
+.review-decision-flow .review-actions-block { position: relative; }
+.review-decision-flow .review-actions__clear { position: absolute; top: 0; right: 0; padding: 0; border: 0; background: none; color: var(--color-primary); font: inherit; font-size: var(--text-body-sm); font-weight: 600; line-height: inherit; text-decoration: underline; cursor: pointer; }
 .review-decision-flow .review-actions__pills { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .review-decision-flow .review-action-pill { align-items: flex-start; min-width: 0; margin: 0; }
 .review-decision-flow .review-action-pill__text { display: grid; gap: 2px; min-width: 0; }
