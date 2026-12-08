@@ -558,7 +558,7 @@ describe("BoundariesPage field map filters", () => {
     await user.selectOptions(screen.getByLabelText("Inspector"), "Ben Cruz");
 
     expect(screen.getByText("1 of 2 loaded maps")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open CG-0009" })).toHaveAttribute("href", "/reports/case-9");
+    expect(screen.getByRole("link", { name: "Review CG-0009" })).toHaveAttribute("href", "/reports/case-9");
     expect(screen.queryByRole("cell", { name: "Maria Santos" })).not.toBeInTheDocument();
   });
 
@@ -609,9 +609,9 @@ describe("BoundariesPage field map filters", () => {
     const user = userEvent.setup();
     renderPage("/monitoring?view=boundaries&fm_inspector=inspector-2&fm_status=waiting");
 
-    await user.click(screen.getByRole("link", { name: "Open CG-0009" }));
+    await user.click(screen.getByRole("link", { name: "Review CG-0009" }));
     await waitFor(() => {
-      expect(screen.getByTestId("destination")).toHaveTextContent("/reports/case-9|Field maps:/monitoring?view=boundaries&fm_inspector=inspector-2&fm_status=waiting");
+      expect(screen.getByTestId("destination")).toHaveTextContent("/reports/case-9|Field maps:/monitoring?view=boundaries&fm_inspector=inspector-2&fm_status=waiting&boundary=124");
     });
   });
 });
@@ -893,7 +893,7 @@ describe("BoundariesPage case-focused mode", () => {
     expect(within(strip).getByRole("button", { name: /Confirmed fields/ })).toHaveTextContent("2.5 ha");
     expect(within(strip).getByRole("button", { name: /Waiting for office/ })).toHaveTextContent("1");
     expect(within(strip).getByRole("button", { name: /Overlaps to check/ })).toHaveTextContent("1");
-    expect(within(strip).getByRole("button", { name: /Not on a case/ })).toHaveTextContent("1");
+    expect(within(strip).getByRole("button", { name: /Unlinked field maps/ })).toHaveTextContent("1");
 
     // Clicking Waiting tile filters map & list to waiting surveys.
     await user.click(within(strip).getByRole("button", { name: /Waiting for office/ }));
@@ -924,5 +924,103 @@ describe("BoundariesPage case-focused mode", () => {
     expect(mapRegion).toHaveAttribute("data-show-case-pins", "false");
     await user.click(screen.getByRole("button", { name: "Isolate plot" }));
     expect(mapRegion).toHaveAttribute("data-isolate-selected", "true");
+  });
+});
+
+// Intent: the approved Field maps plan - step through the filtered list by button
+// or key, review with Enter, close with Esc, and move on to the next waiting plot.
+describe("BoundariesPage stepping and keys", () => {
+  const base = oneBoundary.features[0];
+  function plot(id: number, link: "confirmed" | "attached"): FieldSurveyBoundaryFeature {
+    return {
+      ...base,
+      id: String(id),
+      properties: { ...base.properties, id, cases: [{ uuid: `case-${id}`, referenceCode: `CG-${id}`, link }] },
+    };
+  }
+
+  beforeEach(() => {
+    vi.mocked(useFieldSurveys).mockReturnValue(queryResult({
+      ...oneBoundary,
+      features: [plot(31, "confirmed"), plot(32, "attached"), plot(33, "confirmed")],
+    }));
+  });
+
+  it("steps through the filtered list with the panel buttons and keeps focus on them", async () => {
+    const user = userEvent.setup();
+    renderPage("/monitoring?view=boundaries&boundary=31");
+
+    const stepper = screen.getByRole("navigation", { name: "Step through field maps" });
+    expect(stepper).toHaveTextContent("1 of 2");
+    expect(within(stepper).getByRole("button", { name: "Previous plot" })).toHaveAttribute("aria-disabled", "true");
+
+    const next = within(stepper).getByRole("button", { name: "Next plot" });
+    await user.click(next);
+
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("33");
+    expect(stepper).toHaveTextContent("2 of 2");
+    expect(next).toHaveFocus();
+  });
+
+  it("steps with J, K and the arrow keys and closes with Esc", async () => {
+    const user = userEvent.setup();
+    renderPage("/monitoring?view=boundaries&fm_status=all&boundary=31");
+
+    await user.keyboard("j");
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("32");
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("33");
+    await user.keyboard("k");
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("32");
+    await user.keyboard("{ArrowUp}");
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("31");
+    await user.keyboard("{Escape}");
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("none");
+  });
+
+  it("leaves the keys to a text field and a select", async () => {
+    const user = userEvent.setup();
+    renderPage("/monitoring?view=boundaries&fm_status=all&boundary=31");
+
+    await user.click(screen.getByRole("searchbox"));
+    await user.keyboard("j{Escape}{Enter}");
+    screen.getByLabelText("Status").focus();
+    await user.keyboard("j{Escape}");
+
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("31");
+    expect(screen.queryByTestId("destination")).not.toBeInTheDocument();
+  });
+
+  it("reviews the selected plot's case with Enter", async () => {
+    const user = userEvent.setup();
+    renderPage("/monitoring?view=boundaries&boundary=33");
+
+    await user.keyboard("{Enter}");
+
+    expect(screen.getByTestId("destination")).toHaveTextContent(
+      "/reports/case-33|Field maps:/monitoring?view=boundaries&boundary=33",
+    );
+  });
+
+  it("offers the next waiting plot after a confirm even though the list shows confirmed plots", async () => {
+    const user = userEvent.setup();
+    vi.mocked(useReport).mockReturnValue(reportQueryResult({ reviewVersion: 2, affectedFields: [] } as unknown as DiseaseReport));
+    vi.mocked(useUpdateReportAffectedFields).mockReturnValue({
+      mutateAsync: vi.fn().mockResolvedValue({ affectedFields: [], version: 3 }),
+      reset: vi.fn(),
+      isPending: false,
+      isError: false,
+      error: null,
+    } as never);
+    vi.mocked(useFieldSurveys).mockReturnValue(queryResult({
+      ...oneBoundary,
+      features: [plot(41, "attached"), plot(42, "confirmed"), plot(43, "attached")],
+    }));
+    renderPage("/monitoring?view=boundaries&boundary=41");
+
+    await user.click(screen.getByRole("button", { name: "Confirm field" }));
+    await user.click(await screen.findByRole("button", { name: "Next waiting plot" }));
+
+    expect(screen.getByTestId("map-selection")).toHaveTextContent("43");
   });
 });

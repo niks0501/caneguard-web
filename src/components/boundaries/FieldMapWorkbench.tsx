@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { GitCompare, Link2, MapPin, RefreshCw, Trash2, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, GitCompare, Link2, MapPin, RefreshCw, Trash2, Undo2, X } from "lucide-react";
 import { Link } from "react-router";
 import { ZodError } from "zod";
 import { ApiError, isApiConnectionError } from "../../api/ApiError";
@@ -14,7 +14,7 @@ import {
   formatMeasuredPercent,
 } from "../../lib/formatters";
 import { serviceUnreachableMessage } from "../../lib/serviceMessages";
-import { createReturnContext, withReturnContext, type MapReturnContext } from "../navigation/mapNavigationContext";
+import type { MapReturnContext } from "../navigation/mapNavigationContext";
 import { pointInBoundary } from "../reports/boundaryShape";
 import { REVIEW_LOCKED_MESSAGE } from "../reports/reviewLock";
 import { Button } from "../ui/Button";
@@ -25,20 +25,22 @@ import {
   supersedingPlotIds,
 } from "./fieldMapFreshness";
 import {
+  CASE_LINK_LABEL,
+  caseReviewState,
+  FIELD_MAPS_FALLBACK_URL,
+  linkedCases,
+} from "./fieldMapNavigation";
+import {
+  FIELD_MAP_COMPACT_STATUS_LABEL,
   FIELD_MAP_STATUS_LABEL,
   fieldMapName,
   fieldMapStatus,
   isAffectedAreaMeasured,
   percentAffected,
   primaryCase,
-  type FieldMapStatus,
 } from "./fieldMapStatus";
 
-const COMPACT_STATUS_LABEL: Record<FieldMapStatus, string> = {
-  confirmed: "Confirmed",
-  waiting: "Waiting",
-  unlinked: "Not on a case",
-};
+const UNDO_WINDOW_MS = 8000;
 
 export interface CompareOption {
   feature: FieldSurveyBoundaryFeature;
@@ -77,6 +79,9 @@ export function FieldMapWorkbench({
   crossCaseOverlaps,
   compareTargetId,
   returnContext,
+  nextWaitingId = null,
+  focusCases = false,
+  onCasesFocused,
   onSelectBoundary,
   onChangeCompareTarget,
   onClose,
@@ -87,6 +92,11 @@ export function FieldMapWorkbench({
   crossCaseOverlaps: readonly CrossCaseOverlapPair[];
   compareTargetId: string | null;
   returnContext?: MapReturnContext;
+  /** The plot to offer after a confirm or link saves. */
+  nextWaitingId?: string | null;
+  /** True when the list asked for this plot's linked cases. */
+  focusCases?: boolean;
+  onCasesFocused?: () => void;
   onSelectBoundary: (boundaryId: string) => void;
   onChangeCompareTarget: (boundaryId: string | null) => void;
   onClose: () => void;
@@ -96,6 +106,11 @@ export function FieldMapWorkbench({
   const [caseSearch, setCaseSearch] = useState("");
   const [pickedCaseUuid, setPickedCaseUuid] = useState<string>("");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [offerNextWaiting, setOfferNextWaiting] = useState(false);
+  const [undo, setUndo] = useState<{ caseUuid: string; version: number; fieldIds: number[] } | null>(null);
+  const [undoError, setUndoError] = useState<unknown>(null);
+  const casesRef = useRef<HTMLDivElement>(null);
+  const undoButtonRef = useRef<HTMLButtonElement>(null);
 
   const status = fieldMapStatus(feature);
   const linkedCase = primaryCase(feature);
@@ -109,9 +124,27 @@ export function FieldMapWorkbench({
     { enabled: linkPickerOpen },
   );
 
-  const linkState = withReturnContext(
-    returnContext ?? createReturnContext(`${routes.monitoring}?view=boundaries`, "Field maps"),
-  );
+  // Undo has its own mutation: removing can leave the map with no case, or with
+  // a different primary case, while the undo still belongs to the removed one.
+  const undoMutation = useUpdateReportAffectedFields(undo?.caseUuid ?? "");
+  const undoPending = undoMutation.isPending;
+
+  const cases = linkedCases(feature);
+  const fieldMapsUrl = returnContext?.to ?? FIELD_MAPS_FALLBACK_URL;
+  const reviewState = (caseUuid: string) => caseReviewState(feature, caseUuid, fieldMapsUrl);
+
+  useEffect(() => {
+    if (!focusCases) return;
+    casesRef.current?.focus();
+    onCasesFocused?.();
+  }, [focusCases, onCasesFocused]);
+
+  useEffect(() => {
+    if (!undo || undoPending) return;
+    undoButtonRef.current?.focus({ preventScroll: true });
+    const timer = window.setTimeout(() => setUndo(null), UNDO_WINDOW_MS);
+    return () => window.clearTimeout(timer);
+  }, [undo, undoPending]);
 
   const orderedVersions = useMemo(
     () =>
@@ -154,7 +187,7 @@ export function FieldMapWorkbench({
     for (const member of orderedVersions) {
       if (seen.has(member.properties.id)) continue;
       seen.add(member.properties.id);
-      const memberStatus = COMPACT_STATUS_LABEL[fieldMapStatus(member)];
+      const memberStatus = FIELD_MAP_COMPACT_STATUS_LABEL[fieldMapStatus(member)];
       options.push({
         feature: member,
         kind: "version",
@@ -246,40 +279,68 @@ export function FieldMapWorkbench({
   const reviewLocked = updateMutation.error instanceof ApiError && updateMutation.error.status === 423;
   const caseLoadError = Boolean(targetCaseUuid) && reportQuery.isError && !activeReport;
   const missingReviewVersion = Boolean(activeReport) && activeReport?.reviewVersion === undefined;
-  const actionDisabled = updateMutation.isPending || !online || !activeReport || missingReviewVersion || reviewClaimedByOther;
+  const actionDisabled = updateMutation.isPending || undoPending || !online || !activeReport || missingReviewVersion || reviewClaimedByOther;
+
+  const clearSavedState = () => {
+    setSavedNotice(null);
+    setOfferNextWaiting(false);
+    setUndo(null);
+    setUndoError(null);
+  };
 
   const runMutation = async (nextIds: number[], notice: string) => {
-    if (!activeReport || activeReport.reviewVersion === undefined) return;
-    setSavedNotice(null);
+    if (!activeReport || activeReport.reviewVersion === undefined) return null;
+    clearSavedState();
     try {
-      await updateMutation.mutateAsync({
+      const result = await updateMutation.mutateAsync({
         expectedVersion: activeReport.reviewVersion,
         affectedFields: nextIds.map((fieldSurveyId) => ({ fieldSurveyId })),
       });
       setSavedNotice(notice);
       setLinkPickerOpen(false);
       setPickedCaseUuid("");
+      return result;
     } catch {
-      return;
+      return null;
     }
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!activeReport) return;
     const currentIds = (activeReport.affectedFields ?? []).map((item) => item.fieldSurveyId);
     const kept = currentIds.filter((id) => !supersededForConfirm.has(id) && id !== feature.properties.id);
     const nextIds = [...kept, feature.properties.id];
-    const notice = supersededForConfirm.size > 0
-      ? "Field confirmed. Earlier version replaced."
+    const baseNotice = status === "unlinked"
+      ? `Linked to ${activeReport.referenceCode}.`
       : "Field confirmed.";
-    void runMutation(nextIds, notice);
+    const notice = supersededForConfirm.size > 0
+      ? `${baseNotice} Earlier version replaced.`
+      : baseNotice;
+    if (await runMutation(nextIds, notice)) setOfferNextWaiting(true);
   };
 
-  const handleUnlink = () => {
+  const handleUnlink = async () => {
     if (!activeReport) return;
     const currentIds = (activeReport.affectedFields ?? []).map((item) => item.fieldSurveyId);
     const nextIds = currentIds.filter((id) => id !== feature.properties.id);
-    void runMutation(nextIds, "Field map removed from case.");
+    const caseUuid = targetCaseUuid;
+    const result = await runMutation(nextIds, "Field map removed from case.");
+    if (result) setUndo({ caseUuid, version: result.version, fieldIds: currentIds });
+  };
+
+  const handleUndo = async () => {
+    if (!undo) return;
+    setUndoError(null);
+    try {
+      await undoMutation.mutateAsync({
+        expectedVersion: undo.version,
+        affectedFields: undo.fieldIds.map((fieldSurveyId) => ({ fieldSurveyId })),
+      });
+      setUndo(null);
+      setSavedNotice("Field map restored to the case.");
+    } catch (error) {
+      setUndoError(error);
+    }
   };
 
   const handleRefreshCase = async () => {
@@ -318,9 +379,6 @@ export function FieldMapWorkbench({
             <span className={`field-map-badge field-map-badge--${status}`}>
               {FIELD_MAP_STATUS_LABEL[status]}
             </span>
-            {linkedCase ? (
-              <span className="field-map-workbench__case-ref">{linkedCase.referenceCode}</span>
-            ) : null}
           </div>
         </div>
         <button
@@ -332,6 +390,47 @@ export function FieldMapWorkbench({
           <X aria-hidden="true" />
         </button>
       </div>
+
+      {linkedCase ? (
+        <Link
+          className="button button--primary field-map-workbench__review"
+          to={routes.reportDetail(linkedCase.uuid)}
+          state={reviewState(linkedCase.uuid)}
+        >
+          Review {linkedCase.referenceCode}
+          <ArrowRight aria-hidden="true" />
+        </Link>
+      ) : null}
+
+      {cases.length > 1 ? (
+        <div
+          ref={casesRef}
+          className="field-map-workbench__linked-cases"
+          role="group"
+          aria-labelledby="field-map-linked-cases-heading"
+          tabIndex={-1}
+        >
+          <h3 id="field-map-linked-cases-heading">Linked cases ({cases.length})</h3>
+          <ul>
+            {cases.map((link) => (
+              <li key={link.uuid}>
+                <span className="field-map-workbench__linked-ref">{link.referenceCode}</span>
+                <span className={`field-map-badge field-map-badge--${link.link === "confirmed" ? "confirmed" : "waiting"}`}>
+                  {CASE_LINK_LABEL[link.link]}
+                </span>
+                <Link
+                  className="table-action"
+                  to={routes.reportDetail(link.uuid)}
+                  state={reviewState(link.uuid)}
+                  aria-label={`Review linked case ${link.referenceCode}`}
+                >
+                  Review
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {overlapsForFeature.length > 0 ? (
         <div className="field-map-workbench__overlap-alert" role="status">
@@ -452,7 +551,7 @@ export function FieldMapWorkbench({
             <Button
               type="button"
               disabled={actionDisabled}
-              onClick={handleConfirm}
+              onClick={() => void handleConfirm()}
             >
               {updateMutation.isPending
                 ? "Confirming..."
@@ -470,7 +569,7 @@ export function FieldMapWorkbench({
               variant="quiet"
               icon={<Trash2 aria-hidden="true" />}
               disabled={actionDisabled}
-              onClick={handleUnlink}
+              onClick={() => void handleUnlink()}
             >
               {updateMutation.isPending ? "Removing..." : "Remove from case"}
             </Button>
@@ -479,14 +578,19 @@ export function FieldMapWorkbench({
 
         {status === "unlinked" ? (
           <div className="field-map-workbench__link-flow">
+            <p className="field-map-workbench__meta">
+              {orderedVersions.some((member) => fieldMapStatus(member) === "confirmed")
+                ? "Not linked to a case. Another survey for this plot is already confirmed."
+                : "Walked in the field without a case. Link it to a case to confirm it."}
+            </p>
             {!linkPickerOpen ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant="primary"
                 icon={<Link2 aria-hidden="true" />}
                 disabled={!online}
                 onClick={() => {
-                  setSavedNotice(null);
+                  clearSavedState();
                   updateMutation.reset();
                   setLinkPickerOpen(true);
                 }}
@@ -527,6 +631,12 @@ export function FieldMapWorkbench({
                           >
                             <strong>{reportItem.referenceCode}</strong>
                             <span>{reportItem.barangay}</span>
+                            {reportItem.farmerOrFarmOwnerName ? (
+                              <span>{reportItem.farmerOrFarmOwnerName}</span>
+                            ) : null}
+                            {reportItem.submittedAt && !Number.isNaN(Date.parse(reportItem.submittedAt)) ? (
+                              <span>{formatDateTime(reportItem.submittedAt)}</span>
+                            ) : null}
                           </button>
                         </li>
                       );
@@ -536,11 +646,27 @@ export function FieldMapWorkbench({
                     ) : null}
                   </ul>
                 ) : null}
+                {pickedCaseUuid && reportQuery.isPending ? (
+                  <p className="field-map-workbench__meta" role="status">
+                    Loading case details...
+                  </p>
+                ) : null}
+                {pickedCaseUuid && activeReport ? (
+                  <p className="field-map-workbench__meta">
+                    {supersededForConfirm.size > 0
+                      ? "Replaces the earlier confirmed plot on this case."
+                      : gpsInsideSelected === false
+                        ? "Case GPS pin sits outside this plot."
+                        : gpsInsideSelected === true
+                          ? "Case GPS pin is inside this plot."
+                          : "Ready to link to this case."}
+                  </p>
+                ) : null}
                 <div className="field-map-workbench__action-row">
                   <Button
                     type="button"
                     disabled={actionDisabled || !pickedCaseUuid}
-                    onClick={handleConfirm}
+                    onClick={() => void handleConfirm()}
                   >
                     {updateMutation.isPending
                       ? "Linking..."
@@ -615,8 +741,38 @@ export function FieldMapWorkbench({
           </div>
         ) : null}
 
+        {undoError ? (
+          <div className="field-map-workbench__error" role="alert">
+            <p>{mutationErrorMessage(undoError)}</p>
+          </div>
+        ) : null}
+
         {savedNotice ? (
-          <p className="success-banner" role="status">{savedNotice}</p>
+          <div className="success-banner field-map-workbench__saved" role="status">
+            <span>{savedNotice}</span>
+            {undo ? (
+              <button
+                ref={undoButtonRef}
+                type="button"
+                className="button button--secondary"
+                disabled={!online || undoPending}
+                onClick={() => void handleUndo()}
+              >
+                <Undo2 aria-hidden="true" />
+                {undoPending ? "Restoring..." : "Undo"}
+              </button>
+            ) : null}
+            {offerNextWaiting && nextWaitingId ? (
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={() => onSelectBoundary(nextWaitingId)}
+              >
+                Next waiting plot
+                <ArrowRight aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
         ) : null}
       </section>
 
@@ -644,7 +800,7 @@ export function FieldMapWorkbench({
                     {formatDateTime(item.properties.capturedAt)}
                   </time>
                   <span className={`field-map-badge field-map-badge--${itemStatus}`}>
-                    {COMPACT_STATUS_LABEL[itemStatus]}
+                    {FIELD_MAP_COMPACT_STATUS_LABEL[itemStatus]}
                   </span>
                 </button>
               );
@@ -698,30 +854,6 @@ export function FieldMapWorkbench({
             <dd className={`field-map-workbench__gps${gpsInsideSelected ? "" : " field-map-workbench__gps--outside"}`}>
               <MapPin aria-hidden="true" />
               {gpsInsideSelected ? "Case location is inside this plot" : "Case location is outside this plot"}
-            </dd>
-          </div>
-        ) : null}
-        {feature.properties.cases.length > 0 ? (
-          <div>
-            <dt>Cases</dt>
-            <dd>
-              <ul className="boundaries-map__cases">
-                {feature.properties.cases.map((link) => (
-                  <li key={link.uuid} className="boundaries-map__case-item">
-                    <div>
-                      <Link to={routes.reportDetail(link.uuid)} state={linkState}>{link.referenceCode}</Link>
-                      {link.link === "attached" ? " · attached" : " · confirmed"}
-                    </div>
-                    <Link
-                      className="boundaries-map__monitoring-link"
-                      to={routes.monitoringMapForReport(link.uuid)}
-                      state={linkState}
-                    >
-                      Show on Monitoring Map
-                    </Link>
-                  </li>
-                ))}
-              </ul>
             </dd>
           </div>
         ) : null}

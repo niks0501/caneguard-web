@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useCallback, useMemo, useState } from "react";
+import { ArrowLeft, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { ZodError } from "zod";
 import { ApiError, isApiConnectionError } from "../api/ApiError";
 import { routes } from "../app/routes";
@@ -12,6 +12,7 @@ import {
   boundarySelectionState,
   type BoundaryLookup,
 } from "../components/boundaries/boundarySelection";
+import { caseReviewState, nextWaitingPlotId } from "../components/boundaries/fieldMapNavigation";
 import { groupFieldSurveys, summarizeCaseFieldMaps, summarizeFieldMapTriage } from "../components/boundaries/fieldMapFreshness";
 import { FieldMapFilters, type FieldMapLayerToggles } from "../components/boundaries/FieldMapFilters";
 import {
@@ -25,6 +26,7 @@ import {
 import { FieldMapSummaryStrip } from "../components/boundaries/FieldMapSummaryStrip";
 import { parseFieldMapFilters, writeFieldMapFilters } from "../components/boundaries/fieldMapUrlState";
 import { FieldMapWorkbench } from "../components/boundaries/FieldMapWorkbench";
+import { useFieldMapShortcuts } from "../components/boundaries/useFieldMapShortcuts";
 import { PageContent, PageHeader } from "../components/layout/Page";
 import { WorkspaceFreshness } from "../components/layout/WorkspaceFreshness";
 import {
@@ -91,11 +93,14 @@ function dedupeFeatures(features: FieldSurveyBoundaryFeature[]): FieldSurveyBoun
 export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const query = useFieldSurveys(FIELD_SURVEYS_MAX_LIMIT);
   const filters = useMemo(() => parseFieldMapFilters(searchParams), [searchParams]);
   const [selectedFromMapId, setSelectedFromMapId] = useState<string | null>(null);
   const [dismissedAutoSelectReport, setDismissedAutoSelectReport] = useState<string | null>(null);
   const [hoveredBoundaryId, setHoveredBoundaryId] = useState<string | null>(null);
+  const [casesRequestedFor, setCasesRequestedFor] = useState<string | null>(null);
+  const clearCasesRequest = useCallback(() => setCasesRequestedFor(null), []);
   const [compareSelection, setCompareSelection] = useState<{ baseId: string; targetId: string } | null>(null);
   const [layers, setLayers] = useState<FieldMapLayerToggles>({
     showDamage: true,
@@ -341,6 +346,37 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
     setSearchParams(next);
   };
 
+  const showLinkedCases = (id: string) => {
+    selectFromList(id);
+    setCasesRequestedFor(id);
+  };
+
+  // Stepping follows the list as filtered on screen.
+  const listedIds = (visible?.features ?? []).map((feature) => String(feature.properties.id));
+  const stepIndex = selectedBoundaryId ? listedIds.indexOf(selectedBoundaryId) : -1;
+  const previousId = stepIndex > 0 ? listedIds[stepIndex - 1] : null;
+  const nextId = stepIndex >= 0 ? listedIds[stepIndex + 1] ?? null : null;
+  const nextWaitingId = selectedBoundaryId && data
+    ? nextWaitingPlotId(data.features, filters, loadedAt, selectedBoundaryId)
+    : null;
+
+  useFieldMapShortcuts(selectedFeature !== null, {
+    onPrevious: () => {
+      if (previousId) selectFromList(previousId);
+    },
+    onNext: () => {
+      if (nextId) selectFromList(nextId);
+    },
+    onReview: () => {
+      const linkedCase = selectedFeature ? primaryCase(selectedFeature) : null;
+      if (!selectedFeature || !linkedCase) return;
+      navigate(routes.reportDetail(linkedCase.uuid), {
+        state: caseReviewState(selectedFeature, linkedCase.uuid, currentUrl),
+      });
+    },
+    onClose: clearSelection,
+  });
+
   const handleChangeCompareTarget = (targetId: string | null) => {
     if (!selectedBoundaryId || !targetId) {
       setCompareSelection(null);
@@ -504,6 +540,8 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
                 hoveredBoundaryId={hoveredBoundaryId}
                 onSelect={selectFromList}
                 onHover={setHoveredBoundaryId}
+                onShowCases={showLinkedCases}
+                onLinkCase={selectFromList}
                 isFetching={query.isFetching}
                 onRefresh={embedded ? () => void query.refetch() : undefined}
                 returnContext={currentReturnContext}
@@ -529,6 +567,34 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
               aria-hidden={selectedFeature ? undefined : true}
               inert={selectedFeature ? undefined : true}
             >
+              {/* Outside the keyed panel so focus stays on a step button between plots. */}
+              {stepIndex >= 0 ? (
+                <nav className="field-map-stepper" aria-label="Step through field maps">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Previous plot"
+                    aria-keyshortcuts="ArrowUp ArrowLeft K"
+                    title="Previous plot (K or up arrow)"
+                    aria-disabled={previousId === null}
+                    onClick={() => previousId && selectFromList(previousId)}
+                  >
+                    <ChevronLeft aria-hidden="true" />
+                  </button>
+                  <span aria-live="polite">{stepIndex + 1} of {listedIds.length}</span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label="Next plot"
+                    aria-keyshortcuts="ArrowDown ArrowRight J"
+                    title="Next plot (J or down arrow)"
+                    aria-disabled={nextId === null}
+                    onClick={() => nextId && selectFromList(nextId)}
+                  >
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </nav>
+              ) : null}
               {selectedFeature ? (
                 <FieldMapWorkbench
                   key={selectedFeature.properties.id}
@@ -538,6 +604,9 @@ export function BoundariesPage({ embedded = false }: { embedded?: boolean }) {
                   crossCaseOverlaps={allCrossCaseOverlaps}
                   compareTargetId={compareTargetId}
                   returnContext={currentReturnContext}
+                  nextWaitingId={nextWaitingId}
+                  focusCases={casesRequestedFor === selectedBoundaryId}
+                  onCasesFocused={clearCasesRequest}
                   onSelectBoundary={selectFromList}
                   onChangeCompareTarget={handleChangeCompareTarget}
                   onClose={clearSelection}

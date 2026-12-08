@@ -12,7 +12,19 @@ export type FieldMapStatusFilter = FieldMapStatus | "all" | "overlaps";
 export const FIELD_MAP_STATUS_LABEL: Record<FieldMapStatus, string> = {
   confirmed: "Confirmed",
   waiting: "Waiting for office",
-  unlinked: "Not on a case",
+  unlinked: "Unlinked field map",
+};
+
+export const FIELD_MAP_COMPACT_STATUS_LABEL: Record<FieldMapStatus, string> = {
+  confirmed: "Confirmed",
+  waiting: "Waiting",
+  unlinked: "Unlinked",
+};
+
+export const FIELD_MAP_SUMMARY_STATUS_LABEL: Record<FieldMapStatus, string> = {
+  confirmed: "Confirmed fields",
+  waiting: "Waiting for office",
+  unlinked: "Unlinked field maps",
 };
 
 export type FieldMapPeriod = "all" | "7" | "30" | "90";

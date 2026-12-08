@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import type { DiseaseReport } from "../../domain/report.types";
 import { useOnlineStatus } from "../../hooks/useOnlineStatus";
 import { useReport, useReports, useUpdateReportAffectedFields } from "../../hooks/useReports";
 import { createReturnContext, readReturnContext } from "../navigation/mapNavigationContext";
+import { reviewQueueContext } from "../reports/reviewQueueContext";
 import { REVIEW_LOCKED_MESSAGE } from "../reports/reviewLock";
 import { FieldMapWorkbench } from "./FieldMapWorkbench";
 
@@ -179,13 +180,8 @@ describe("FieldMapWorkbench", () => {
     expect(screen.getAllByText("Oct 6, 2026, 11:30 AM").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Case location is inside this plot")).toBeInTheDocument();
     expect(screen.getByText("Reused plot outline from Map 101")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Show on Monitoring Map" })).toHaveAttribute(
-      "href",
-      "/monitoring?view=map&report=case-1",
-    );
-
-    await user.click(screen.getByRole("link", { name: "CG-2026-0419" }));
-    expect(screen.getByTestId("nav-probe")).toHaveTextContent("/reports/case-1|Field maps:/monitoring?view=boundaries");
+    await user.click(screen.getByRole("link", { name: "Review CG-2026-0419" }));
+    expect(screen.getByTestId("nav-probe")).toHaveTextContent("/reports/case-1|Field maps:/monitoring?view=boundaries&boundary=102");
   });
 
   it("displays compare deltas for area, measured damage, overlap ratio, and GPS pin check", async () => {
@@ -674,5 +670,154 @@ describe("FieldMapWorkbench", () => {
       </MemoryRouter>,
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Refresh this case before changing its field map.");
+  });
+});
+
+// Intent: the approved Field maps plan - open linked cases for review (none, one
+// or several), offer the next waiting plot, and allow undoing a removal.
+describe("FieldMapWorkbench case review and follow-up actions", () => {
+  function CaseProbe() {
+    const location = useLocation();
+    const queue = reviewQueueContext(location.state);
+    return (
+      <output data-testid="case-probe">
+        {location.pathname}|{readReturnContext(location.state)?.to}|{queue ? `${queue.returnTo}|${queue.remainingIds.join(",")}|${queue.snapshotOnly}` : "no-queue"}
+      </output>
+    );
+  }
+
+  function panel(feature: FieldSurveyBoundaryFeature, extra: Partial<Parameters<typeof FieldMapWorkbench>[0]> = {}) {
+    return (
+      <MemoryRouter initialEntries={["/monitoring?view=boundaries&fm_status=all"]}>
+        <Routes>
+          <Route
+            path="/monitoring"
+            element={(
+              <FieldMapWorkbench
+                feature={feature}
+                allFeatures={[feature]}
+                groupMembers={[feature]}
+                crossCaseOverlaps={[]}
+                compareTargetId={null}
+                returnContext={createReturnContext("/monitoring?view=boundaries&fm_status=all", "Field maps")}
+                onSelectBoundary={vi.fn()}
+                onChangeCompareTarget={vi.fn()}
+                onClose={vi.fn()}
+                {...extra}
+              />
+            )}
+          />
+          <Route path="/reports/:reportId" element={<CaseProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+  }
+
+  const severalCases: FieldSurveyBoundaryFeature["properties"]["cases"] = [
+    { uuid: "case-2", referenceCode: "CG-2026-0502", link: "attached" },
+    { uuid: "case-1", referenceCode: "CG-2026-0419", link: "confirmed" },
+    { uuid: "case-3", referenceCode: "CG-2026-0511", link: "attached" },
+  ];
+
+  it("offers no review link or case list when no case uses the map", () => {
+    render(panel(makeFeature({ cases: [] })));
+
+    expect(screen.queryByRole("link", { name: /Review/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Linked cases/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Link to a case" })).toBeInTheDocument();
+  });
+
+  it("opens a single linked case with a way back and no queue, and offers no Monitoring Map link", async () => {
+    const user = userEvent.setup();
+    render(panel(makeFeature()));
+
+    expect(screen.queryByRole("link", { name: /Monitoring Map/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Linked cases/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Review CG-2026-0419" }));
+
+    expect(screen.getByTestId("case-probe")).toHaveTextContent(
+      "/reports/case-1|/monitoring?view=boundaries&fm_status=all&boundary=101|no-queue",
+    );
+  });
+
+  it("lists several cases confirmed first and queues the others for Next case", async () => {
+    const user = userEvent.setup();
+    render(panel(makeFeature({ cases: severalCases })));
+
+    const list = screen.getByRole("group", { name: "Linked cases (3)" });
+    expect(within(list).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "CG-2026-0419ConfirmedReview",
+      "CG-2026-0502WaitingReview",
+      "CG-2026-0511WaitingReview",
+    ]);
+    await user.click(screen.getByRole("link", { name: "Review CG-2026-0419" }));
+
+    expect(screen.getByTestId("case-probe")).toHaveTextContent(
+      "/reports/case-1|/monitoring?view=boundaries&fm_status=all&boundary=101|/monitoring?view=boundaries&fm_status=all&boundary=101|case-2,case-3|true",
+    );
+  });
+
+  it("moves focus to the linked cases when the list asked for them", () => {
+    const onCasesFocused = vi.fn();
+    render(panel(makeFeature({ cases: severalCases }), { focusCases: true, onCasesFocused }));
+
+    expect(screen.getByRole("group", { name: "Linked cases (3)" })).toHaveFocus();
+    expect(onCasesFocused).toHaveBeenCalled();
+  });
+
+  it("offers the next waiting plot only after a confirm saves", async () => {
+    const user = userEvent.setup();
+    mutateAsync.mockResolvedValue({ affectedFields: [], version: 5, updatedAt: "2026-10-06T04:00:00Z" });
+    const onSelectBoundary = vi.fn();
+    render(panel(
+      makeFeature({ cases: [{ uuid: "case-1", referenceCode: "CG-2026-0419", link: "attached" }] }),
+      { nextWaitingId: "108", onSelectBoundary },
+    ));
+
+    expect(screen.queryByRole("button", { name: "Next waiting plot" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Confirm field" }));
+    await user.click(await screen.findByRole("button", { name: "Next waiting plot" }));
+
+    expect(onSelectBoundary).toHaveBeenCalledWith("108");
+  });
+
+  it("restores the case's previous fields when Undo is pressed after a removal", async () => {
+    const user = userEvent.setup();
+    mutateAsync.mockResolvedValue({ affectedFields: [], version: 5, updatedAt: "2026-10-06T04:00:00Z" });
+    render(panel(makeFeature()));
+
+    await user.click(screen.getByRole("button", { name: "Remove from case" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    expect(undo).toHaveFocus();
+    await user.click(undo);
+
+    expect(mutateAsync).toHaveBeenLastCalledWith({
+      expectedVersion: 5,
+      affectedFields: [{ fieldSurveyId: 101 }, { fieldSurveyId: 205 }],
+    });
+    expect(await screen.findByText("Field map restored to the case.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("withdraws Undo after 8 seconds", async () => {
+    vi.useFakeTimers();
+    try {
+      mutateAsync.mockResolvedValue({ affectedFields: [], version: 5, updatedAt: "2026-10-06T04:00:00Z" });
+      render(panel(makeFeature()));
+
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Remove from case" }));
+      });
+      act(() => {
+        vi.advanceTimersByTime(7999);
+      });
+      expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
