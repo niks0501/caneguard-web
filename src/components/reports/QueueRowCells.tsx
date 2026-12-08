@@ -1,4 +1,4 @@
-import { CalendarClock, CircleCheckBig, Eye, Footprints, Inbox, Share2, type LucideIcon } from "lucide-react";
+import { CalendarClock, CircleCheckBig, Eye, Footprints, Inbox, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
 import { routes } from "../../app/routes";
 import { detailRequestChipLabel } from "../../domain/detailRequests";
@@ -145,7 +145,6 @@ const workflowStatusIcons: Record<WorkflowStatus, LucideIcon> = {
   needs_review: Inbox,
   under_review: Eye,
   field_validation: Footprints,
-  referred: Share2,
   follow_up: CalendarClock,
   resolved: CircleCheckBig,
 };

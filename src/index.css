@@ -10260,7 +10260,6 @@ button.monitoring-calendar__day-number:focus-visible {
 }
 
 .workflow-status-badge--field_validation,
-.workflow-status-badge--referred,
 .workflow-status-badge--follow_up {
   color: var(--color-primary-text);
   background-color: var(--color-primary-tint);

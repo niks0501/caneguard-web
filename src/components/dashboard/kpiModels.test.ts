@@ -94,9 +94,12 @@ describe("KPI models", () => {
 
 describe("dashboard filters", () => {
   it("reads a known barangay and status from the URL and drops anything else", () => {
+    expect(parseDashboardFilters(new URLSearchParams("barangay=Aga&workflow_status=under_review"))).toEqual({
+      barangay: "Aga",
+      workflowStatus: "under_review",
+    });
     expect(parseDashboardFilters(new URLSearchParams("barangay=Aga&workflow_status=referred"))).toEqual({
       barangay: "Aga",
-      workflowStatus: "referred",
     });
     expect(parseDashboardFilters(new URLSearchParams("barangay=Nowhere&workflow_status=bogus"))).toEqual({
       barangay: undefined,

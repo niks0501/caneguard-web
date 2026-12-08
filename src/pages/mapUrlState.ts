@@ -42,7 +42,10 @@ export function parseMapUrl(searchParams: URLSearchParams): MapUrlState {
   const rawDateTo = optionalValue(searchParams, "date_to");
   const queue = rawQueue ? queueSchema.safeParse(rawQueue) : null;
   const status = rawStatus ? statusSchema.safeParse(rawStatus) : null;
-  const workflowStatus = rawWorkflowStatus ? workflowStatusSchema.safeParse(rawWorkflowStatus) : null;
+  const workflowStatus =
+    rawWorkflowStatus && rawWorkflowStatus !== "referred"
+      ? workflowStatusSchema.safeParse(rawWorkflowStatus)
+      : null;
   const disease = rawDisease ? diseaseSchema.safeParse(rawDisease) : null;
   const dateFrom = rawDateFrom ? dateSchema.safeParse(rawDateFrom) : null;
   const dateTo = rawDateTo ? dateSchema.safeParse(rawDateTo) : null;

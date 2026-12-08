@@ -461,7 +461,6 @@ final class BuildReportAnalytics
             Report::WORKFLOW_STATUS_NEEDS_REVIEW,
             Report::WORKFLOW_STATUS_UNDER_REVIEW,
             Report::WORKFLOW_STATUS_FIELD_VALIDATION,
-            Report::WORKFLOW_STATUS_REFERRED,
             Report::WORKFLOW_STATUS_FOLLOW_UP,
             Report::WORKFLOW_STATUS_RESOLVED,
         ] as $status) {

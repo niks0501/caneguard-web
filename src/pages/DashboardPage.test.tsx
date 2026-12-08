@@ -130,7 +130,6 @@ const analytics = {
     { status: "needs_review", count: 3 },
     { status: "under_review", count: 0 },
     { status: "field_validation", count: 4 },
-    { status: "referred", count: 0 },
     { status: "follow_up", count: 1 },
     { status: "resolved", count: 1 },
   ],

@@ -241,8 +241,8 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
     ["closed + undetermined", { caseState: "closed" }, "Resolved"],
     ["validation assigned", { fieldValidationState: "assigned" }, "Field visit assigned"],
     ["validation in progress", { fieldValidationState: "in_progress" }, "Field visit under way"],
-    ["referred", { referralState: "referred" }, "Referred to expert"],
-    ["expert response received", { referralState: "expert_response_received" }, "Referred to expert"],
+    ["referred", { referralState: "referred" }, "Waiting for your decision"],
+    ["expert response received", { referralState: "expert_response_received" }, "Waiting for your decision"],
   ] as const)(
     "STATUS: %s maps to %s",
     (_name, lifecycleOverride, expectedLabel) => {
@@ -319,7 +319,7 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
     expect(within(rowFor("CG-2026-0001")).getByText("Waiting for your decision", { exact: true })).toBeInTheDocument();
   });
 
-  // Q7 precedence: Resolved > Field Validation > Referred > Follow-Up >
+  // Q7 precedence: Resolved > Follow-Up > Field Validation >
   // Under Review > Needs Review.
   it("STATUS: Resolved outranks every other input", () => {
     renderTable([
@@ -366,7 +366,7 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
     expect(within(rowFor("CG-2026-0001")).getByText("Follow-up planned", { exact: true })).toBeInTheDocument();
   });
 
-  it("STATUS: Referred outranks Under Review", () => {
+  it("STATUS: historical referralState falls through to Under Review when reviewed", () => {
     renderTable([
       report({
         lifecycle: {
@@ -379,7 +379,7 @@ describe("queue contract - one six-state Case Status (STATUS)", () => {
       }),
     ]);
 
-    expect(within(rowFor("CG-2026-0001")).getByText("Referred to expert", { exact: true })).toBeInTheDocument();
+    expect(within(rowFor("CG-2026-0001")).getByText("Being reviewed", { exact: true })).toBeInTheDocument();
   });
 
   it("STATUS: Follow-Up outranks Under Review", () => {

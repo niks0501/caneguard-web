@@ -24,7 +24,7 @@ to read as "field validation needed" on the client.
 | Field | Type | Description |
 | --- | --- | --- |
 | `lifecycle` | Object | `case_state`, `verification_outcome`, `field_validation_state` and `referral_state`, as in [`report-lifecycle-v1.md`](report-lifecycle-v1.md). Never null; legacy rows fall back to the projection of `review_status`. |
-| `workflow_status` | String enum | Server-derived reviewer-facing status: `resolved`, `field_validation`, `referred`, `follow_up`, `under_review` or `needs_review`, in that precedence. It mirrors `deriveWorkflowStatus` in `src/domain/workflowStatus.ts`. |
+| `workflow_status` | String enum | Server-derived reviewer-facing status: `resolved`, `follow_up`, `field_validation`, `under_review` or `needs_review`, in that precedence (`referred` is retired and no longer emitted, though kept in the JSON schema enum for backward compatibility). It mirrors `deriveWorkflowStatus` in `src/domain/workflowStatus.ts`. |
 
 These are additive v3 fields; v2 keeps its exact shape.
 
