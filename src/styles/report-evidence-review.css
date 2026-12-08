@@ -187,7 +187,8 @@
 .review-decision-flow .review-step-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 .review-decision-controls { position: sticky; bottom: 0; z-index: 1; padding: var(--space-2) 0; background: var(--color-surface); }
 
-/* Duplicate linking: nearby-match strip, linked banner, compare modal, and the Step-1 duplicate card. */
+/* Duplicate linking: nearby-match strip, linked banner, compare modal, and the Step 1 prompt. */
+.review-duplicate-action { display: inline-flex; align-items: center; gap: var(--space-1); vertical-align: middle; }
 .review-decision-flow .review-action-pill--duplicate { width: 100%; font: inherit; color: var(--color-text); text-align: left; border-style: dashed; border-color: var(--color-border-strong); }
 .review-decision-flow .review-action-pill--duplicate:hover:not(:disabled) { border-color: var(--color-primary); background: var(--color-primary-tint); }
 .review-decision-flow .review-action-pill--duplicate:disabled { cursor: not-allowed; opacity: 0.75; }
