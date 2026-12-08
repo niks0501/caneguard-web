@@ -4,7 +4,7 @@ Changelog (stays v1, additive): `sync.mode` (`unchanged`, `partial`, `full_snaps
 
 The `mobile-notifications-v1` contract is the owner-scoped REST feed for durable attention items on Mobile.
 
-The API returns the authenticated user's own notifications only: a field reporter's, or, while `caneguard.farmer.notifications_enabled` is on, a linked farmer's (see [Farmer audience](#farmer-audience)).
+The API returns the authenticated user's own notifications only: a field reporter's, or, while `caneguard.farmer.notifications_enabled` is on, an eligible farmer's linked-case and owned-request items (see [Farmer audience](#farmer-audience)).
 The `sync.before` checkpoint and cursor links describe one complete snapshot boundary.
 The feed serves a bounded window anchored to that checkpoint: every unread item, plus read items created in the 60 days before `sync.before`, capped at the 500 newest rows of that window.
 Every response carries `sync.version` (a digest of the served rows as the phone receives them plus the reported `total` and `truncated`, so a new, read or aged-out item moves it), `sync.total` (items in the window before the 500-row cap), `sync.truncated` and `sync.unchanged`. Sending `since=<version>` on the first request returns no rows and `sync.unchanged: true` when the window has not changed; `since` is ignored once a `cursor` is present. Every continuation page is bound to the version the download started with: `links.next` carries `sync_version`, and a window that changes mid-download answers `409 SYNC_RESTART` with the new `sync` envelope so the phone starts the feed again instead of acknowledging items it never received.
@@ -118,9 +118,9 @@ What a farmer is served:
 
 - Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies to their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
 - Case items are limited to `advisory_available` and `office_review_completed`. Request replies use `farmer_inquiry_reply` and require current ownership of the request.
-- Items created after the link only. Linking an existing case sends no catch-up.
+- Linked-case items are created after the link only. Linking an existing case sends no catch-up.
 - Farmer-safe payload: `assignment_uuid` is `null`, `actions` never target an `assignment`, and `advisory` carries only `uuid`, `title` and `content` (no `code`, `status` or `selected_at`). Never present: inspector or reviewer identity, assignment, notes, coordinates, the typed farmer name, other farmers.
-- Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Lock-screen push carries the reference code only, in the same language.
+- Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Case pushes may carry the reference code; request reply pushes use generic text without the reply.
 - `PATCH .../read` and `read-all` mark the farmer's own items read and nothing else. They never change the inspector's Seen state.
 
 ### Detecting the farmer feed

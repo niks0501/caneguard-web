@@ -57,7 +57,8 @@ export function validateFarmerCaseLinkArtifact(contract, sources = {
   if (!sources.config.includes("'notifications_enabled' => (bool) env('CANEGUARD_FARMER_NOTIFICATIONS_ENABLED', false)")) issues.push('the switch must default to false');
   const events = sources.access.match(/EVENT_TYPES = \[(.*?)\]/s)?.[1].match(/'([a-z_]+)'/g)?.map((value) => value.replaceAll("'", ''));
   if (!same(events, farmer.event_types)) issues.push('event allow-list differs from FarmerCaseAccess');
-  if (!same(sources.notifications.audiences?.farmer?.event_types, farmer.event_types)) issues.push('notification contract allow-list differs');
+  const notificationEvents = sources.notifications.audiences?.farmer?.event_types;
+  if (!Array.isArray(notificationEvents) || !farmer.event_types.every((event) => notificationEvents.includes(event))) issues.push('notification contract allow-list differs');
   if (!same(sources.notifications.audiences?.farmer?.advisory_keys, ['uuid', 'title', 'content'])) issues.push('farmer advisory keys');
   for (const language of ['en', 'tl']) {
     if (typeof farmer.notice?.[language] !== 'string' || farmer.notice[language].length < 40) issues.push(`notice ${language}`);

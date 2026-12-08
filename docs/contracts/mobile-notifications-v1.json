@@ -315,9 +315,10 @@
       "detect": "user.capabilities includes farmer:notification (sign-in response and GET /api/v1/mobile/auth/me)",
       "event_types": [
         "advisory_available",
-        "office_review_completed"
+        "office_review_completed",
+        "farmer_inquiry_reply"
       ],
-      "scope": "active report_farmers link, read live; items created after the link only",
+      "scope": "active report_farmers link for case events, or current ownership for inquiry replies; read live; case items created after the link only",
       "acknowledge": "inspector_only",
       "withheld": [
         "assignment_uuid",

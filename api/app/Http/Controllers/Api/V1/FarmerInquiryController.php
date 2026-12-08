@@ -9,6 +9,8 @@ use App\Models\FarmerInquiry;
 use App\Models\FarmerInquiryReply;
 use App\Models\SecurityAudit;
 use App\Notifications\FarmerInquiryReplyNotification;
+use App\Security\FarmerCaseAccess;
+use App\Support\FarmerAccess;
 use App\Support\FarmerInquiryPresenter;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -190,7 +192,10 @@ class FarmerInquiryController extends Controller
             ]);
             $locked->lock_version++;
             $locked->save();
-            $locked->farmer->notify(new FarmerInquiryReplyNotification($locked->farmer, $locked->uuid));
+            $farmer = $locked->farmer;
+            if (FarmerAccess::notificationsEnabled() && FarmerCaseAccess::isEligibleFarmer($farmer)) {
+                $farmer->notify(new FarmerInquiryReplyNotification($farmer, $locked->uuid));
+            }
         });
     }
 

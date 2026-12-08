@@ -49,7 +49,7 @@ const FIELD_NAMES = [
 ];
 // Additive fields: absent on older servers, so clients must not require them.
 const OPTIONAL_FIELD_NAMES = ['category', 'priority', 'title_key', 'params', 'actions', 'group_key', 'archived_at'];
-const ACTION_TARGET_TYPES = ['assignment', 'case', 'report'];
+const ACTION_TARGET_TYPES = ['assignment', 'case', 'report', 'inquiry'];
 
 export class NotificationContractArtifactError extends Error {
   constructor(source, issues) {
@@ -265,9 +265,8 @@ function validateActions(actions, issues) {
     issues.push('field actions.unknown_ids must tell clients to ignore unrecognised action ids');
   }
   const target = actions.items?.properties?.target;
-  const targetTypes = target?.properties?.type?.enum;
-  if (!sameList(targetTypes, ACTION_TARGET_TYPES) && !sameList(targetTypes, [...ACTION_TARGET_TYPES, 'inquiry'])) {
-    issues.push(`field actions target type must enumerate ${ACTION_TARGET_TYPES.join(', ')} with optional inquiry`);
+  if (!sameList(target?.properties?.type?.enum, ACTION_TARGET_TYPES)) {
+    issues.push(`field actions target type must enumerate ${ACTION_TARGET_TYPES.join(', ')}`);
   }
 }
 

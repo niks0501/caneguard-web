@@ -98,7 +98,11 @@ class FarmerInquiryTest extends TestCase
         $this->travelTo('2026-12-08 02:00:00');
         [$farmer, $token] = $this->farmerToken(User::factory()->farmer()->create(['password' => self::PASSWORD, 'preferred_language' => 'en']));
         [, $otherToken] = $this->farmerToken();
+        $ownerPushToken = 'ExpoPushToken['.Str::random(24).']';
         $this->asToken($token)->putJson('/api/v1/mobile/devices/'.Str::uuid(), [
+            'expo_push_token' => $ownerPushToken, 'platform' => 'android', 'app_version' => '3.9.0',
+        ])->assertOk();
+        $this->asToken($otherToken)->putJson('/api/v1/mobile/devices/'.Str::uuid(), [
             'expo_push_token' => 'ExpoPushToken['.Str::random(24).']', 'platform' => 'android', 'app_version' => '3.9.0',
         ])->assertOk();
         $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
@@ -118,11 +122,38 @@ class FarmerInquiryTest extends TestCase
         $this->asToken($otherToken)->patchJson("/api/v1/mobile/notifications/$notificationId/read")->assertNotFound();
         $this->travel(31)->seconds();
         $this->assertSame(0, Artisan::call('notifications:flush-pushes'));
-        Http::assertSent(fn ($request) => collect($request->data())->contains(fn ($message) => ($message['data']['event_type'] ?? null) === 'farmer_inquiry_reply'
-            && ($message['data']['inquiry_uuid'] ?? null) === $uuid
-            && ($message['data']['notification_id'] ?? null) === $notificationId
-            && ! str_contains($message['body'], 'nearby shoots')));
+        Http::assertSentCount(1);
+        $messages = collect(Http::recorded())->flatMap(fn ($exchange) => $exchange[0]->data());
+        $this->assertCount(1, $messages);
+        $message = $messages->first();
+        $this->assertSame($ownerPushToken, $message['to']);
+        $this->assertSame('farmer_inquiry_reply', $message['data']['event_type']);
+        $this->assertSame($uuid, $message['data']['inquiry_uuid']);
+        $this->assertSame($notificationId, $message['data']['notification_id']);
+        $this->assertStringNotContainsString('nearby shoots', $message['body']);
         $this->assertSame(1, $farmer->notifications()->count());
+    }
+
+    public function test_replies_do_not_create_alerts_when_notifications_are_off_or_the_farmer_is_ineligible(): void
+    {
+        config(['caneguard.farmer.inquiries_enabled' => true, 'caneguard.farmer.notifications_enabled' => true]);
+        $reviewer = User::factory()->reviewer()->create();
+        foreach (['switch off', 'inactive', 'unverified'] as $condition) {
+            [$farmer, $token] = $this->farmerToken();
+            $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+            if ($condition === 'switch off') {
+                config(['caneguard.farmer.notifications_enabled' => false]);
+            } elseif ($condition === 'inactive') {
+                $farmer->forceFill(['is_active' => false])->save();
+            } else {
+                $farmer->forceFill(['email_verified_at' => null])->save();
+            }
+            $this->asOffice($reviewer)->postJson("/api/v1/farmer-inquiries/$uuid/replies", [
+                'expected_lock_version' => 1, 'body' => 'Check the nearby shoots after rain.',
+            ])->assertOk();
+            $this->assertSame(0, $farmer->notifications()->count(), $condition);
+            config(['caneguard.farmer.notifications_enabled' => true]);
+        }
     }
 
     public function test_a_farmer_token_carries_the_inquiry_ability_and_the_kill_switch_narrows_it(): void
