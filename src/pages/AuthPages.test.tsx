@@ -3,13 +3,18 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it } from "vitest";
+import { AppProviders } from "../app/AppProviders";
+import { appRoutes } from "../app/appRoutes";
+import { queryClient } from "../app/queryClient";
 import { server } from "../test/server";
 
 const baseUrl = "http://localhost:8000";
 
-async function renderAuthPage(path: string) {
-  vi.stubEnv("VITE_DATA_SOURCE", "api");
+// Keep app imports outside the timed tests so a cold import cannot mount
+// a route after cleanup. Give each render its own history.
+function renderAuthPage(path: string) {
   server.use(
     http.get(`${baseUrl}/api/v1/me`, () =>
       HttpResponse.json(
@@ -18,25 +23,20 @@ async function renderAuthPage(path: string) {
       ),
     ),
   );
-  window.history.pushState({}, "", path);
-  const [{ AppProviders }, { default: App }] = await Promise.all([
-    import("../app/AppProviders"),
-    import("../App"),
-  ]);
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   const user = userEvent.setup({ delay: null });
 
   render(
     <AppProviders>
-      <App />
+      <RouterProvider router={router} />
     </AppProviders>,
   );
 
-  return user;
+  return { router, user };
 }
 
 afterEach(() => {
-  vi.unstubAllEnvs();
-  vi.resetModules();
+  queryClient.clear();
 });
 
 describe("public authentication pages", () => {
@@ -46,9 +46,9 @@ describe("public authentication pages", () => {
       called = true;
       return HttpResponse.json({ code: "REGISTRATION_DISABLED" }, { status: 403 });
     }));
-    await renderAuthPage("/register");
+    const { router } = renderAuthPage("/register");
     expect(await screen.findByRole("heading", { name: "Sign in to review field reports" })).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/login");
+    expect(router.state.location.pathname).toBe("/login");
     expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Create an account" })).not.toBeInTheDocument();
     expect(called).toBe(false);
@@ -69,7 +69,7 @@ describe("public authentication pages", () => {
         ),
       ),
     );
-    const user = await renderAuthPage("/forgot-password");
+    const { user } = renderAuthPage("/forgot-password");
 
     await user.type(screen.getByLabelText("Email"), "unknown@example.test");
     await user.click(screen.getByRole("button", { name: "Send recovery link" }));
@@ -91,7 +91,7 @@ describe("public authentication pages", () => {
         });
       }),
     );
-    await renderAuthPage(
+    renderAuthPage(
       "/verify-email?id=42&hash=email-hash&expires=9999999999&signature=signature",
     );
 
@@ -112,7 +112,7 @@ describe("public authentication pages", () => {
         });
       }),
     );
-    const user = await renderAuthPage(
+    const { user } = renderAuthPage(
       "/reset-password?email=reviewer%40example.test&token=one-time-token",
     );
 
@@ -144,7 +144,7 @@ describe("public authentication pages", () => {
         }),
       ),
     );
-    const user = await renderAuthPage("/reset-password?email=farmer%40example.test&token=one-time-token");
+    const { user } = renderAuthPage("/reset-password?email=farmer%40example.test&token=one-time-token");
 
     await user.type(screen.getByLabelText("New password"), "tubo sa bukid 2026");
     await user.type(screen.getByLabelText("Confirm password"), "tubo sa bukid 2026");
@@ -155,8 +155,8 @@ describe("public authentication pages", () => {
     expect(screen.queryByRole("link", { name: "Return to sign in" })).not.toBeInTheDocument();
   });
 
-  it("shows the Tagalog passphrase tip on the reset form", async () => {
-    await renderAuthPage("/reset-password?email=farmer%40example.test&token=one-time-token");
+  it("shows the Tagalog passphrase tip on the reset form", () => {
+    renderAuthPage("/reset-password?email=farmer%40example.test&token=one-time-token");
 
     expect(screen.getByText(/Gumamit ng 3 madaling salita/)).toBeInTheDocument();
   });
@@ -172,7 +172,7 @@ describe("public authentication pages", () => {
         }),
       ),
     );
-    await renderAuthPage("/verify-email?id=42&hash=email-hash&expires=9999999999&signature=signature");
+    renderAuthPage("/verify-email?id=42&hash=email-hash&expires=9999999999&signature=signature");
 
     expect(await screen.findByText("Your email is verified.")).toBeInTheDocument();
     expect(screen.getByText(/Open the CaneGuard Mobile app/)).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe("public authentication pages", () => {
         }),
       ),
     );
-    await renderAuthPage("/verify-email?id=42&hash=email-hash&expires=9999999999&signature=signature");
+    renderAuthPage("/verify-email?id=42&hash=email-hash&expires=9999999999&signature=signature");
 
     expect(await screen.findByRole("link", { name: "Return to sign in" })).toBeInTheDocument();
   });
