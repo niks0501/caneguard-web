@@ -1,10 +1,12 @@
+import { useEffect, useRef } from "react";
 import { RefreshCw } from "lucide-react";
 import { Link } from "react-router";
 import { routes } from "../../app/routes";
 import type { FieldSurveyBoundariesData, FieldSurveyBoundaryFeature } from "../../domain/fieldSurvey.types";
 import { Button } from "../ui/Button";
 import { formatAreaHectares, formatDateTime, formatMeasuredArea, formatMeasuredPercent } from "../../lib/formatters";
-import { createReturnContext, withReturnContext, type MapReturnContext } from "../navigation/mapNavigationContext";
+import type { MapReturnContext } from "../navigation/mapNavigationContext";
+import { caseReviewState, FIELD_MAPS_FALLBACK_URL } from "./fieldMapNavigation";
 import { FIELD_MAP_STATUS_LABEL, fieldMapName, fieldMapStatus, isAffectedAreaMeasured, percentAffected, primaryCase } from "./fieldMapStatus";
 
 function boundaryLabel(feature: FieldSurveyBoundaryFeature) {
@@ -17,6 +19,7 @@ export function BoundariesList({
   hoveredBoundaryId = null,
   onSelect,
   onHover,
+  onShowCases,
   isFetching = false,
   onRefresh,
   loadedCount,
@@ -28,6 +31,8 @@ export function BoundariesList({
   hoveredBoundaryId?: string | null;
   onSelect: (boundaryId: string) => void;
   onHover?: (boundaryId: string | null) => void;
+  /** Opens the plot's panel at its linked cases. */
+  onShowCases?: (boundaryId: string) => void;
   isFetching?: boolean;
   onRefresh?: () => void;
   /** Maps loaded before filters; the truncation note counts these. */
@@ -39,9 +44,22 @@ export function BoundariesList({
   const shown = loadedCount ?? data.features.length;
   const selectedOutsidePage = selectedBoundaryId !== null
     && !data.features.some((feature) => String(feature.properties.id) === selectedBoundaryId);
-  const linkState = withReturnContext(
-    returnContext ?? createReturnContext(`${routes.monitoring}?view=boundaries`, "Field maps"),
-  );
+  const fieldMapsUrl = returnContext?.to ?? FIELD_MAPS_FALLBACK_URL;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const selectedListed = selectedBoundaryId !== null && !selectedOutsidePage;
+
+  // Keeps the selected row in view after a map pick or a step. Only the list
+  // scrolls: scrollIntoView would also move the page away from the map.
+  useEffect(() => {
+    const list = scrollRef.current;
+    if (!list || !selectedListed) return;
+    const row = list.querySelector(`tr[data-boundary-id="${selectedBoundaryId}"]`);
+    if (!row) return;
+    const view = list.getBoundingClientRect();
+    const box = row.getBoundingClientRect();
+    if (box.top < view.top) list.scrollTop -= view.top - box.top;
+    else if (box.bottom > view.bottom) list.scrollTop += box.bottom - view.bottom;
+  }, [selectedBoundaryId, selectedListed]);
 
   return (
     <section className="field-validation-table-card boundaries-list-card" aria-labelledby="boundaries-list-heading">
@@ -74,7 +92,7 @@ export function BoundariesList({
           {filtered ? "No field maps match these filters." : "No field maps recorded yet."}
         </p>
       ) : (
-        <div className="boundaries-list__scroll">
+        <div className="boundaries-list__scroll" ref={scrollRef}>
           <table className="field-validation-table boundaries-list__table">
             <thead>
               <tr>
@@ -115,6 +133,7 @@ export function BoundariesList({
                 return (
                   <tr
                     key={id}
+                    data-boundary-id={id}
                     className={rowClasses}
                     onMouseEnter={() => onHover?.(id)}
                     onMouseLeave={() => onHover?.(null)}
@@ -139,11 +158,27 @@ export function BoundariesList({
                       <span className={`boundaries-list__status boundaries-list__status--${status}`}>
                         {FIELD_MAP_STATUS_LABEL[status]}
                       </span>
-                      {linkedCase ? (
-                        <Link className="table-action" to={routes.reportDetail(linkedCase.uuid)} state={linkState}>
-                          Open {linkedCase.referenceCode}
-                        </Link>
-                      ) : null}
+                      <span className="boundaries-list__case-links">
+                        {linkedCase ? (
+                          <Link
+                            className="table-action"
+                            to={routes.reportDetail(linkedCase.uuid)}
+                            state={caseReviewState(feature, linkedCase.uuid, fieldMapsUrl)}
+                          >
+                            Review {linkedCase.referenceCode}
+                          </Link>
+                        ) : null}
+                        {feature.properties.cases.length > 1 ? (
+                          <button
+                            type="button"
+                            className="table-action boundaries-list__more"
+                            aria-label={`Show all ${feature.properties.cases.length} linked cases for ${fieldMapName(feature)}`}
+                            onClick={() => onShowCases?.(id)}
+                          >
+                            +{feature.properties.cases.length - 1}
+                          </button>
+                        ) : null}
+                      </span>
                     </td>
                     <td>{formatAreaHectares(feature.properties.areaSqm / 10_000)}</td>
                     <td>

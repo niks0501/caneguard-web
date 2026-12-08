@@ -531,3 +531,26 @@ describe("BoundariesMap", () => {
     expect(overlapSource.features.length).toBeGreaterThan(0);
   });
 });
+
+// Intent: the approved Field maps plan - a map hover label with name, case and status.
+describe("BoundariesMap hover label", () => {
+  it("names the plot, its case and its status while hovered, and hides after the pointer leaves", () => {
+    const data = boundaryData();
+    data.features[0].properties.label = "North block 7";
+    data.features[0].properties.cases = [{ uuid: "a", referenceCode: "CG-2026-0419", link: "attached" }];
+    render(<MemoryRouter><BoundariesMap data={data} /></MemoryRouter>);
+    const props = () => mapTestState.latestProps as unknown as {
+      onMouseMove: (event: unknown) => void;
+      onMouseOut: () => void;
+    };
+
+    act(() => props().onMouseMove({ features: [{ properties: { boundary_id: "123" } }] }));
+
+    expect(screen.getByText("North block 7")).toBeInTheDocument();
+    expect(screen.getByText("CG-2026-0419")).toBeInTheDocument();
+    expect(screen.getAllByText("Waiting for office")).toHaveLength(2);
+
+    act(() => props().onMouseOut());
+    expect(screen.queryByText("North block 7")).not.toBeInTheDocument();
+  });
+});
