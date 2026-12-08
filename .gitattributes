@@ -6,6 +6,11 @@
 graphify-out/graph.json merge=graphify
 /aerial-inference/model-assets/** export-ignore
 
+# The manifest and the files it hashes must keep their LF bytes on checkout.
+/deploy/server/SHA256SUMS text eol=lf
+/deploy/server/nginx/caneguard-upload-limits.conf text eol=lf
+/deploy/server/php/caneguard-upload-limits.ini text eol=lf
+
 
 
 
