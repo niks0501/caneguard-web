@@ -20,6 +20,7 @@ export function BoundariesList({
   onSelect,
   onHover,
   onShowCases,
+  onLinkCase,
   isFetching = false,
   onRefresh,
   loadedCount,
@@ -33,6 +34,8 @@ export function BoundariesList({
   onHover?: (boundaryId: string | null) => void;
   /** Opens the plot's panel at its linked cases. */
   onShowCases?: (boundaryId: string) => void;
+  /** Opens the plot's panel to link it to a case. */
+  onLinkCase?: (boundaryId: string) => void;
   isFetching?: boolean;
   onRefresh?: () => void;
   /** Maps loaded before filters; the truncation note counts these. */
@@ -167,6 +170,14 @@ export function BoundariesList({
                           >
                             Review {linkedCase.referenceCode}
                           </Link>
+                        ) : onLinkCase ? (
+                          <button
+                            type="button"
+                            className="table-action"
+                            onClick={() => onLinkCase(id)}
+                          >
+                            Link to case
+                          </button>
                         ) : null}
                         {feature.properties.cases.length > 1 ? (
                           <button

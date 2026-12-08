@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Clock, Link2Off } from "lucide-react";
 import { formatAreaHectares } from "../../lib/formatters";
 import type { FieldMapTriageSummary } from "./fieldMapFreshness";
-import type { FieldMapStatusFilter } from "./fieldMapStatus";
+import { FIELD_MAP_SUMMARY_STATUS_LABEL, type FieldMapStatusFilter } from "./fieldMapStatus";
 
 export function FieldMapSummaryStrip({
   summary,
@@ -65,7 +65,7 @@ export function FieldMapSummaryStrip({
           onClick={() => onSelectStatus("unlinked")}
         >
           <Link2Off aria-hidden="true" />
-          <span className="field-map-summary__label">Not on a case</span>
+          <span className="field-map-summary__label">{FIELD_MAP_SUMMARY_STATUS_LABEL.unlinked}</span>
           <strong className="field-map-summary__count">{summary.unlinkedCount}</strong>
         </button>
       </li>
