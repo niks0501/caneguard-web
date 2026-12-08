@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\Advisory;
 use App\Models\FarmerAdvisoryBroadcast;
 use App\Models\User;
+use App\Notifications\FarmerBroadcastNotification;
+use App\Support\FarmerNotificationCopy;
 use App\Services\BroadcastTranslator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -157,7 +159,34 @@ class FarmerBroadcastController extends Controller
             ]);
         });
 
+        $this->dispatchBroadcastPushes($broadcast);
+
         return response()->json(['data' => $this->present($broadcast->load('advisory'))], 201);
+    }
+
+    private function dispatchBroadcastPushes(FarmerAdvisoryBroadcast $broadcast): void
+    {
+        if (! (bool) config('services.expo.enabled')) {
+            return;
+        }
+
+        $farmers = User::query()
+            ->where('role', User::ROLE_FARMER)
+            ->where('is_active', true)
+            ->whereNotNull('email_verified_at')
+            ->when($broadcast->barangays !== null, fn ($q) => $q->whereIn('barangay', $broadcast->barangays))
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('notification_devices')->whereColumn('notification_devices.user_id', 'users.id'))
+            ->get();
+
+        foreach ($farmers as $farmer) {
+            $copy = FarmerNotificationCopy::push('farmer_broadcast', $farmer, null);
+            $farmer->notify(new FarmerBroadcastNotification(
+                $farmer->uuid,
+                $broadcast->uuid,
+                $copy['title'],
+                $copy['body'],
+            ));
+        }
     }
 
     /** Withdraws a broadcast from farmers' phones. Idempotent. */

@@ -48,3 +48,27 @@ To stop one farmer, unlink them from the case (office) or disable the account.
 - Push is on by default for advice and off for review updates. Quiet hours are 21:00 to 06:00 Asia/Manila. The lock screen shows only a generic title and the reference code.
 - Language follows `preferred_language`, Tagalog when unset.
 - Never shown: the inspector, the reviewer, notes, coordinates, the farmer name typed on the report, other farmers, or any case detail.
+
+## Barangay broadcast push (`farmer_broadcast`)
+
+Publishing a farmer broadcast (`POST /api/v1/farmer-broadcasts`) also queues an Expo push for active, verified farmers in the targeted barangay scope who have a registered `notification_devices` row and `advisory` push enabled.
+
+### Mobile push payload
+
+- `channelId`: `advisory`
+- `title` / `body`: privacy-safe lock-screen copy in the farmer's `preferred_language` (`tl` default or `en`), with no barangay or farmer names.
+- `data`:
+  - `kind`: `"single"`
+  - `type`: `"farmer_broadcast"`
+  - `event_type`: `"farmer_broadcast"`
+  - `notification_id`: UUID of the `UserNotification` row
+  - `category`: `"advisory"`
+  - `broadcast_uuid`: UUID of the `FarmerAdvisoryBroadcast` row
+  - `action_id`: `"read_advisory"`
+
+### Production settings required
+
+- `EXPO_PUSH_ENABLED=true` (and `EXPO_ACCESS_TOKEN` if Expo enhanced push security is enabled)
+- `CANEGUARD_FARMER_ADVISORIES_ENABLED=true` (default `true`)
+- FCM v1 credentials uploaded to the Expo project (`b30b22ff-63d8-49e6-ac3c-db27facef0b9`)
+- A supervised `php artisan queue:work` worker (alongside the 1-minute `notifications:flush-pushes` scheduler)

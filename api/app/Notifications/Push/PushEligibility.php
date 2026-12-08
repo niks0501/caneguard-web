@@ -3,6 +3,7 @@
 namespace App\Notifications\Push;
 
 use App\Actions\Notifications\NotificationInbox;
+use App\Models\FarmerAdvisoryBroadcast;
 use App\Models\NotificationDevice;
 use App\Models\Report;
 use App\Models\User;
@@ -41,6 +42,18 @@ final class PushEligibility
         return $report !== null && $this->mayReceive($user, $report, $notification->eventType);
     }
 
+    /** At creation for a barangay broadcast: no Report row is involved. */
+    public function forNewBroadcast(User $user): bool
+    {
+        if (! $this->enabled() || ! NotificationTaxonomy::isPushEvent('farmer_broadcast')) {
+            return false;
+        }
+        $category = NotificationTaxonomy::classify('farmer_broadcast')['category'];
+
+        return NotificationPreferences::allowsPush($user, $category)
+            && NotificationDevice::query()->where('user_id', $user->getKey())->exists();
+    }
+
     /** Inspector or office access, or a farmer's own gate for the two events a farmer may receive. */
     private function mayReceive(User $user, Report $report, ?string $eventType): bool
     {
@@ -58,16 +71,49 @@ final class PushEligibility
             return null;
         }
         /** @var UserNotification|null $item */
-        $item = app(NotificationInbox::class)->scoped($user)
-            ->whereKey($notificationId)->whereNull('read_at')->whereNull('archived_at')->first();
+        $item = UserNotification::query()
+            ->where('notifiable_type', $user->getMorphClass())
+            ->where('notifiable_id', $user->getKey())
+            ->whereKey($notificationId)
+            ->whereNull('read_at')
+            ->whereNull('archived_at')
+            ->first();
         if ($item === null || ! NotificationTaxonomy::isPushEvent($item->data['event_type'] ?? null)) {
             return null;
         }
         if (! NotificationPreferences::allowsPush($user, (string) $item->category)) {
             return null;
         }
+        $eventType = $item->data['event_type'] ?? null;
+        if ($eventType === 'farmer_broadcast') {
+            $broadcast = FarmerAdvisoryBroadcast::query()
+                ->where('uuid', $item->data['broadcast_uuid'] ?? '')
+                ->first();
+
+            return $broadcast !== null && $this->mayReceiveBroadcast($user, $broadcast) ? $item : null;
+        }
+        $scoped = app(NotificationInbox::class)->scoped($user)
+            ->whereKey($notificationId)->whereNull('read_at')->whereNull('archived_at')->first();
+        if ($scoped === null) {
+            return null;
+        }
         $report = Report::query()->where('uuid', $item->data['report_uuid'] ?? '')->first();
 
-        return $report !== null && $this->mayReceive($user, $report, $item->data['event_type'] ?? null) ? $item : null;
+        return $report !== null && $this->mayReceive($user, $report, $eventType) ? $item : null;
+    }
+
+    private function mayReceiveBroadcast(User $user, FarmerAdvisoryBroadcast $broadcast): bool
+    {
+        if ($user->role !== User::ROLE_FARMER || ! $user->is_active || $user->email_verified_at === null) {
+            return false;
+        }
+        if ($broadcast->retired_at !== null || $broadcast->expires_at->isPast()) {
+            return false;
+        }
+        if ($broadcast->barangays === null) {
+            return true;
+        }
+
+        return $user->barangay !== null && in_array($user->barangay, $broadcast->barangays, true);
     }
 }
