@@ -45,6 +45,23 @@ final class FarmerNotificationCopy
                 'push_group' => '%d payo mula sa opisina',
             ],
         ],
+        'farmer_inquiry_reply' => [
+            'en' => [
+                'title' => 'Reply from the office',
+                'message' => 'The office replied to your request. Tap to read.',
+                'push_title' => 'Reply from the office',
+                'push_body' => 'The office replied to your request',
+                'push_group' => '%d replies from the office',
+            ],
+            // --- TAGALOG (draft, needs approval) ---
+            'tl' => [
+                'title' => 'Sagot mula sa opisina',
+                'message' => 'Sumagot ang opisina sa inyong kahilingan. I-tap para basahin.',
+                'push_title' => 'Sagot mula sa opisina',
+                'push_body' => 'Sumagot ang opisina sa inyong kahilingan',
+                'push_group' => '%d sagot mula sa opisina',
+            ],
+        ],
         'farmer_broadcast' => [
             'en' => [
                 'title' => 'New office advisory',

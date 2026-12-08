@@ -257,7 +257,8 @@
                 "enum": [
                   "assignment",
                   "case",
-                  "report"
+                  "report",
+                  "inquiry"
                 ]
               },
               "uuid": {

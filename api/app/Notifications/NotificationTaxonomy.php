@@ -50,6 +50,7 @@ final class NotificationTaxonomy
         'details_received' => ['action_needed', 'normal', 'read_answer', 'case'],
         'advisory_available' => ['advisory', 'normal', 'read_advisory', 'case'],
         'farmer_broadcast' => ['advisory', 'normal', 'read_advisory', 'broadcast'],
+        'farmer_inquiry_reply' => ['advisory', 'normal', 'open_inquiry', 'inquiry'],
         'office_review_completed' => ['update', 'normal', 'view_result', 'case'],
         'field_validation_assignment_changed' => ['update', 'normal', 'open_assignment', 'assignment'],
         'field_validation_assignment_reassigned' => ['update', 'low', null, null],
@@ -73,6 +74,7 @@ final class NotificationTaxonomy
         'details_requested' => ['Details requested', '%s: the office asked for more details', '%d requests for details'],
         'advisory_available' => ['New office advisory', '%s: office guidance is available', '%d new office advisories'],
         'farmer_broadcast' => ['New office advisory', 'Office guidance is available', '%d new office advisories'],
+        'farmer_inquiry_reply' => ['Office reply', 'The office replied to your request', '%d office replies'],
         'office_review_completed' => ['Office review complete', '%s: the office finished its review', '%d office reviews completed'],
         'field_validation_assignment_changed' => ['Field visit updated', '%s: your assigned field visit was updated', '%d field visits updated'],
     ];
@@ -133,6 +135,7 @@ final class NotificationTaxonomy
         $uuid = match ($targetType) {
             'assignment' => $data['assignment_uuid'] ?? null,
             'case' => $data['report_uuid'] ?? null,
+            'inquiry' => $data['inquiry_uuid'] ?? null,
             default => null,
         };
 

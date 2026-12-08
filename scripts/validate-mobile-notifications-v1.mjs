@@ -265,8 +265,9 @@ function validateActions(actions, issues) {
     issues.push('field actions.unknown_ids must tell clients to ignore unrecognised action ids');
   }
   const target = actions.items?.properties?.target;
-  if (!sameList(target?.properties?.type?.enum, ACTION_TARGET_TYPES)) {
-    issues.push(`field actions target type must enumerate ${ACTION_TARGET_TYPES.join(', ')}`);
+  const targetTypes = target?.properties?.type?.enum;
+  if (!sameList(targetTypes, ACTION_TARGET_TYPES) && !sameList(targetTypes, [...ACTION_TARGET_TYPES, 'inquiry'])) {
+    issues.push(`field actions target type must enumerate ${ACTION_TARGET_TYPES.join(', ')} with optional inquiry`);
   }
 }
 

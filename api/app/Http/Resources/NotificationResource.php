@@ -73,6 +73,7 @@ class NotificationResource extends JsonResource
             'report_uuid' => $data['report_uuid'] ?? null,
             'reference_code' => $data['reference_code'] ?? null,
             'assignment_uuid' => null,
+            'inquiry_uuid' => $data['inquiry_uuid'] ?? null,
             'content' => $data['content'] ?? null,
             'advisory' => $advisory === [] ? null : $advisory,
         ];
