@@ -62,6 +62,23 @@ final class FarmerNotificationCopy
                 'push_group' => '%d sagot mula sa opisina',
             ],
         ],
+        'farmer_inquiry_followup' => [
+            'en' => [
+                'title' => 'Question from the office',
+                'message' => 'The office asked about your request. Tap to read.',
+                'push_title' => 'Question from the office',
+                'push_body' => 'The office asked about your request',
+                'push_group' => '%d questions from the office',
+            ],
+            // Tagalog draft, subject to the notification copy approval.
+            'tl' => [
+                'title' => 'Tanong mula sa opisina',
+                'message' => 'May tanong ang opisina tungkol sa inyong kahilingan. I-tap para basahin.',
+                'push_title' => 'Tanong mula sa opisina',
+                'push_body' => 'May tanong ang opisina tungkol sa inyong kahilingan',
+                'push_group' => '%d tanong mula sa opisina',
+            ],
+        ],
         'farmer_broadcast' => [
             'en' => [
                 'title' => 'New office advisory',

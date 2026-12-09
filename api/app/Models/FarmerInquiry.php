@@ -57,6 +57,12 @@ class FarmerInquiry extends Model
         return $this->hasMany(FarmerInquiryPhoto::class)->orderBy('position');
     }
 
+    /** @return HasMany<FarmerInquiryFollowup, $this> */
+    public function followups(): HasMany
+    {
+        return $this->hasMany(FarmerInquiryFollowup::class)->orderBy('id');
+    }
+
     /** @return HasMany<FarmerInquiryReply, $this> */
     public function replies(): HasMany
     {

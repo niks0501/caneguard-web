@@ -25,6 +25,8 @@ import { formatDateTime } from "../lib/formatters";
 import { requestWaiting } from "../lib/farmerRequestWaiting";
 import {
   concernLabels,
+  askForMore,
+  withdrawFollowup,
   exportFarmerInquiries,
   FARMER_REQUESTS_PAUSED,
   getFarmerInquiry,
@@ -270,7 +272,7 @@ export function FarmerRequestsPage() {
                   ? (item.replied_at ? `Replied ${formatDateTime(item.replied_at)}` : "Replied")
                   : waiting ? <>{waiting.label}{waiting.overdue ? <> <span className="badge request-overdue-badge">Overdue</span></> : null}</> : ""}</td>
                 <td data-label="Status">
-                  <span className={`request-status-pill request-status-pill--${item.status}`}>{inquiryStatuses[item.status]}</span>
+                  <span className={`request-status-pill request-status-pill--${item.status}`}>{item.status !== "replied" && item.followups?.at(-1)?.state === "waiting" ? "Waiting for farmer" : item.status !== "replied" && item.followups?.at(-1)?.state === "answered" ? "Farmer responded" : inquiryStatuses[item.status]}</span>
                   {item.status === "reviewing" && item.reviewed_by ? <span className="request-row__sub">{item.reviewed_by}</span> : null}
                 </td>
                 <td data-label="Action"><Button variant="secondary" aria-label={`Open request from ${item.farmer.name}`} onClick={event => { event.stopPropagation(); openRequest(item.uuid); }}>Open</Button></td>
@@ -361,12 +363,20 @@ function RequestDialog({
   onChanged: () => Promise<void>;
 }) {
   const toast = useToast();
-  const [item, setItem] = useState(initialItem);
+  const [savedItem, setItem] = useState(initialItem);
+  const listItem = items.find(entry => entry.uuid === savedItem.uuid);
+  const changedOnList = Boolean(listItem && listItem.lock_version > savedItem.lock_version);
+  const item = changedOnList && listItem ? listItem : savedItem;
   const [advisoryUuid, setAdvisoryUuid] = useState("");
   const [body, setBody] = useState("");
+  const [askPrompt, setAskPrompt] = useState("");
+  const [askType, setAskType] = useState<"information" | "photo" | "both">("information");
+  const askKey = useRef(crypto.randomUUID());
+  const [comparisonIndex, setComparisonIndex] = useState(0);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [needsRefresh, setNeedsRefresh] = useState(false);
+  const [needsRefreshState, setNeedsRefresh] = useState(false);
+  const needsRefresh = needsRefreshState || changedOnList;
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -387,7 +397,7 @@ function RequestDialog({
   // reload are caught by the shared guard; Cancel, Escape and the backdrop by
   // the dialog below.
   const selectedAdvisory = (advisories.data ?? []).find(advisory => advisory.uuid === advisoryUuid);
-  const dirty = !replied && !leaving && (advisoryUuid !== "" || body.trim() !== "");
+  const dirty = !replied && !leaving && (advisoryUuid !== "" || body.trim() !== "" || askPrompt.trim() !== "");
   useUnsavedWorkGuard(dirty);
   // Leave one render later so the guard has released the draft first.
   useEffect(() => { if (leaving) onClose(); }, [leaving, onClose]);
@@ -395,7 +405,8 @@ function RequestDialog({
   const currentIndex = items.findIndex(entry => entry.uuid === item.uuid);
   const prevItem = currentIndex > 0 ? items[currentIndex - 1] : null;
   const nextItem = currentIndex >= 0 && currentIndex < items.length - 1 ? items[currentIndex + 1] : null;
-  const nextWaitingItem = items.find(entry => entry.uuid !== item.uuid && (entry.status === "new" || entry.status === "reviewing")) ?? null;
+  const nextWaitingItem = items.find(entry => entry.uuid !== item.uuid && (entry.status === "new" || entry.status === "reviewing") && entry.followups?.at(-1)?.state !== "waiting") ?? null;
+  const activeAsk = item.followups?.find(round => round.state === "waiting");
 
   function stepTo(targetUuid: string) {
     if (pending) return;
@@ -468,11 +479,12 @@ function RequestDialog({
     submitReply("close");
   }
 
-  const photos = item.photos;
+  const photos = [...item.photos, ...(item.followups ?? []).filter(round => round.photo !== null).map(round => ({ ...round.photo!, position: item.photos.length + round.round }))];
+  const labelForPhoto = (index: number) => index < item.photos.length ? photoLabel(index, item.photos.length) : `Follow-up photo · round ${(item.followups ?? []).filter(round => round.photo !== null)[index - item.photos.length]?.round}`;
   const activePhoto = photos[activePhotoIndex] ?? photos[0] ?? null;
   function selectPhoto(index: number) { setActivePhotoIndex(index); setActual(false); }
   function closeViewer() { restorePhotoFocus.current = true; setViewing(false); }
-  const canSubmit = !pending && !needsRefresh && Boolean(advisoryUuid || body.trim());
+  const canSubmit = !pending && !needsRefresh && !activeAsk && Boolean(advisoryUuid || body.trim());
 
   return <>
   <Modal
@@ -502,20 +514,21 @@ function RequestDialog({
     </>}
   >
     <div className="farmer-viewer-tools">
-      <span aria-live="polite">{compare ? `Comparing ${photos.length} photos` : `${activePhotoIndex + 1} of ${photos.length} · ${photoLabel(activePhotoIndex, photos.length)}`}</span>
+      <span aria-live="polite">{compare ? "Comparing 2 photos" : `${activePhotoIndex + 1} of ${photos.length} · ${labelForPhoto(activePhotoIndex)}`}</span>
       {photos.length > 1 ? <div className="farmer-viewer-buttons" role="group" aria-label="Viewer mode">
         <Button ref={singleModeButton} type="button" variant="secondary" aria-pressed={!compare} onClick={() => { setCompare(false); setActual(false); }}>Single photo</Button>
-        <Button type="button" variant="secondary" aria-pressed={compare} onClick={() => { setCompare(true); setActual(false); }}>Compare both</Button>
+        <Button type="button" variant="secondary" aria-pressed={compare} onClick={() => { setComparisonIndex(activePhotoIndex === 0 ? 1 : 0); setCompare(true); setActual(false); }}>Compare both</Button>
       </div> : null}
+      {compare ? <label>Compare with <select aria-label="Compare with" value={comparisonIndex} onChange={event => setComparisonIndex(Number(event.target.value))}>{photos.map((photo, index) => <option key={photo.position} value={index} disabled={index === activePhotoIndex}>{labelForPhoto(index)}</option>)}</select></label> : null}
       {!compare ? <div className="farmer-viewer-buttons" role="group" aria-label="Photo size">
         <Button type="button" variant="secondary" aria-pressed={!actual} onClick={() => setActual(false)}>Fit</Button>
         <Button type="button" variant="secondary" aria-pressed={actual} onClick={() => setActual(true)}>Actual size</Button>
       </div> : null}
     </div>
     <div className={`farmer-viewer-grid${compare ? " farmer-viewer-grid--compare" : ""}`}>
-      {photos.map((photo, index) => compare || index === activePhotoIndex ? <section className="farmer-viewer-cell" key={photo.position}>
+      {photos.map((photo, index) => index === activePhotoIndex || (compare && index === comparisonIndex) ? <section className="farmer-viewer-cell" key={photo.position}>
         <PhotoImage photo={photo} actual={actual && !compare} />
-        <div className="farmer-viewer-caption"><strong>{index + 1} · {photoLabel(index, photos.length)}</strong>{compare ? <Button type="button" variant="secondary" aria-label={`View ${photoLabel(index, photos.length)} alone`} onClick={() => { singleModeButton.current?.focus(); selectPhoto(index); setCompare(false); }}>View alone</Button> : null}</div>
+        <div className="farmer-viewer-caption"><strong>{index + 1} · {labelForPhoto(index)}</strong>{compare ? <Button type="button" variant="secondary" aria-label={`View ${labelForPhoto(index)} alone`} onClick={() => { singleModeButton.current?.focus(); selectPhoto(index); setCompare(false); }}>View alone</Button> : null}</div>
       </section> : null)}
     </div>
   </Modal>
@@ -557,11 +570,19 @@ function RequestDialog({
           {activePhoto ? <div className="farmer-photo-frame"><PhotoImage key={activePhoto.position} photo={activePhoto} /></div> : <p className="farmer-photo-empty">No photos available</p>}
           {photos.length > 1 ? <div className="farmer-photo-tabs" role="group" aria-label="Photo selection">
             {photos.map((photo, index) => <button key={photo.position} type="button" aria-pressed={index === activePhotoIndex} className="farmer-photo-tab" onClick={() => selectPhoto(index)}>
-              <img src={photoUrl(photo)} alt="" />{index + 1} · {photoLabel(index, photos.length)}
+              <img src={photoUrl(photo)} alt="" />{index + 1} · {labelForPhoto(index)}
             </button>)}
           </div> : null}
         </section>
 
+        {(item.followups ?? []).map(round => <section key={round.uuid} className="farmer-reply-card">
+          <p className="farmer-reply-card__meta"><strong>Follow-up {round.round}</strong> · {round.state === "waiting" ? "Waiting for farmer" : round.state === "answered" ? "Farmer responded" : "Withdrawn"}{round.created_at ? ` · ${formatDateTime(round.created_at)}` : ""}</p>
+          <p>{round.prompt}</p>
+          {round.answer ? <p>{round.answer}</p> : null}
+          {round.answered_at ? <p>{formatDateTime(round.answered_at)}</p> : null}
+          {round.missing_information ? <p>Information not provided</p> : null}
+          {round.missing_photo ? <p>Photo not provided</p> : null}
+        </section>)}
         {item.replies.map(reply => <div key={reply.uuid} className="farmer-reply-card">
           <p className="farmer-reply-card__meta">
             <strong>{reply.advisory_title ?? "Office note"}</strong> · {reply.author_name ?? "Office"}
@@ -582,8 +603,15 @@ function RequestDialog({
           {item.note ? <p>{item.note}</p> : null}
           {item.ai_hint ? <span className="badge disease-badge">AI hint · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`} · Unverified</span> : null}
         </div>
+        {!replied && activeAsk ? <p>Withdraw the active ask before sending a final reply. <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => withdrawFollowup(item.uuid, activeAsk.uuid, item.lock_version), "Ask withdrawn.")}>Withdraw ask</Button></p> : null}
+        {!replied && item.status === "reviewing" && !activeAsk && item.followups_enabled ? <section aria-label="Ask for more">
+          <h3>Ask for more</h3>
+          <label className="settings-field"><span>Request</span><select value={askType} onChange={event => setAskType(event.target.value as typeof askType)}><option value="information">Information</option><option value="photo">Photo</option><option value="both">Both</option></select></label>
+          <label className="settings-field"><span>Prompt</span><textarea maxLength={1000} value={askPrompt} onChange={event => setAskPrompt(event.target.value)} /></label>
+          <Button type="button" disabled={pending || needsRefresh || !askPrompt.trim()} onClick={() => void run(async () => { const result = await askForMore(item.uuid, { expected_lock_version: item.lock_version, client_uuid: askKey.current, requested: askType, prompt: askPrompt.trim() }); setAskPrompt(""); askKey.current = crypto.randomUUID(); return result; }, "Ask sent.")}>Send ask</Button>
+        </section> : null}
         {!replied ? <h3>Reply to farmer</h3> : null}
-        {error ? <p role="alert">{error}</p> : null}
+        {error || changedOnList ? <p role="alert">{error || "This request changed. Review the latest details and reload before sending."}</p> : null}
         {needsRefresh ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Reload request</Button> : null}
         {replied ? <p className="farmer-requests-header__meta">This request has been replied to.</p> : <form id="farmer-reply-form" className="settings-form" onSubmit={submit}>
           <label className="settings-field"><span>Validated advisory</span>

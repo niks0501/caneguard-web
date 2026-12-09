@@ -22,6 +22,7 @@ final class FarmerInquiryPresenter
             'photos' => self::photos($inquiry, fn (int $position) => "/api/v1/mobile/farmer/inquiries/{$inquiry->uuid}/photos/{$position}"),
             // The farmer hears from "the office", never from a named person.
             'replies' => $inquiry->replies->map(fn (FarmerInquiryReply $reply) => self::reply($reply))->all(),
+            'followups' => self::followups($inquiry, true),
             'created_at' => $inquiry->created_at?->toISOString(),
             'replied_at' => $inquiry->replied_at?->toISOString(),
         ];
@@ -47,10 +48,40 @@ final class FarmerInquiryPresenter
             ],
             'photos' => self::photos($inquiry, fn (int $position) => "/api/v1/farmer-inquiries/{$inquiry->uuid}/photos/{$position}"),
             'replies' => $inquiry->replies->map(fn (FarmerInquiryReply $reply) => self::reply($reply) + ['author_name' => $reply->author?->name])->all(),
+            'followups' => self::followups($inquiry, false),
+            'followups_enabled' => (bool) config('caneguard.farmer.followups_enabled'),
             'reviewed_by' => $inquiry->reviewer?->name,
             'created_at' => $inquiry->created_at?->toISOString(),
             'replied_at' => $inquiry->replied_at?->toISOString(),
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private static function followups(FarmerInquiry $inquiry, bool $farmer): array
+    {
+        return $inquiry->followups->values()->map(function ($round, int $index) use ($inquiry, $farmer): array {
+            $prefix = $farmer ? '/api/v1/mobile/farmer/inquiries' : '/api/v1/farmer-inquiries';
+            $answered = $round->answered_at !== null;
+
+            return [
+                'uuid' => $round->uuid,
+                'round' => $index + 1,
+                'requested' => $round->requested,
+                'prompt' => $round->prompt,
+                'state' => $round->withdrawn_at !== null ? 'withdrawn' : ($answered ? 'answered' : 'waiting'),
+                'created_at' => $round->created_at?->toISOString(),
+                'withdrawn_at' => $round->withdrawn_at?->toISOString(),
+                'answered_at' => $round->answered_at?->toISOString(),
+                'answer' => $round->answer,
+                'missing_information' => $answered && in_array($round->requested, ['information', 'both'], true) && $round->answer === null,
+                'missing_photo' => $answered && in_array($round->requested, ['photo', 'both'], true) && $round->photo_path === null,
+                'photo' => $round->photo_path === null ? null : [
+                    'url' => "{$prefix}/{$inquiry->uuid}/followups/{$round->uuid}/photo",
+                    'content_type' => $round->photo_mime_type,
+                    'bytes' => (int) $round->photo_size_bytes,
+                ],
+            ];
+        })->all();
     }
 
     /** @return array<string, mixed> */

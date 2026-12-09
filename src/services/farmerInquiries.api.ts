@@ -14,6 +14,13 @@ export const concernLabels: Record<string, string> = {
 export const hintLabels: Record<string, string> = { healthy: "Healthy", mosaic: "Mosaic", rust: "Rust", rssi: "RSSI", smut: "Smut", uncertain: "Uncertain" };
 
 const photoSchema = z.object({ position: z.number().int(), url: z.string(), content_type: z.string(), bytes: z.number().int() });
+const followupSchema = z.object({
+  uuid: z.uuid(), round: z.number().int().positive(), requested: z.enum(["information", "photo", "both"]),
+  prompt: z.string(), state: z.enum(["waiting", "answered", "withdrawn"]),
+  created_at: z.string().nullable(), answered_at: z.string().nullable(), withdrawn_at: z.string().nullable(),
+  answer: z.string().nullable(), missing_information: z.boolean(), missing_photo: z.boolean(),
+  photo: z.object({ url: z.string(), content_type: z.string(), bytes: z.number().int() }).nullable(),
+});
 const replySchema = z.object({
   uuid: z.uuid(), kind: z.enum(["advice", "note"]), body: z.string(), advisory_title: z.string().nullable(),
   // Null on replies sent before the structured fields existed; `body` is then the whole text.
@@ -32,6 +39,8 @@ export const inquirySchema = z.object({
   ai_hint: z.object({ label: z.string(), confidence_percent: z.number().nullable(), verified: z.literal(false) }).nullable(),
   photos: z.array(photoSchema),
   replies: z.array(replySchema),
+  followups: z.array(followupSchema).optional(),
+  followups_enabled: z.boolean().optional(),
   reviewed_by: z.string().nullable(),
   created_at: z.string().nullable(),
   replied_at: z.string().nullable(),
@@ -84,6 +93,14 @@ export async function getFarmerInquiry(uuid: string) {
 export async function startInquiryReview(uuid: string, expectedLockVersion: number) {
   await initializeCsrf();
   return oneSchema.parse((await axiosClient.post(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}/review`, { expected_lock_version: expectedLockVersion })).data).data;
+}
+export async function askForMore(uuid: string, input: { expected_lock_version: number; client_uuid: string; requested: "information" | "photo" | "both"; prompt: string }) {
+  await initializeCsrf();
+  return oneSchema.parse((await axiosClient.post(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}/followups`, input)).data).data;
+}
+export async function withdrawFollowup(uuid: string, round: string, expected_lock_version: number) {
+  await initializeCsrf();
+  return oneSchema.parse((await axiosClient.post(`/api/v1/farmer-inquiries/${encodeURIComponent(uuid)}/followups/${encodeURIComponent(round)}/withdraw`, { expected_lock_version })).data).data;
 }
 export type InquiryReply = { expected_lock_version: number; advisory_uuid?: string; body?: string };
 export async function replyToInquiry(uuid: string, reply: InquiryReply) {

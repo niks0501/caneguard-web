@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\V1\DistrictReportingSettingsController;
 use App\Http\Controllers\Api\V1\DistrictRssiReportController;
 use App\Http\Controllers\Api\V1\FarmerBroadcastController;
 use App\Http\Controllers\Api\V1\FarmerInquiryController;
+use App\Http\Controllers\Api\V1\FarmerInquiryFollowupController;
 use App\Http\Controllers\Api\V1\FieldReporterController;
 use App\Http\Controllers\Api\V1\FieldSurveyMapController;
 use App\Http\Controllers\Api\V1\FieldValidationPhotoController;
@@ -223,6 +224,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
             Route::get('/{inquiry}', [FarmerInquiryController::class, 'show'])->whereUuid('inquiry');
             Route::post('/{inquiry}/review', [FarmerInquiryController::class, 'startReview'])->whereUuid('inquiry')->middleware('throttle:60,1');
             Route::post('/{inquiry}/replies', [FarmerInquiryController::class, 'reply'])->whereUuid('inquiry')->middleware('throttle:30,1');
+            Route::post('/{inquiry}/followups', [FarmerInquiryFollowupController::class, 'ask'])->whereUuid('inquiry')->middleware('throttle:30,1');
+            Route::post('/{inquiry}/followups/{round}/withdraw', [FarmerInquiryFollowupController::class, 'withdraw'])->whereUuid(['inquiry', 'round'])->middleware('throttle:30,1');
+            Route::get('/{inquiry}/followups/{round}/photo', [FarmerInquiryFollowupController::class, 'officePhoto'])->whereUuid(['inquiry', 'round']);
             Route::get('/{inquiry}/photos/{position}', [FarmerInquiryController::class, 'photo'])->whereUuid('inquiry')->whereNumber('position');
         });
         Route::get('/reports/field-validation-queue', FieldValidationQueueController::class)
@@ -327,6 +331,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'verified', 'mobile.token'])->g
             Route::post('/', [MobileFarmerInquiryController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/{inquiry}', [MobileFarmerInquiryController::class, 'show'])->whereUuid('inquiry');
             Route::post('/{inquiry}/photos', [MobileFarmerInquiryController::class, 'addPhoto'])->whereUuid('inquiry')->middleware('throttle:20,1');
+            Route::post('/{inquiry}/followups/{round}/answer', [FarmerInquiryFollowupController::class, 'answer'])->whereUuid(['inquiry', 'round'])->middleware('throttle:20,1');
+            Route::get('/{inquiry}/followups/{round}/photo', [FarmerInquiryFollowupController::class, 'farmerPhoto'])->whereUuid(['inquiry', 'round']);
             Route::get('/{inquiry}/photos/{position}', [MobileFarmerInquiryController::class, 'photo'])->whereUuid('inquiry')->whereNumber('position');
         });
     Route::get('/mobile/cane-reference', MobileCaneReferenceController::class)

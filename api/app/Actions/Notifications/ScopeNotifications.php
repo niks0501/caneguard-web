@@ -5,6 +5,7 @@ namespace App\Actions\Notifications;
 use App\Models\FarmerInquiry;
 use App\Models\Report;
 use App\Models\User;
+use App\Notifications\FarmerInquiryFollowupNotification;
 use App\Notifications\FarmerInquiryReplyNotification;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
 use App\Notifications\WeeklyReportReminderNotification;
@@ -61,7 +62,7 @@ final class ScopeNotifications
                     $cases->whereIn('data->event_type', FarmerCaseAccess::EVENT_TYPES)
                         ->whereIn('data->report_uuid', FarmerCaseAccess::linkedReportUuids($user));
                 })->orWhere(function (Builder $inquiries) use ($user): void {
-                    $inquiries->where('data->event_type', FarmerInquiryReplyNotification::EVENT_TYPE)
+                    $inquiries->whereIn('data->event_type', [FarmerInquiryReplyNotification::EVENT_TYPE, FarmerInquiryFollowupNotification::EVENT_TYPE])
                         ->whereIn('data->inquiry_uuid', FarmerInquiry::query()->where('user_id', $user->getKey())->select('uuid'));
                 });
             });
