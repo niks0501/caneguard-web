@@ -4,15 +4,18 @@ namespace App\Notifications\Push;
 
 use App\Actions\Notifications\NotificationInbox;
 use App\Models\FarmerAdvisoryBroadcast;
+use App\Models\FarmerInquiry;
 use App\Models\NotificationDevice;
 use App\Models\Report;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\CaseAttentionNotification;
+use App\Notifications\FarmerInquiryReplyNotification;
 use App\Notifications\NotificationPreferences;
 use App\Notifications\NotificationTaxonomy;
 use App\Security\DistrictAccess;
 use App\Security\FarmerCaseAccess;
+use App\Support\FarmerAccess;
 
 /**
  * One rule for "may this item reach a phone", asked twice: when the item is
@@ -51,6 +54,17 @@ final class PushEligibility
         $category = NotificationTaxonomy::classify('farmer_broadcast')['category'];
 
         return NotificationPreferences::allowsPush($user, $category)
+            && NotificationDevice::query()->where('user_id', $user->getKey())->exists();
+    }
+
+    /** Inquiry alerts follow owner access and the farmer notification switch. */
+    public function forNewInquiryReply(User $user, string $inquiryUuid): bool
+    {
+        return $this->enabled()
+            && FarmerAccess::notificationsEnabled()
+            && FarmerCaseAccess::isEligibleFarmer($user)
+            && FarmerInquiry::query()->where('uuid', $inquiryUuid)->where('user_id', $user->getKey())->exists()
+            && NotificationPreferences::allowsPush($user, NotificationTaxonomy::classify(FarmerInquiryReplyNotification::EVENT_TYPE)['category'])
             && NotificationDevice::query()->where('user_id', $user->getKey())->exists();
     }
 
@@ -96,6 +110,9 @@ final class PushEligibility
             ->whereKey($notificationId)->whereNull('read_at')->whereNull('archived_at')->first();
         if ($scoped === null) {
             return null;
+        }
+        if ($eventType === FarmerInquiryReplyNotification::EVENT_TYPE) {
+            return $this->forNewInquiryReply($user, (string) ($item->data['inquiry_uuid'] ?? '')) ? $item : null;
         }
         $report = Report::query()->where('uuid', $item->data['report_uuid'] ?? '')->first();
 

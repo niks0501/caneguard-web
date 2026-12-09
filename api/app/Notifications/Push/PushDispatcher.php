@@ -114,6 +114,7 @@ final class PushDispatcher
             'event_type' => $eventType,
             'category' => $item->category,
             'broadcast_uuid' => $item->data['broadcast_uuid'] ?? null,
+            'inquiry_uuid' => $item->data['inquiry_uuid'] ?? null,
             'case_uuid' => $item->data['report_uuid'] ?? null,
             'assignment_uuid' => $item->data['assignment_uuid'] ?? null,
             'action_id' => NotificationTaxonomy::primaryActionId($eventType),

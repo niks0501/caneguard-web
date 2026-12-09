@@ -79,11 +79,11 @@
     "data": {
       "kinds": ["single", "group", "summary"],
       "keys": {
-        "single": ["kind", "notification_id", "event_type", "category", "case_uuid", "assignment_uuid", "action_id"],
+        "single": ["kind", "notification_id", "event_type", "category", "case_uuid", "assignment_uuid", "action_id", "inquiry_uuid"],
         "group": ["kind", "count", "event_type", "category"],
         "summary": ["kind", "count", "category"]
       },
-      "optional_keys": ["case_uuid", "assignment_uuid", "action_id"],
+      "optional_keys": ["case_uuid", "assignment_uuid", "action_id", "inquiry_uuid"],
       "single_destination": "resolve exactly as an inbox item with the same notification_id",
       "group_and_summary_destination": "open the notification inbox"
     },
@@ -95,6 +95,7 @@
       "field_validation_assigned",
       "details_requested",
       "advisory_available",
+      "farmer_inquiry_reply",
       "office_review_completed",
       "field_validation_assignment_changed"
     ],

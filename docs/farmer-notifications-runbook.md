@@ -1,6 +1,6 @@
 # Farmer notifications runbook
 
-Farmers the office has linked to a case can receive two notifications: advice the office chose (`advisory_available`) and the end of the office review (`office_review_completed`). The feature ships off. This runbook turns it on, checks it, and turns it off. The rules are in [`contracts/farmer-case-link-v1.md`](contracts/farmer-case-link-v1.md) and [`contracts/mobile-notifications-v1.md`](contracts/mobile-notifications-v1.md#farmer-audience).
+Farmers can receive a reply to their own request (`farmer_inquiry_reply`), as well as advice (`advisory_available`) and review completion (`office_review_completed`) for cases linked to them. The feature ships off. This runbook turns it on, checks it, and turns it off. The rules are in [`contracts/farmer-case-link-v1.md`](contracts/farmer-case-link-v1.md) and [`contracts/mobile-notifications-v1.md`](contracts/mobile-notifications-v1.md#farmer-audience).
 
 ## Before you turn it on
 
@@ -9,7 +9,7 @@ Do all of these first. Turning the switch on is a production change that reaches
 1. **The product owner approves the Tagalog copy.** Every Tagalog string a farmer reads lives in `api/app/Support/FarmerNotificationCopy.php` (inbox titles and messages, lock-screen push, the grouped and summary lines, and the privacy notice). They are drafts until approved. Change them in that file only, and print the full list with `FarmerNotificationCopy::approvalList()` to review them beside the English. Farmers default to Tagalog when they have not chosen a language, so unapproved copy is what most farmers would see.
 2. **A farmer app is released** that reads `farmer:notification` from `user.capabilities` and shows the inbox. Without it, turning the switch on does nothing visible, and farmers' tokens only gain a new ability.
 3. **Push is ready** if you want lock-screen alerts. Production runs no queue worker today, so push needs one first: a supervised worker, the scheduler running (see the scheduler section of [`production-deployment.md`](production-deployment.md#scheduler-for-reminders-follow-up-due-notifications-and-pruning)), and `EXPO_PUSH_ENABLED=true` with FCM/APNs credentials uploaded to Expo. Without push the in-app inbox still works.
-4. **Linking has started.** Nothing reaches a farmer until the office or an inspector links them to a case. Linking never replays older events.
+4. **Linking has started** for linked-case alerts. A reply to a farmer's own request does not require a case link. Linking never replays older events.
 5. The privacy question for the link (Data Privacy Act notice or consent) is answered by the owner. The farmer account shows a short notice (`user.notices.case_link`) while the switch is on.
 
 ## Turn it on
@@ -42,10 +42,11 @@ To stop one farmer, unlink them from the case (office) or disable the account.
 
 ## What farmers see
 
-- An inbox with only these two items, and only for cases they are linked to right now. Unlinking a farmer removes their earlier items from the feed.
+- An inbox with linked-case advice and review updates, plus replies to requests the farmer currently owns. Unlinking a farmer removes the linked-case items from the feed.
 - `advisory_available`: "May payo mula sa opisina" with the case reference code, and the advice text on a read-only page. English: "Advice from the office".
 - `office_review_completed`: "Tapos na ang pagsusuri ng opisina". English: "The office finished checking". It states that the review is done and makes no claim about the outcome.
-- Push is on by default for advice and off for review updates. Quiet hours are 21:00 to 06:00 Asia/Manila. The lock screen shows only a generic title and the reference code.
+- `farmer_inquiry_reply`: "Sagot mula sa opisina". English: "Reply from the office". The Tagalog copy is draft and requires the product owner's approval before enabling the switch.
+- Push is on by default for advice and request replies and off for review updates. Quiet hours are 21:00 to 06:00 Asia/Manila. The lock screen shows generic text and, for a case, its reference code; a request reply carries no reply text.
 - Language follows `preferred_language`, Tagalog when unset.
 - Never shown: the inspector, the reviewer, notes, coordinates, the farmer name typed on the report, other farmers, or any case detail.
 

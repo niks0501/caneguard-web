@@ -79,7 +79,7 @@ const valid = {
       nullable: false,
       unknown_ids: 'Clients must ignore an actions[].id they do not recognise.',
       items: {
-        properties: { target: { properties: { type: { enum: ['assignment', 'case', 'report'] } } } },
+        properties: { target: { properties: { type: { enum: ['assignment', 'case', 'report', 'inquiry'] } } } },
       },
     },
     group_key: { type: 'string', required: false, nullable: false },
@@ -185,6 +185,17 @@ test('rejects an actions field that does not tell clients to ignore unknown ids'
     (error) => error.issues.includes('field actions.unknown_ids must tell clients to ignore unrecognised action ids'),
   );
 });
+
+for (const types of [['assignment', 'case', 'report'], ['assignment', 'case', 'report', 'inquiry', 'unknown']]) {
+  test(`rejects incorrect action target types: ${types.join(', ')}`, () => {
+    const actions = structuredClone(valid.fields.actions);
+    actions.items.properties.target.properties.type.enum = types;
+    assert.throws(
+      () => validateMobileNotificationsArtifact({ ...valid, fields: { ...valid.fields, actions } }),
+      (error) => error.issues.some((issue) => issue.startsWith('field actions target type must enumerate ')),
+    );
+  });
+}
 
 test('rejects a selection bound that stops excluding archived items', () => {
   assert.throws(

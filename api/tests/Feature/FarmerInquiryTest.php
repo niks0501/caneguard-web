@@ -8,7 +8,9 @@ use App\Models\Report;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -80,6 +82,78 @@ class FarmerInquiryTest extends TestCase
     private function submit(string $token, array $override = [])
     {
         return $this->asToken($token)->post('/api/v1/mobile/farmer/inquiries', $this->payload($override), ['Accept' => 'application/json']);
+    }
+
+    public function test_a_reviewer_reply_alerts_only_the_request_owner_in_the_feed_and_push(): void
+    {
+        config([
+            'caneguard.farmer.notifications_enabled' => true,
+            'caneguard.farmer.inquiries_enabled' => true,
+            'services.expo.enabled' => true,
+            'services.expo.access_token' => null,
+            'services.expo.burst_window_seconds' => 30,
+        ]);
+        Http::preventStrayRequests();
+        Http::fake(['exp.host/*' => Http::response(['data' => [['status' => 'ok', 'id' => 'ticket']]])]);
+        $this->travelTo('2026-12-08 02:00:00');
+        [$farmer, $token] = $this->farmerToken(User::factory()->farmer()->create(['password' => self::PASSWORD, 'preferred_language' => 'en']));
+        [, $otherToken] = $this->farmerToken();
+        $ownerPushToken = 'ExpoPushToken['.Str::random(24).']';
+        $this->asToken($token)->putJson('/api/v1/mobile/devices/'.Str::uuid(), [
+            'expo_push_token' => $ownerPushToken, 'platform' => 'android', 'app_version' => '3.9.0',
+        ])->assertOk();
+        $this->asToken($otherToken)->putJson('/api/v1/mobile/devices/'.Str::uuid(), [
+            'expo_push_token' => 'ExpoPushToken['.Str::random(24).']', 'platform' => 'android', 'app_version' => '3.9.0',
+        ])->assertOk();
+        $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+        $reviewer = User::factory()->reviewer()->create();
+        $this->asOffice($reviewer)->postJson("/api/v1/farmer-inquiries/$uuid/replies", [
+            'expected_lock_version' => 1, 'body' => 'Check the nearby shoots after rain.',
+        ])->assertOk();
+
+        $feed = $this->asToken($token)->getJson('/api/v1/mobile/notifications')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.event_type', 'farmer_inquiry_reply')
+            ->assertJsonPath('data.0.actions.0.id', 'open_inquiry')
+            ->assertJsonPath('data.0.actions.0.target.type', 'inquiry')
+            ->assertJsonPath('data.0.actions.0.target.uuid', $uuid);
+        $notificationId = $feed->json('data.0.id');
+        $this->asToken($otherToken)->getJson('/api/v1/mobile/notifications')->assertOk()->assertJsonCount(0, 'data');
+        $this->asToken($otherToken)->patchJson("/api/v1/mobile/notifications/$notificationId/read")->assertNotFound();
+        $this->travel(31)->seconds();
+        $this->assertSame(0, Artisan::call('notifications:flush-pushes'));
+        Http::assertSentCount(1);
+        $messages = collect(Http::recorded())->flatMap(fn ($exchange) => $exchange[0]->data());
+        $this->assertCount(1, $messages);
+        $message = $messages->first();
+        $this->assertSame($ownerPushToken, $message['to']);
+        $this->assertSame('farmer_inquiry_reply', $message['data']['event_type']);
+        $this->assertSame($uuid, $message['data']['inquiry_uuid']);
+        $this->assertSame($notificationId, $message['data']['notification_id']);
+        $this->assertStringNotContainsString('nearby shoots', $message['body']);
+        $this->assertSame(1, $farmer->notifications()->count());
+    }
+
+    public function test_replies_do_not_create_alerts_when_notifications_are_off_or_the_farmer_is_ineligible(): void
+    {
+        config(['caneguard.farmer.inquiries_enabled' => true, 'caneguard.farmer.notifications_enabled' => true]);
+        $reviewer = User::factory()->reviewer()->create();
+        foreach (['switch off', 'inactive', 'unverified'] as $condition) {
+            [$farmer, $token] = $this->farmerToken();
+            $uuid = $this->submit($token)->assertCreated()->json('data.uuid');
+            if ($condition === 'switch off') {
+                config(['caneguard.farmer.notifications_enabled' => false]);
+            } elseif ($condition === 'inactive') {
+                $farmer->forceFill(['is_active' => false])->save();
+            } else {
+                $farmer->forceFill(['email_verified_at' => null])->save();
+            }
+            $this->asOffice($reviewer)->postJson("/api/v1/farmer-inquiries/$uuid/replies", [
+                'expected_lock_version' => 1, 'body' => 'Check the nearby shoots after rain.',
+            ])->assertOk();
+            $this->assertSame(0, $farmer->notifications()->count(), $condition);
+            config(['caneguard.farmer.notifications_enabled' => true]);
+        }
     }
 
     public function test_a_farmer_token_carries_the_inquiry_ability_and_the_kill_switch_narrows_it(): void

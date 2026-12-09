@@ -49,7 +49,7 @@ const FIELD_NAMES = [
 ];
 // Additive fields: absent on older servers, so clients must not require them.
 const OPTIONAL_FIELD_NAMES = ['category', 'priority', 'title_key', 'params', 'actions', 'group_key', 'archived_at'];
-const ACTION_TARGET_TYPES = ['assignment', 'case', 'report'];
+const ACTION_TARGET_TYPES = ['assignment', 'case', 'report', 'inquiry'];
 
 export class NotificationContractArtifactError extends Error {
   constructor(source, issues) {

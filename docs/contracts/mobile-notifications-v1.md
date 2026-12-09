@@ -4,7 +4,7 @@ Changelog (stays v1, additive): `sync.mode` (`unchanged`, `partial`, `full_snaps
 
 The `mobile-notifications-v1` contract is the owner-scoped REST feed for durable attention items on Mobile.
 
-The API returns the authenticated user's own notifications only: a field reporter's, or, while `caneguard.farmer.notifications_enabled` is on, a linked farmer's (see [Farmer audience](#farmer-audience)).
+The API returns the authenticated user's own notifications only: a field reporter's, or, while `caneguard.farmer.notifications_enabled` is on, an eligible farmer's linked-case and owned-request items (see [Farmer audience](#farmer-audience)).
 The `sync.before` checkpoint and cursor links describe one complete snapshot boundary.
 The feed serves a bounded window anchored to that checkpoint: every unread item, plus read items created in the 60 days before `sync.before`, capped at the 500 newest rows of that window.
 Every response carries `sync.version` (a digest of the served rows as the phone receives them plus the reported `total` and `truncated`, so a new, read or aged-out item moves it), `sync.total` (items in the window before the 500-row cap), `sync.truncated` and `sync.unchanged`. Sending `since=<version>` on the first request returns no rows and `sync.unchanged: true` when the window has not changed; `since` is ignored once a `cursor` is present. Every continuation page is bound to the version the download started with: `links.next` carries `sync_version`, and a window that changes mid-download answers `409 SYNC_RESTART` with the new `sync` envelope so the phone starts the feed again instead of acknowledging items it never received.
@@ -30,6 +30,20 @@ Reading the feed never writes.
 Follow-up due items are derived by the scheduled `notifications:derive-follow-up-due` command, which runs every 15 minutes on the Laravel scheduler; an install whose scheduler does not run never creates them.
 The derivation requires a target visit date, a date before the API's current date, and incomplete field validation.
 No service-level deadline is invented for assignments without a target date.
+
+## Farmer request replies
+
+A reviewer reply creates one `farmer_inquiry_reply` item for the request owner.
+The owner sees it while farmer notifications are enabled and the request still belongs to them.
+The feed item has category `advisory`, priority `normal`, and an `actions` entry with `id: open_inquiry` and `target: { type: inquiry, uuid: <inquiry UUID> }`.
+The item does not include the reply text; the app loads the owner's request through the farmer inquiry API.
+
+For an eligible device with advisory push enabled, a single Expo push has `data.kind: single`, `data.event_type: farmer_inquiry_reply`, `data.notification_id`, `data.category: advisory`, `data.action_id: open_inquiry`, and `data.inquiry_uuid`.
+Lock-screen text does not include the reply.
+Grouped or quiet-hours summary pushes do not identify one inquiry; refresh the feed instead.
+Pushes follow the existing preference, quiet-hours, device and owner-access checks.
+Older clients may show the notification's fallback text without opening the request.
+A reply still closes the request; this event does not add an information or photo request workflow.
 
 ## Details-request events
 
@@ -73,13 +87,13 @@ Items carry optional top-level fields; an older server omits them and clients mu
 | `priority` | `urgent`, `high`, `normal` or `low` |
 | `title_key` | The `event_type`, usable to localise; `title` and `message` stay the fallback text |
 | `params` | Non-sensitive values already shown today (`reference_code`, `target_visit_date`, `week`); never names or locations |
-| `actions` | `[{ id, primary, target: { type: assignment|case|report, uuid } }]` |
+| `actions` | `[{ id, primary, target: { type: assignment|case|report|inquiry, uuid } }]` |
 | `group_key` | `case:<case uuid>`, otherwise `event:<event_type>` |
 | `archived_at` | Always `null` in this feed |
 
 **Clients must ignore an `actions[].id` they do not recognise** and fall back to opening the item. An unknown `event_type` is served as `update` / `normal` with no actions.
 
-Known action ids: `open_assignment`, `answer_request`, `review_case`, `finish_review`, `read_answer`, `read_advisory`, `view_result`, `open_weekly_report`.
+Known action ids: `open_assignment`, `answer_request`, `review_case`, `finish_review`, `read_answer`, `read_advisory`, `view_result`, `open_weekly_report`, `open_inquiry`.
 
 ### Archive and sync
 
@@ -102,11 +116,11 @@ A farmer holding the `farmer:notification` ability (granted only while the switc
 
 What a farmer is served:
 
-- Only their own items, only for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)). Unlinking removes earlier items from the feed; an id the farmer can no longer see answers `404`.
-- Only `advisory_available` and `office_review_completed`. Any other `event_type` is never served to a farmer, even for a linked case.
-- Items created after the link only. Linking an existing case sends no catch-up.
+- Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies to their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
+- Case items are limited to `advisory_available` and `office_review_completed`. Request replies use `farmer_inquiry_reply` and require current ownership of the request.
+- Linked-case items are created after the link only. Linking an existing case sends no catch-up.
 - Farmer-safe payload: `assignment_uuid` is `null`, `actions` never target an `assignment`, and `advisory` carries only `uuid`, `title` and `content` (no `code`, `status` or `selected_at`). Never present: inspector or reviewer identity, assignment, notes, coordinates, the typed farmer name, other farmers.
-- Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Lock-screen push carries the reference code only, in the same language.
+- Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Case pushes may carry the reference code; request reply pushes use generic text without the reply.
 - `PATCH .../read` and `read-all` mark the farmer's own items read and nothing else. They never change the inspector's Seen state.
 
 ### Detecting the farmer feed

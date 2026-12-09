@@ -66,18 +66,18 @@ The server also removes a phone's registration when its session is signed out or
 
 ## What is pushed
 
-Only these events can push: `follow_up_due`, `follow_up_reminder`, `field_validation_assigned`, `details_requested`, `advisory_available`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
+Push events include `follow_up_due`, `follow_up_reminder`, `field_validation_assigned`, `details_requested`, `advisory_available`, `farmer_inquiry_reply`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case or inquiry is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
 
 ### Message
 
-Lock-screen text is privacy-safe: generic wording plus the case reference code, never farmer names, locations or free text.
+Lock-screen text is privacy-safe: generic wording and, for a case, its reference code, never farmer names, locations or free text.
 
 | Field | Value |
 |---|---|
 | `title` / `body` | e.g. `New field visit` / `CG-2026-0001: a field visit was assigned to you`. A group: `CaneGuard` / `2 new field visits assigned`. A summary: `CaneGuard` / `3 updates while you were away` |
 | `priority` | `high` for `urgent` and `high` items, otherwise `default` |
 | `channelId` (Android) | `action_needed`, `advisory`, `update` or `reminder`: create one Android channel per id. A summary uses the most pressing category held |
-| `threadId` | `case:<case uuid>` for a single push; `event:<event_type>` for a group; `summary` |
+| `threadId` | `case:<case uuid>` for a case push; `event:<event_type>` for other single pushes and groups; `summary` for a summary |
 
 ### `data`
 
@@ -85,7 +85,7 @@ Always includes `kind`. The keys of each kind are exact:
 
 | `kind` | Keys | Where it goes |
 |---|---|---|
-| `single` | `notification_id`, `event_type`, `category`, `case_uuid`, `assignment_uuid` (only when the event has one), `action_id` (the item's primary action, when it has one) | Resolve it exactly like the inbox item with that `notification_id`: `action_id` and the target pick the destination. If the item cannot be resolved, open the inbox |
+| `single` | `notification_id`, `event_type`, `category`, `case_uuid`, `assignment_uuid` or `inquiry_uuid` (when the event has one), `action_id` (the item's primary action, when it has one) | Resolve it exactly like the inbox item with that `notification_id`: `action_id` and the target pick the destination. If the item cannot be resolved, open the inbox |
 | `group` | `count`, `event_type`, `category` | Open the inbox. No single case |
 | `summary` | `count`, `category` | Open the inbox. No single case |
 
