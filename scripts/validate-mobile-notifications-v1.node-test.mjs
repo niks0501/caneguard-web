@@ -186,7 +186,6 @@ test('rejects an actions field that does not tell clients to ignore unknown ids'
   );
 });
 
-// Reviewer request: the inquiry action target is part of the reply notification contract.
 for (const types of [['assignment', 'case', 'report'], ['assignment', 'case', 'report', 'inquiry', 'unknown']]) {
   test(`rejects incorrect action target types: ${types.join(', ')}`, () => {
     const actions = structuredClone(valid.fields.actions);
