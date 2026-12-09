@@ -332,20 +332,19 @@ function RequestDialogHost({
 
 const photoUrl = (photo: FarmerInquiry["photos"][number]) => `${env.apiBaseUrl.replace(/\/$/, "")}${photo.url}`;
 
-/** A thumbnail that opens larger; a photo that will not load says so and keeps a link to it. */
-function FarmerPhoto({ photo, onOpen }: { photo: FarmerInquiry["photos"][number]; onOpen: () => void }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <a className="table-action" href={photoUrl(photo)} target="_blank" rel="noreferrer">Photo {photo.position} could not be shown. Open it</a>;
-  return <button type="button" className="farmer-photo-button" aria-label={`View farmer photo ${photo.position} larger`} onClick={onOpen}>
-    <img src={photoUrl(photo)} alt={`Farmer photo ${photo.position}`} loading="lazy" onError={() => setFailed(true)} />
-  </button>;
-}
+const photoLabel = (index: number, total: number) => total === 2 ? (index === 0 ? "Initial scan" : "Check Again") : `Photo ${index + 1}`;
 
-function PhotoLarge({ photo }: { photo: FarmerInquiry["photos"][number] }) {
-  const [failed, setFailed] = useState(false);
-  return failed
-    ? <p role="alert">This photo could not be loaded. <a href={photoUrl(photo)} target="_blank" rel="noreferrer">Open it in a new tab</a></p>
-    : <img src={photoUrl(photo)} alt={`Farmer photo ${photo.position}, enlarged`} onError={() => setFailed(true)} style={{ maxWidth: "100%", maxHeight: "70vh", display: "block", margin: "0 auto" }} />;
+function PhotoImage({ photo, actual = false }: { photo: FarmerInquiry["photos"][number]; actual?: boolean }) {
+  const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
+  const [attempt, setAttempt] = useState(0);
+  return <div className={`farmer-image${actual ? " farmer-image--actual" : ""}`} tabIndex={actual ? 0 : undefined} role={actual ? "region" : undefined} aria-label={actual ? "Photo at actual size. Scroll to inspect." : undefined}>
+    {state === "loading" ? <span className="farmer-image__state" role="status">Loading photo…</span> : null}
+    {state === "failed" ? <div className="farmer-image__state" role="alert">Photo {photo.position} could not be loaded.
+      <Button type="button" variant="secondary" onClick={() => { setState("loading"); setAttempt(value => value + 1); }}>Retry photo</Button>
+      <a href={photoUrl(photo)} target="_blank" rel="noreferrer">Open in new tab</a>
+    </div> : null}
+    {state !== "failed" ? <img key={attempt} src={photoUrl(photo)} alt={`Farmer photo ${photo.position}`} onLoad={() => setState("loaded")} onError={() => setState("failed")} /> : null}
+  </div>;
 }
 
 function RequestDialog({
@@ -370,7 +369,15 @@ function RequestDialog({
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [viewing, setViewing] = useState<number | null>(null);
+  const [viewing, setViewing] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [actual, setActual] = useState(false);
+  const photoOpener = useRef<HTMLButtonElement | null>(null);
+  const singleModeButton = useRef<HTMLButtonElement | null>(null);
+  const previousPhotoButton = useRef<HTMLButtonElement | null>(null);
+  const nextPhotoButton = useRef<HTMLButtonElement | null>(null);
+  const restorePhotoFocus = useRef(false);
+  useEffect(() => { if (!viewing && restorePhotoFocus.current) { photoOpener.current?.focus(); restorePhotoFocus.current = false; } }, [viewing]);
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [advisoryExpanded, setAdvisoryExpanded] = useState(false);
   const keepEditing = useRef<HTMLButtonElement | null>(null);
@@ -463,7 +470,8 @@ function RequestDialog({
 
   const photos = item.photos;
   const activePhoto = photos[activePhotoIndex] ?? photos[0] ?? null;
-  const viewingIndex = viewing !== null ? photos.findIndex(photo => photo.position === viewing) : -1;
+  function selectPhoto(index: number) { setActivePhotoIndex(index); setActual(false); }
+  function closeViewer() { restorePhotoFocus.current = true; setViewing(false); }
   const canSubmit = !pending && !needsRefresh && Boolean(advisoryUuid || body.trim());
 
   return <>
@@ -481,24 +489,41 @@ function RequestDialog({
   ><p>The note or advisory you chose for this request will be lost.</p></Modal>
   <Modal
     id="farmer-photo"
-    title={`Farmer photo ${viewing ?? ""}`}
-    open={viewing !== null && !confirming}
-    onClose={() => setViewing(null)}
+    className="farmer-photo-viewer"
+    title="Farmer photos"
+    open={viewing && !confirming}
+    onClose={closeViewer}
     footer={<>
-      {photos.length > 1 ? <>
-        <Button type="button" variant="secondary" disabled={viewingIndex <= 0} onClick={() => setViewing(photos[viewingIndex - 1].position)}>Previous photo</Button>
-        <Button type="button" variant="secondary" disabled={viewingIndex < 0 || viewingIndex >= photos.length - 1} onClick={() => setViewing(photos[viewingIndex + 1].position)}>Next photo</Button>
+      {!compare && photos.length > 1 ? <>
+        <Button type="button" variant="secondary" ref={previousPhotoButton} disabled={activePhotoIndex <= 0} onClick={() => { if (activePhotoIndex === 1) nextPhotoButton.current?.focus(); selectPhoto(activePhotoIndex - 1); }}>Previous photo</Button>
+        <Button type="button" variant="secondary" ref={nextPhotoButton} disabled={activePhotoIndex >= photos.length - 1} onClick={() => { if (activePhotoIndex === photos.length - 2) previousPhotoButton.current?.focus(); selectPhoto(activePhotoIndex + 1); }}>Next photo</Button>
       </> : null}
-      <Button type="button" onClick={() => setViewing(null)}>Back to request</Button>
+      <Button type="button" onClick={closeViewer}>Back to request</Button>
     </>}
   >
-    {photos.filter(photo => photo.position === viewing).map(photo => <PhotoLarge key={photo.position} photo={photo} />)}
+    <div className="farmer-viewer-tools">
+      <span aria-live="polite">{compare ? `Comparing ${photos.length} photos` : `${activePhotoIndex + 1} of ${photos.length} · ${photoLabel(activePhotoIndex, photos.length)}`}</span>
+      {photos.length > 1 ? <div className="farmer-viewer-buttons" role="group" aria-label="Viewer mode">
+        <Button ref={singleModeButton} type="button" variant="secondary" aria-pressed={!compare} onClick={() => { setCompare(false); setActual(false); }}>Single photo</Button>
+        <Button type="button" variant="secondary" aria-pressed={compare} onClick={() => { setCompare(true); setActual(false); }}>Compare both</Button>
+      </div> : null}
+      {!compare ? <div className="farmer-viewer-buttons" role="group" aria-label="Photo size">
+        <Button type="button" variant="secondary" aria-pressed={!actual} onClick={() => setActual(false)}>Fit</Button>
+        <Button type="button" variant="secondary" aria-pressed={actual} onClick={() => setActual(true)}>Actual size</Button>
+      </div> : null}
+    </div>
+    <div className={`farmer-viewer-grid${compare ? " farmer-viewer-grid--compare" : ""}`}>
+      {photos.map((photo, index) => compare || index === activePhotoIndex ? <section className="farmer-viewer-cell" key={photo.position}>
+        <PhotoImage photo={photo} actual={actual && !compare} />
+        <div className="farmer-viewer-caption"><strong>{index + 1} · {photoLabel(index, photos.length)}</strong>{compare ? <Button type="button" variant="secondary" aria-label={`View ${photoLabel(index, photos.length)} alone`} onClick={() => { singleModeButton.current?.focus(); selectPhoto(index); setCompare(false); }}>View alone</Button> : null}</div>
+      </section> : null)}
+    </div>
   </Modal>
   <Modal
     id="farmer-request"
     className="farmer-request-drawer"
     title={`Request from ${item.farmer.name}`}
-    open={!confirming && viewing === null}
+    open={!confirming && !viewing}
     onClose={requestClose}
     disabled={pending}
     footer={replied
@@ -515,7 +540,7 @@ function RequestDialog({
       <div className="farmer-drawer-subheader__meta">
         <span>{item.barangay}{item.landmark ? ` · ${item.landmark}` : ""}</span>
         {item.created_at ? <span>· {formatDateTime(item.created_at)}</span> : null}
-        {item.ai_hint ? <span className="badge disease-badge">AI · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`}</span> : <span>· AI hint: None</span>}
+        <span className={`request-status-pill request-status-pill--${item.status}`}>{inquiryStatuses[item.status]}</span>
       </div>
       <div className="farmer-drawer-subheader__actions">
         {!replied && item.status === "new" ? <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => startInquiryReview(item.uuid, item.lock_version), "Marked as reviewing.")}>Start reviewing</Button> : null}
@@ -527,28 +552,15 @@ function RequestDialog({
 
     <div className="farmer-drawer-grid">
       <div className="farmer-drawer-pane farmer-drawer-pane--evidence">
-        {item.concern || item.note ? <dl className="accounts-summary">
-          {item.concern ? <><dt>Concern</dt><dd>{concernLabels[item.concern] ?? item.concern}</dd></> : null}
-          {item.note ? <><dt>Note</dt><dd>{item.note}</dd></> : null}
-        </dl> : null}
-
-        {photos.length > 0 ? <div className="farmer-photo-stage">
-          {photos.length > 1 ? <div className="farmer-photo-tabs" role="tablist" aria-label="Farmer photos">
-            {photos.map((photo, index) => <button
-              key={photo.position}
-              type="button"
-              role="tab"
-              aria-selected={index === activePhotoIndex}
-              className="farmer-photo-tab"
-              onClick={() => setActivePhotoIndex(index)}
-            >
-              {photos.length === 2 ? (index === 0 ? "1 · Initial scan" : "2 · Check Again") : `Photo ${photo.position}`}
+        <section className="farmer-photo-stage" aria-label="Farmer photos">
+          <div className="farmer-photo-heading"><h3>Farmer photos</h3><div><span aria-live="polite">{photos.length ? `${activePhotoIndex + 1} of ${photos.length}` : "0 photos"}</span>{activePhoto ? <Button ref={photoOpener} type="button" variant="secondary" onClick={() => { setCompare(false); setActual(false); setViewing(true); }}>Open viewer</Button> : null}</div></div>
+          {activePhoto ? <div className="farmer-photo-frame"><PhotoImage key={activePhoto.position} photo={activePhoto} /></div> : <p className="farmer-photo-empty">No photos available</p>}
+          {photos.length > 1 ? <div className="farmer-photo-tabs" role="group" aria-label="Photo selection">
+            {photos.map((photo, index) => <button key={photo.position} type="button" aria-pressed={index === activePhotoIndex} className="farmer-photo-tab" onClick={() => selectPhoto(index)}>
+              <img src={photoUrl(photo)} alt="" />{index + 1} · {photoLabel(index, photos.length)}
             </button>)}
           </div> : null}
-          {activePhoto ? <div className="farmer-photo-frame">
-            <FarmerPhoto key={activePhoto.position} photo={activePhoto} onOpen={() => setViewing(activePhoto.position)} />
-          </div> : null}
-        </div> : null}
+        </section>
 
         {item.replies.map(reply => <div key={reply.uuid} className="farmer-reply-card">
           <p className="farmer-reply-card__meta">
@@ -565,6 +577,12 @@ function RequestDialog({
       </div>
 
       <div className="farmer-drawer-pane">
+        <div className="farmer-request-context">
+          {item.concern ? <h3>{concernLabels[item.concern] ?? item.concern}</h3> : null}
+          {item.note ? <p>{item.note}</p> : null}
+          {item.ai_hint ? <span className="badge disease-badge">AI hint · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`} · Unverified</span> : null}
+        </div>
+        {!replied ? <h3>Reply to farmer</h3> : null}
         {error ? <p role="alert">{error}</p> : null}
         {needsRefresh ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Reload request</Button> : null}
         {replied ? <p className="farmer-requests-header__meta">This request has been replied to.</p> : <form id="farmer-reply-form" className="settings-form" onSubmit={submit}>

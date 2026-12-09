@@ -323,12 +323,36 @@ describe("Farmer requests", () => {
     renderPage();
     await userEvent.click(await screen.findByText("Marites Dalisay"));
     const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
-    await userEvent.click(within(dialog).getByRole("button", { name: "View farmer photo 1 larger" }));
-    const lightbox = await screen.findByRole("dialog", { name: /Farmer photo 1/ });
-    fireEvent.error(within(lightbox).getByRole("img", { name: /enlarged/ }));
-    expect(within(lightbox).getByRole("link", { name: "Open it in a new tab" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Open viewer" }));
+    const lightbox = await screen.findByRole("dialog", { name: "Farmer photos" });
+    fireEvent.error(within(lightbox).getByRole("img", { name: "Farmer photo 1" }));
+    expect(within(lightbox).getByRole("link", { name: "Open in new tab" })).toBeInTheDocument();
     await userEvent.click(within(lightbox).getByRole("button", { name: "Back to request" }));
     expect(await screen.findByRole("dialog", { name: /Request from Marites/ })).toBeInTheDocument();
+  });
+  it("keeps the selected scan, advisory, draft and opener focus after comparing photos", async () => {
+    const request = { ...base, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] };
+    vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [request], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+    const user = userEvent.setup({ delay: null });
+    renderPage();
+    await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+    let dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+    await user.selectOptions(await within(dialog).findByLabelText("Validated advisory"), advisory.uuid);
+    await user.type(within(dialog).getByLabelText("Note to the farmer"), "Draft note");
+    await user.click(within(dialog).getByRole("button", { name: "2 · Check Again" }));
+    await user.click(within(dialog).getByRole("button", { name: "Open viewer" }));
+    const viewer = await screen.findByRole("dialog", { name: "Farmer photos" });
+    expect(within(viewer).getByText("2 of 2 · Check Again")).toBeInTheDocument();
+    await user.click(within(viewer).getByRole("button", { name: "Compare both" }));
+    expect(within(viewer).getByText("Comparing 2 photos")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+    expect(within(dialog).getByRole("button", { name: "Open viewer" })).toHaveFocus();
+    expect(within(dialog).getByRole("button", { name: "2 · Check Again" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByLabelText("Validated advisory")).toHaveValue(advisory.uuid);
+    expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Draft note");
+    expect(api.startInquiryReview).not.toHaveBeenCalled();
+    expect(api.replyToInquiry).not.toHaveBeenCalled();
   });
   it("shows concern, photo count, reviewer name and RSSI hint label in rows", async () => {
     vi.mocked(api.listFarmerInquiries).mockResolvedValue({
@@ -357,7 +381,7 @@ describe("Farmer requests", () => {
     firstRowEl.focus();
     await user.keyboard("{Enter}");
     const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
-    await user.click(within(dialog).getByRole("tab", { name: "2 · Check Again" }));
+    await user.click(within(dialog).getByRole("button", { name: "2 · Check Again" }));
     expect(within(dialog).getByAltText("Farmer photo 2")).toBeInTheDocument();
 
     await user.selectOptions(within(dialog).getByLabelText("Validated advisory"), "00000000-0000-4000-8000-000000000801");
