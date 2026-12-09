@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\FarmerInquiry;
 use App\Models\User;
+use App\Notifications\Push\PushEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -33,7 +35,7 @@ class FarmerInquiryFollowupTest extends TestCase
 
     private function token(User $farmer): string
     {
-        return $farmer->createToken('phone', ['farmer:inquiry'])->plainTextToken;
+        return $farmer->createToken('phone', ['farmer:inquiry', 'farmer:notification'])->plainTextToken;
     }
 
     private function office(User $user): static
@@ -113,6 +115,57 @@ class FarmerInquiryFollowupTest extends TestCase
         $this->assertSame('farmer_inquiry_followup', $notification->data['event_type']);
         $this->assertSame($inquiry->uuid, $notification->data['inquiry_uuid']);
         $this->assertStringNotContainsString('underside', json_encode($notification->data));
+        $this->mobile($this->token($farmer))->getJson('/api/v1/mobile/notifications')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.event_type', 'farmer_inquiry_followup')
+            ->assertJsonPath('data.0.actions.0.id', 'open_inquiry')->assertJsonPath('data.0.actions.0.target.uuid', $inquiry->uuid);
+        $this->mobile($this->token($other))->getJson('/api/v1/mobile/notifications')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_push_eligibility_failure_does_not_lose_owner_inbox_item(): void
+    {
+        config(['caneguard.farmer.notifications_enabled' => true]);
+        $farmer = User::factory()->farmer()->create();
+        $reviewer = User::factory()->reviewer()->create();
+        $inquiry = FarmerInquiry::query()->create(['user_id' => $farmer->id, 'client_uuid' => (string) Str::uuid(), 'barangay' => 'Aga', 'status' => 'reviewing']);
+        $this->app->bind(PushEligibility::class, fn () => throw new \RuntimeException('Push unavailable'));
+        $payload = ['client_uuid' => (string) Str::uuid(), 'expected_lock_version' => 1, 'requested' => 'information', 'prompt' => 'When did it start?'];
+        $url = "/api/v1/farmer-inquiries/{$inquiry->uuid}/followups";
+        $this->office($reviewer)->postJson($url, $payload)->assertOk();
+        $this->office($reviewer)->postJson($url, $payload)->assertOk();
+        $this->assertSame(1, $inquiry->followups()->count());
+        $this->assertSame(1, $farmer->notifications()->count());
+        $this->assertSame(2, $inquiry->fresh()->lock_version);
+    }
+
+    public function test_failed_owner_inbox_write_rolls_back_the_ask(): void
+    {
+        config(['caneguard.farmer.notifications_enabled' => true]);
+        $farmer = User::factory()->farmer()->create();
+        $reviewer = User::factory()->reviewer()->create();
+        $inquiry = FarmerInquiry::query()->create(['user_id' => $farmer->id, 'client_uuid' => (string) Str::uuid(), 'barangay' => 'Aga', 'status' => 'reviewing']);
+        $channel = \Mockery::mock(DatabaseChannel::class);
+        $channel->shouldReceive('send')->once()->andThrow(new \RuntimeException('Inbox unavailable'));
+        $this->app->instance(DatabaseChannel::class, $channel);
+        $payload = ['client_uuid' => (string) Str::uuid(), 'expected_lock_version' => 1, 'requested' => 'information', 'prompt' => 'When did it start?'];
+        $this->office($reviewer)->postJson("/api/v1/farmer-inquiries/{$inquiry->uuid}/followups", $payload)->assertStatus(500);
+        $this->assertSame(1, $inquiry->fresh()->lock_version);
+        $this->assertSame(0, $inquiry->followups()->count());
+        $this->assertSame(0, $farmer->notifications()->count());
+        $this->app->forgetInstance(DatabaseChannel::class);
+        $this->office($reviewer)->postJson("/api/v1/farmer-inquiries/{$inquiry->uuid}/followups", $payload)->assertOk();
+        $this->assertSame(1, $farmer->notifications()->count());
+    }
+
+    public function test_lists_expose_only_the_latest_state_while_detail_keeps_history(): void
+    {
+        $farmer = User::factory()->farmer()->create();
+        $reviewer = User::factory()->reviewer()->create();
+        $inquiry = FarmerInquiry::query()->create(['user_id' => $farmer->id, 'client_uuid' => (string) Str::uuid(), 'barangay' => 'Aga', 'status' => 'reviewing']);
+        $inquiry->followups()->create(['ask_key' => (string) Str::uuid(), 'requested' => 'information', 'prompt' => 'First question', 'answer' => 'First answer', 'answered_at' => now()]);
+        $inquiry->followups()->create(['ask_key' => (string) Str::uuid(), 'requested' => 'photo', 'prompt' => 'Second question', 'withdrawn_at' => now()]);
+        $this->office($reviewer)->getJson('/api/v1/farmer-inquiries')->assertOk()->assertJsonPath('data.0.followup_state', 'withdrawn')->assertJsonMissingPath('data.0.followups');
+        $this->mobile($this->token($farmer))->getJson('/api/v1/mobile/farmer/inquiries')->assertOk()->assertJsonPath('data.0.followup_state', 'withdrawn')->assertJsonMissingPath('data.0.followups');
+        $this->office($reviewer)->getJson("/api/v1/farmer-inquiries/{$inquiry->uuid}")->assertOk()->assertJsonCount(2, 'data.followups')->assertJsonPath('data.followups.0.prompt', 'First question');
     }
 
     public function test_only_owner_can_answer_and_withdrawal_or_stale_versions_do_not_change_the_round(): void

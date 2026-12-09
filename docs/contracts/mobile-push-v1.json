@@ -96,6 +96,7 @@
       "details_requested",
       "advisory_available",
       "farmer_inquiry_reply",
+      "farmer_inquiry_followup",
       "office_review_completed",
       "field_validation_assignment_changed"
     ],

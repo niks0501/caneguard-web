@@ -34,6 +34,9 @@ No service-level deadline is invented for assignments without a target date.
 ## Farmer request replies
 
 A reviewer reply creates one `farmer_inquiry_reply` item for the request owner.
+An accepted follow-up ask creates one owner-only `farmer_inquiry_followup` item with the same `open_inquiry` action and the original inquiry UUID.
+Its localized copy is generic; prompt, response and photo are available only from authorized inquiry detail.
+Clients that do not recognize the event retain the item and use fallback copy and the known action when supported.
 The owner sees it while farmer notifications are enabled and the request still belongs to them.
 The feed item has category `advisory`, priority `normal`, and an `actions` entry with `id: open_inquiry` and `target: { type: inquiry, uuid: <inquiry UUID> }`.
 The item does not include the reply text; the app loads the owner's request through the farmer inquiry API.

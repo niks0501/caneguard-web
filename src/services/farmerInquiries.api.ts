@@ -39,6 +39,7 @@ export const inquirySchema = z.object({
   ai_hint: z.object({ label: z.string(), confidence_percent: z.number().nullable(), verified: z.literal(false) }).nullable(),
   photos: z.array(photoSchema),
   replies: z.array(replySchema),
+  followup_state: z.enum(["waiting", "answered", "withdrawn"]).nullable().optional(),
   followups: z.array(followupSchema).optional(),
   followups_enabled: z.boolean().optional(),
   reviewed_by: z.string().nullable(),

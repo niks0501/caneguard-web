@@ -107,6 +107,10 @@ export function FarmerRequestsPage() {
   const paused = query.isError && isFarmerRequestsPaused(query.error);
   const counts = result?.meta.counts;
   const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
+  const refreshList = async () => {
+    const fresh = await query.refetch({ throwOnError: true });
+    return fresh.data?.data ?? [];
+  };
   const openRequest = (uuid: string) => list.setParams({ request: uuid, page: params.page });
   const closeRequest = () => list.setParams({ request: null, page: params.page }, { replace: true });
 
@@ -272,7 +276,7 @@ export function FarmerRequestsPage() {
                   ? (item.replied_at ? `Replied ${formatDateTime(item.replied_at)}` : "Replied")
                   : waiting ? <>{waiting.label}{waiting.overdue ? <> <span className="badge request-overdue-badge">Overdue</span></> : null}</> : ""}</td>
                 <td data-label="Status">
-                  <span className={`request-status-pill request-status-pill--${item.status}`}>{item.status !== "replied" && item.followups?.at(-1)?.state === "waiting" ? "Waiting for farmer" : item.status !== "replied" && item.followups?.at(-1)?.state === "answered" ? "Farmer responded" : inquiryStatuses[item.status]}</span>
+                  <span className={`request-status-pill request-status-pill--${item.status}`}>{item.status !== "replied" && (item.followup_state ?? item.followups?.at(-1)?.state) === "waiting" ? "Waiting for farmer" : item.status !== "replied" && (item.followup_state ?? item.followups?.at(-1)?.state) === "answered" ? "Farmer responded" : inquiryStatuses[item.status]}</span>
                   {item.status === "reviewing" && item.reviewed_by ? <span className="request-row__sub">{item.reviewed_by}</span> : null}
                 </td>
                 <td data-label="Action"><Button variant="secondary" aria-label={`Open request from ${item.farmer.name}`} onClick={event => { event.stopPropagation(); openRequest(item.uuid); }}>Open</Button></td>
@@ -291,7 +295,7 @@ export function FarmerRequestsPage() {
       listed={result?.data.find(item => item.uuid === params.request)}
       onSelectRequest={openRequest}
       onClose={closeRequest}
-      onChanged={refresh}
+      onChanged={refreshList}
     /> : null}
   </PageContent>;
 }
@@ -314,12 +318,11 @@ function RequestDialogHost({
   listed: FarmerInquiry | undefined;
   onSelectRequest: (uuid: string) => void;
   onClose: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: () => Promise<FarmerInquiry[]>;
 }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [initial] = useState(listed);
-  const fetched = useQuery({ queryKey: ["farmer-inquiry", user?.uuid, uuid], queryFn: () => getFarmerInquiry(uuid), enabled: !initial, retry: false, gcTime: 0 });
+  const fetched = useQuery({ queryKey: ["farmer-inquiry", user?.uuid, uuid], queryFn: () => getFarmerInquiry(uuid), retry: false, gcTime: 0 });
   const unavailable = fetched.isError && !fetched.data;
   const handled = useRef(false);
   useEffect(() => {
@@ -328,7 +331,7 @@ function RequestDialogHost({
     toast.show({ message: UNAVAILABLE });
     onClose();
   }, [unavailable, toast, onClose]);
-  const item = initial ?? fetched.data;
+  const item = fetched.data ?? (listed?.followups ? listed : undefined);
   return item ? <RequestDialog initialItem={item} items={items} onSelectRequest={onSelectRequest} onClose={onClose} onChanged={onChanged} /> : null;
 }
 
@@ -360,23 +363,20 @@ function RequestDialog({
   items: FarmerInquiry[];
   onSelectRequest: (uuid: string) => void;
   onClose: () => void;
-  onChanged: () => Promise<void>;
+  onChanged: () => Promise<FarmerInquiry[]>;
 }) {
   const toast = useToast();
-  const [savedItem, setItem] = useState(initialItem);
-  const listItem = items.find(entry => entry.uuid === savedItem.uuid);
-  const changedOnList = Boolean(listItem && listItem.lock_version > savedItem.lock_version);
-  const item = changedOnList && listItem ? listItem : savedItem;
+  const [item, setItem] = useState(initialItem);
   const [advisoryUuid, setAdvisoryUuid] = useState("");
   const [body, setBody] = useState("");
   const [askPrompt, setAskPrompt] = useState("");
   const [askType, setAskType] = useState<"information" | "photo" | "both">("information");
-  const askKey = useRef(crypto.randomUUID());
-  const [comparisonIndex, setComparisonIndex] = useState(0);
+  const askAttempts = useRef(new Map<string, string>());
+  const askTypeRef = useRef(askType);
+  const [comparisonId, setComparisonId] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const [needsRefreshState, setNeedsRefresh] = useState(false);
-  const needsRefresh = needsRefreshState || changedOnList;
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [viewing, setViewing] = useState(false);
@@ -388,7 +388,7 @@ function RequestDialog({
   const nextPhotoButton = useRef<HTMLButtonElement | null>(null);
   const restorePhotoFocus = useRef(false);
   useEffect(() => { if (!viewing && restorePhotoFocus.current) { photoOpener.current?.focus(); restorePhotoFocus.current = false; } }, [viewing]);
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [activePhotoId, setActivePhotoId] = useState("");
   const [advisoryExpanded, setAdvisoryExpanded] = useState(false);
   const keepEditing = useRef<HTMLButtonElement | null>(null);
   const advisories = useQuery({ queryKey: ["farmer-inquiries", "advisories"], queryFn: ({ signal }) => listValidatedAdvisories(signal), retry: false, enabled: item.status !== "replied" });
@@ -405,7 +405,6 @@ function RequestDialog({
   const currentIndex = items.findIndex(entry => entry.uuid === item.uuid);
   const prevItem = currentIndex > 0 ? items[currentIndex - 1] : null;
   const nextItem = currentIndex >= 0 && currentIndex < items.length - 1 ? items[currentIndex + 1] : null;
-  const nextWaitingItem = items.find(entry => entry.uuid !== item.uuid && (entry.status === "new" || entry.status === "reviewing") && entry.followups?.at(-1)?.state !== "waiting") ?? null;
   const activeAsk = item.followups?.find(round => round.state === "waiting");
 
   function stepTo(targetUuid: string) {
@@ -419,12 +418,12 @@ function RequestDialog({
     if (dirty) setConfirming(true);
     else setLeaving(true);
   }
-  async function reloadRequest() {
+  async function reloadRequest(changed = false) {
     try {
       const latest = await getFarmerInquiry(item.uuid);
       setItem(latest);
       setNeedsRefresh(false);
-      setError(latest.status === "replied" ? "The office already sent a reply to this request." : "This request changed. Review the latest details before sending.");
+      setError(latest.status === "replied" ? "The office already sent a reply to this request." : changed ? "This request changed. Review the latest details before sending." : "");
     } catch {
       setError("This request changed and could not be reloaded. Your draft is still here.");
     }
@@ -434,25 +433,34 @@ function RequestDialog({
     await reloadRequest();
     setPending(false);
   }
-  async function run(action: () => Promise<FarmerInquiry>, done: string, afterReply?: "next-waiting" | "close") {
+  async function run(action: () => Promise<FarmerInquiry>, done: string, afterReply?: "next-waiting" | "close", ask = false) {
     if (pending || needsRefresh) return;
     setPending(true);
     setError("");
     try {
       setItem(await action());
       toast.show({ message: done });
-      await onChanged();
-      if (afterReply === "next-waiting" && nextWaitingItem) {
-        onSelectRequest(nextWaitingItem.uuid);
-      } else if (afterReply) {
+      let fresh: FarmerInquiry[] | null = null;
+      try {
+        fresh = await onChanged();
+      } catch {
+        if (afterReply) setError("Reply sent, but the request list could not be refreshed. Refresh before navigating.");
+      }
+      if (afterReply === "next-waiting" && fresh) {
+        const next = fresh.find(entry => entry.uuid !== item.uuid && entry.status !== "replied" && (entry.followup_state ?? entry.followups?.at(-1)?.state) !== "waiting");
+        if (next) onSelectRequest(next.uuid);
+        else setLeaving(true);
+      } else if (afterReply === "close") {
         setLeaving(true);
       }
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 409) {
         setNeedsRefresh(true);
-        await reloadRequest();
-        await onChanged();
-      } else if (isFarmerRequestsPaused(failure)) {
+        await reloadRequest(true);
+        await onChanged().catch(() => undefined);
+      } else if (failure instanceof ApiError && failure.code === "FOLLOWUPS_PAUSED") {
+        setError("New follow-ups are paused. Existing requests remain available.");
+      } else if (isFarmerRequestsPaused(failure) && (!ask || (failure instanceof ApiError && failure.code === "FEATURE_PAUSED"))) {
         setError(FARMER_REQUESTS_PAUSED);
       } else if (failure instanceof ApiError && failure.status === 422) {
         setError(failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message);
@@ -479,10 +487,12 @@ function RequestDialog({
     submitReply("close");
   }
 
-  const photos = [...item.photos, ...(item.followups ?? []).filter(round => round.photo !== null).map(round => ({ ...round.photo!, position: item.photos.length + round.round }))];
+  const photos = [...item.photos.map(photo => ({ ...photo, id: `original:${photo.position}` })), ...(item.followups ?? []).filter(round => round.photo !== null).map(round => ({ ...round.photo!, id: `followup:${round.uuid}`, position: item.photos.length + round.round }))];
   const labelForPhoto = (index: number) => index < item.photos.length ? photoLabel(index, item.photos.length) : `Follow-up photo · round ${(item.followups ?? []).filter(round => round.photo !== null)[index - item.photos.length]?.round}`;
-  const activePhoto = photos[activePhotoIndex] ?? photos[0] ?? null;
-  function selectPhoto(index: number) { setActivePhotoIndex(index); setActual(false); }
+  const activePhotoIndex = Math.max(0, photos.findIndex(photo => photo.id === activePhotoId));
+  const activePhoto = photos[activePhotoIndex] ?? null;
+  const comparisonIndex = Math.max(0, photos.findIndex(photo => photo.id === comparisonId));
+  function selectPhoto(index: number) { setActivePhotoId(photos[index]?.id ?? ""); setActual(false); }
   function closeViewer() { restorePhotoFocus.current = true; setViewing(false); }
   const canSubmit = !pending && !needsRefresh && !activeAsk && Boolean(advisoryUuid || body.trim());
 
@@ -517,16 +527,16 @@ function RequestDialog({
       <span aria-live="polite">{compare ? "Comparing 2 photos" : `${activePhotoIndex + 1} of ${photos.length} · ${labelForPhoto(activePhotoIndex)}`}</span>
       {photos.length > 1 ? <div className="farmer-viewer-buttons" role="group" aria-label="Viewer mode">
         <Button ref={singleModeButton} type="button" variant="secondary" aria-pressed={!compare} onClick={() => { setCompare(false); setActual(false); }}>Single photo</Button>
-        <Button type="button" variant="secondary" aria-pressed={compare} onClick={() => { setComparisonIndex(activePhotoIndex === 0 ? 1 : 0); setCompare(true); setActual(false); }}>Compare both</Button>
+        <Button type="button" variant="secondary" aria-pressed={compare} onClick={() => { setComparisonId(photos[activePhotoIndex === 0 ? 1 : 0]?.id ?? ""); setCompare(true); setActual(false); }}>Compare both</Button>
       </div> : null}
-      {compare ? <label>Compare with <select aria-label="Compare with" value={comparisonIndex} onChange={event => setComparisonIndex(Number(event.target.value))}>{photos.map((photo, index) => <option key={photo.position} value={index} disabled={index === activePhotoIndex}>{labelForPhoto(index)}</option>)}</select></label> : null}
+      {compare ? <label>Compare with <select aria-label="Compare with" value={comparisonIndex} onChange={event => setComparisonId(photos[Number(event.target.value)]?.id ?? "")}>{photos.map((photo, index) => <option key={photo.id} value={index} disabled={index === activePhotoIndex}>{labelForPhoto(index)}</option>)}</select></label> : null}
       {!compare ? <div className="farmer-viewer-buttons" role="group" aria-label="Photo size">
         <Button type="button" variant="secondary" aria-pressed={!actual} onClick={() => setActual(false)}>Fit</Button>
         <Button type="button" variant="secondary" aria-pressed={actual} onClick={() => setActual(true)}>Actual size</Button>
       </div> : null}
     </div>
     <div className={`farmer-viewer-grid${compare ? " farmer-viewer-grid--compare" : ""}`}>
-      {photos.map((photo, index) => index === activePhotoIndex || (compare && index === comparisonIndex) ? <section className="farmer-viewer-cell" key={photo.position}>
+      {photos.map((photo, index) => index === activePhotoIndex || (compare && index === comparisonIndex) ? <section className="farmer-viewer-cell" key={photo.id}>
         <PhotoImage photo={photo} actual={actual && !compare} />
         <div className="farmer-viewer-caption"><strong>{index + 1} · {labelForPhoto(index)}</strong>{compare ? <Button type="button" variant="secondary" aria-label={`View ${labelForPhoto(index)} alone`} onClick={() => { singleModeButton.current?.focus(); selectPhoto(index); setCompare(false); }}>View alone</Button> : null}</div>
       </section> : null)}
@@ -556,6 +566,7 @@ function RequestDialog({
         <span className={`request-status-pill request-status-pill--${item.status}`}>{inquiryStatuses[item.status]}</span>
       </div>
       <div className="farmer-drawer-subheader__actions">
+        <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Refresh request</Button>
         {!replied && item.status === "new" ? <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => startInquiryReview(item.uuid, item.lock_version), "Marked as reviewing.")}>Start reviewing</Button> : null}
         {!replied && item.status === "reviewing" ? <span>Reviewing{item.reviewed_by ? `: ${item.reviewed_by}` : ""}</span> : null}
         <Button type="button" variant="secondary" disabled={pending || !prevItem} onClick={() => prevItem && stepTo(prevItem.uuid)}>Prev</Button>
@@ -567,9 +578,9 @@ function RequestDialog({
       <div className="farmer-drawer-pane farmer-drawer-pane--evidence">
         <section className="farmer-photo-stage" aria-label="Farmer photos">
           <div className="farmer-photo-heading"><h3>Farmer photos</h3><div><span aria-live="polite">{photos.length ? `${activePhotoIndex + 1} of ${photos.length}` : "0 photos"}</span>{activePhoto ? <Button ref={photoOpener} type="button" variant="secondary" onClick={() => { setCompare(false); setActual(false); setViewing(true); }}>Open viewer</Button> : null}</div></div>
-          {activePhoto ? <div className="farmer-photo-frame"><PhotoImage key={activePhoto.position} photo={activePhoto} /></div> : <p className="farmer-photo-empty">No photos available</p>}
+          {activePhoto ? <div className="farmer-photo-frame"><PhotoImage key={activePhoto.id} photo={activePhoto} /></div> : <p className="farmer-photo-empty">No photos available</p>}
           {photos.length > 1 ? <div className="farmer-photo-tabs" role="group" aria-label="Photo selection">
-            {photos.map((photo, index) => <button key={photo.position} type="button" aria-pressed={index === activePhotoIndex} className="farmer-photo-tab" onClick={() => selectPhoto(index)}>
+            {photos.map((photo, index) => <button key={photo.id} type="button" aria-pressed={index === activePhotoIndex} className="farmer-photo-tab" onClick={() => selectPhoto(index)}>
               <img src={photoUrl(photo)} alt="" />{index + 1} · {labelForPhoto(index)}
             </button>)}
           </div> : null}
@@ -606,12 +617,12 @@ function RequestDialog({
         {!replied && activeAsk ? <p>Withdraw the active ask before sending a final reply. <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => withdrawFollowup(item.uuid, activeAsk.uuid, item.lock_version), "Ask withdrawn.")}>Withdraw ask</Button></p> : null}
         {!replied && item.status === "reviewing" && !activeAsk && item.followups_enabled ? <section aria-label="Ask for more">
           <h3>Ask for more</h3>
-          <label className="settings-field"><span>Request</span><select value={askType} onChange={event => setAskType(event.target.value as typeof askType)}><option value="information">Information</option><option value="photo">Photo</option><option value="both">Both</option></select></label>
+          <label className="settings-field"><span>Request</span><select value={askType} onChange={event => { const value = event.target.value as typeof askType; askTypeRef.current = value; setAskType(value); }}><option value="information">Information</option><option value="photo">Photo</option><option value="both">Both</option></select></label>
           <label className="settings-field"><span>Prompt</span><textarea maxLength={1000} value={askPrompt} onChange={event => setAskPrompt(event.target.value)} /></label>
-          <Button type="button" disabled={pending || needsRefresh || !askPrompt.trim()} onClick={() => void run(async () => { const result = await askForMore(item.uuid, { expected_lock_version: item.lock_version, client_uuid: askKey.current, requested: askType, prompt: askPrompt.trim() }); setAskPrompt(""); askKey.current = crypto.randomUUID(); return result; }, "Ask sent.")}>Send ask</Button>
+          <Button type="button" disabled={pending || needsRefresh || !askPrompt.trim()} onClick={() => { const prompt = askPrompt.trim(); const requested = askType; const fingerprint = JSON.stringify([item.uuid, prompt, requested]); if (!askAttempts.current.has(fingerprint)) askAttempts.current.set(fingerprint, crypto.randomUUID()); const key = askAttempts.current.get(fingerprint)!; void run(async () => { const result = await askForMore(item.uuid, { expected_lock_version: item.lock_version, client_uuid: key, requested, prompt }); askAttempts.current.delete(fingerprint); setAskPrompt(current => current.trim() === prompt && askTypeRef.current === requested ? "" : current); return result; }, "Ask sent.", undefined, true); }}>Send ask</Button>
         </section> : null}
         {!replied ? <h3>Reply to farmer</h3> : null}
-        {error || changedOnList ? <p role="alert">{error || "This request changed. Review the latest details and reload before sending."}</p> : null}
+        {error ? <p role="alert">{error}</p> : null}
         {needsRefresh ? <Button type="button" variant="secondary" disabled={pending} onClick={() => void retryReload()}>Reload request</Button> : null}
         {replied ? <p className="farmer-requests-header__meta">This request has been replied to.</p> : <form id="farmer-reply-form" className="settings-form" onSubmit={submit}>
           <label className="settings-field"><span>Validated advisory</span>

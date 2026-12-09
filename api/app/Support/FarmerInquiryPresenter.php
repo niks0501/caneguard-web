@@ -9,7 +9,7 @@ use App\Models\FarmerInquiryReply;
 final class FarmerInquiryPresenter
 {
     /** @return array<string, mixed> */
-    public static function farmer(FarmerInquiry $inquiry): array
+    public static function farmer(FarmerInquiry $inquiry, bool $list = false): array
     {
         return [
             'uuid' => $inquiry->uuid,
@@ -22,14 +22,14 @@ final class FarmerInquiryPresenter
             'photos' => self::photos($inquiry, fn (int $position) => "/api/v1/mobile/farmer/inquiries/{$inquiry->uuid}/photos/{$position}"),
             // The farmer hears from "the office", never from a named person.
             'replies' => $inquiry->replies->map(fn (FarmerInquiryReply $reply) => self::reply($reply))->all(),
-            'followups' => self::followups($inquiry, true),
+            ...($list ? ['followup_state' => $inquiry->followup_state] : ['followups' => self::followups($inquiry, true)]),
             'created_at' => $inquiry->created_at?->toISOString(),
             'replied_at' => $inquiry->replied_at?->toISOString(),
         ];
     }
 
     /** @return array<string, mixed> */
-    public static function office(FarmerInquiry $inquiry): array
+    public static function office(FarmerInquiry $inquiry, bool $list = false): array
     {
         return [
             'uuid' => $inquiry->uuid,
@@ -48,7 +48,7 @@ final class FarmerInquiryPresenter
             ],
             'photos' => self::photos($inquiry, fn (int $position) => "/api/v1/farmer-inquiries/{$inquiry->uuid}/photos/{$position}"),
             'replies' => $inquiry->replies->map(fn (FarmerInquiryReply $reply) => self::reply($reply) + ['author_name' => $reply->author?->name])->all(),
-            'followups' => self::followups($inquiry, false),
+            ...($list ? ['followup_state' => $inquiry->followup_state] : ['followups' => self::followups($inquiry, false)]),
             'followups_enabled' => (bool) config('caneguard.farmer.followups_enabled'),
             'reviewed_by' => $inquiry->reviewer?->name,
             'created_at' => $inquiry->created_at?->toISOString(),

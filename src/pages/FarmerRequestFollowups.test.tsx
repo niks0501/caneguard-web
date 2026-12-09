@@ -10,7 +10,7 @@ import { adminAccount } from "../test/accountFixtures";
 import { FarmerRequestsPage } from "./FarmerRequestsPage";
 
 vi.mock("../auth/useAuth", () => ({ useAuth: vi.fn() }));
-vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), listValidatedAdvisories: vi.fn(), askForMore: vi.fn() }));
+vi.mock("../services/farmerInquiries.api", async original => ({ ...await original<typeof api>(), listFarmerInquiries: vi.fn(), listValidatedAdvisories: vi.fn(), getFarmerInquiry: vi.fn(), askForMore: vi.fn(), replyToInquiry: vi.fn() }));
 
 const base: api.FarmerInquiry = {
   uuid: "00000000-0000-4000-8000-000000000601", status: "reviewing", lock_version: 2,
@@ -30,13 +30,14 @@ beforeEach(() => {
 it("shows the farmer response after refresh without discarding the reply draft", async () => {
   const answered: api.FarmerInquiry = { ...base, lock_version: 3, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "information", prompt: "When did it start?", state: "answered", created_at: "2026-11-26T02:14:00.000Z", answered_at: "2026-11-26T03:14:00.000Z", withdrawn_at: null, answer: "Last week", missing_information: false, missing_photo: false, photo: null }] };
   const meta = { page: 1, per_page: 25, total: 1, waiting: 1 };
-  vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base], meta }).mockResolvedValue({ data: [answered], meta });
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValueOnce(base).mockResolvedValue(answered);
   render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
   const user = userEvent.setup({ delay: null });
   await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
   const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
   await user.type(within(dialog).getByLabelText("Note to the farmer"), "Keep this draft");
-  await user.click(screen.getByRole("button", { name: "Refresh" }));
+  await user.click(within(dialog).getByRole("button", { name: "Refresh request" }));
   expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this draft");
 });
@@ -44,6 +45,7 @@ it("shows the farmer response after refresh without discarding the reply draft",
 it("keeps the final reply draft while showing a follow-up photo in the existing viewer", async () => {
   const item: api.FarmerInquiry = { ...base, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "both", prompt: "Show the leaf underside.", state: "answered", created_at: "2026-11-26T02:14:00.000Z", answered_at: "2026-11-26T03:14:00.000Z", withdrawn_at: null, answer: null, missing_information: true, missing_photo: false, photo: { url: "/followup/1", content_type: "image/jpeg", bytes: 800 } }] };
   vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [item], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValue(item);
   render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
   const user = userEvent.setup({ delay: null });
   await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
@@ -58,4 +60,69 @@ it("keeps the final reply draft while showing a follow-up photo in the existing 
   await user.click(within(viewer).getByRole("button", { name: "Back to request" }));
   dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
   expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this draft");
+});
+
+it("refreshes an off-list inquiry in the drawer and retains the reply draft", async () => {
+  const answered: api.FarmerInquiry = { ...base, lock_version: 3, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "information", prompt: "When did it start?", state: "answered", created_at: null, answered_at: null, withdrawn_at: null, answer: "Last week", missing_information: false, missing_photo: false, photo: null }] };
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValueOnce(base).mockResolvedValue(answered);
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter initialEntries={[`/farmer-requests?request=${base.uuid}`]}><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+  await user.type(within(dialog).getByLabelText("Note to the farmer"), "Keep this draft");
+  await user.click(within(dialog).getByRole("button", { name: "Refresh request" }));
+  expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
+  expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this draft");
+  expect(within(dialog).getByRole("button", { name: "Send reply" })).toBeEnabled();
+});
+
+it("uses the same ask key for an unchanged retry and a new key for edited text", async () => {
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValue(base);
+  vi.mocked(api.askForMore).mockRejectedValue(new Error("Network unavailable"));
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+  const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+  const prompt = within(dialog).getByLabelText("Prompt");
+  await user.type(prompt, "When did it start?");
+  await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
+  await within(dialog).findByText(/Not confirmed/);
+  await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
+  expect(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid).toBe(vi.mocked(api.askForMore).mock.calls[0][1].client_uuid);
+  await user.type(prompt, " Please explain.");
+  await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
+  expect(vi.mocked(api.askForMore).mock.calls[2][1].client_uuid).not.toBe(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid);
+});
+
+it("keeps the selected follow-up photo when Check Again arrives", async () => {
+  const round: NonNullable<api.FarmerInquiry["followups"]>[number] = { uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "photo", prompt: "Show the leaf.", state: "answered", created_at: null, answered_at: null, withdrawn_at: null, answer: null, missing_information: false, missing_photo: false, photo: { url: "/followup/1", content_type: "image/jpeg", bytes: 800 } };
+  const initial: api.FarmerInquiry = { ...base, photos: [base.photos[0]], followups: [round] };
+  const refreshed: api.FarmerInquiry = { ...initial, lock_version: 3, photos: base.photos };
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [initial], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValueOnce(initial).mockResolvedValue(refreshed);
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+  const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+  await user.click(within(dialog).getByRole("button", { name: /Follow-up photo · round 1/ }));
+  await user.click(within(dialog).getByRole("button", { name: "Refresh request" }));
+  expect(await within(dialog).findByRole("img", { name: "Farmer photo 3" })).toHaveAttribute("src", expect.stringContaining("/followup/1"));
+  expect(within(dialog).getByRole("button", { name: /Follow-up photo · round 1/ })).toHaveAttribute("aria-pressed", "true");
+});
+
+it("chooses the next waiting request from the list refreshed after sending", async () => {
+  const first = { ...base, uuid: "00000000-0000-4000-8000-000000000602", farmer: { ...base.farmer, name: "First farmer" } };
+  const next = { ...base, uuid: "00000000-0000-4000-8000-000000000603", farmer: { ...base.farmer, name: "Next farmer" } };
+  const meta = { page: 1, per_page: 25, total: 3, waiting: 3 };
+  vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base, first, next], meta }).mockResolvedValue({ data: [{ ...base, status: "replied" }, { ...first, followup_state: "waiting" }, next], meta });
+  vi.mocked(api.getFarmerInquiry).mockImplementation(async uuid => uuid === next.uuid ? next : base);
+  vi.mocked(api.replyToInquiry).mockResolvedValue({ ...base, status: "replied", lock_version: 3 });
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+  const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+  await user.type(within(dialog).getByLabelText("Note to the farmer"), "Please check again.");
+  await user.click(within(dialog).getByRole("button", { name: "Send & next waiting" }));
+  expect(await screen.findByRole("dialog", { name: "Request from Next farmer" })).toBeInTheDocument();
 });

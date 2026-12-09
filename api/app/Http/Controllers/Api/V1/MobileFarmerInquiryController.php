@@ -45,10 +45,10 @@ class MobileFarmerInquiryController extends Controller
     public function index(Request $request): JsonResponse
     {
         $farmer = $this->farmer($request);
-        $inquiries = FarmerInquiry::query()->where('user_id', $farmer->id)->with(['photos', 'replies', 'followups'])
+        $inquiries = FarmerInquiry::query()->where('user_id', $farmer->id)->with(['photos', 'replies'])->withFollowupState()
             ->orderByDesc('id')->limit(50)->get();
 
-        return response()->json(['data' => $inquiries->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::farmer($inquiry))->all()]);
+        return response()->json(['data' => $inquiries->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::farmer($inquiry, true))->all()]);
     }
 
     public function show(Request $request, string $inquiry): JsonResponse

@@ -8,11 +8,14 @@ use App\Models\FarmerInquiry;
 use App\Models\FarmerInquiryFollowup;
 use App\Models\User;
 use App\Notifications\FarmerInquiryFollowupNotification;
+use App\Notifications\Push\ExpoPushChannel;
+use App\Notifications\Push\PushEligibility;
 use App\Security\FarmerCaseAccess;
 use App\Support\FarmerAccess;
 use App\Support\FarmerInquiryPresenter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Notifications\Channels\DatabaseChannel;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -50,22 +53,28 @@ class FarmerInquiryFollowupController extends Controller
             if ($record->followups()->where('ask_key', $input['client_uuid'])->exists()) {
                 return $record;
             }
-            abort_unless(config('caneguard.farmer.followups_enabled'), 503, 'New follow-ups are paused.');
+            if (! config('caneguard.farmer.followups_enabled')) {
+                abort(response()->json(['code' => 'FOLLOWUPS_PAUSED', 'message' => 'New follow-ups are paused.'], 503));
+            }
             abort_if($record->lock_version !== $input['expected_lock_version'], 409, 'This request changed. Reload it and try again.');
             abort_if($record->status !== FarmerInquiry::STATUS_REVIEWING, 409, 'Start reviewing before asking for more.');
             abort_if($record->followups()->whereNull('answered_at')->whereNull('withdrawn_at')->exists(), 409, 'There is already an active ask.');
             $round = $record->followups()->create(['ask_key' => $input['client_uuid'], 'requested' => $input['requested'], 'prompt' => trim($input['prompt'])]);
             $record->increment('lock_version');
-            DB::afterCommit(function () use ($record, $round): void {
-                $farmer = $record->farmer;
-                if (FarmerAccess::notificationsEnabled() && FarmerCaseAccess::isEligibleFarmer($farmer)) {
+            $farmer = $record->farmer;
+            if (FarmerAccess::notificationsEnabled() && FarmerCaseAccess::isEligibleFarmer($farmer)) {
+                $notification = new FarmerInquiryFollowupNotification($farmer, $record->uuid, $round->uuid);
+                app(DatabaseChannel::class)->send($farmer, $notification);
+                DB::afterCommit(function () use ($farmer, $record, $notification): void {
                     try {
-                        $farmer->notify(new FarmerInquiryFollowupNotification($farmer, $record->uuid, $round->uuid));
+                        if (app(PushEligibility::class)->forNewInquiryReply($farmer, $record->uuid)) {
+                            app(ExpoPushChannel::class)->send($farmer, $notification);
+                        }
                     } catch (\Throwable $exception) {
                         report($exception);
                     }
-                }
-            });
+                });
+            }
 
             return $record;
         });

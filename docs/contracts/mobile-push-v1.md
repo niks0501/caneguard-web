@@ -66,11 +66,15 @@ The server also removes a phone's registration when its session is signed out or
 
 ## What is pushed
 
-Push events include `follow_up_due`, `follow_up_reminder`, `field_validation_assigned`, `details_requested`, `advisory_available`, `farmer_inquiry_reply`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case or inquiry is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
+Push events include `follow_up_due`, `follow_up_reminder`, `field_validation_assigned`, `details_requested`, `advisory_available`, `farmer_inquiry_reply`, `farmer_inquiry_followup`, and, only when the user turned `update` push on, `office_review_completed` and `field_validation_assignment_changed`. A push is sent only if the user's category preference allows it, they have a registered phone, the case or inquiry is still visible to them when the push is released, and the item is still unread and not archived. Pushes that fall in quiet hours are **held and released when quiet hours end**; several held pushes become one summary. Several pushes of the same type inside a short window (30 seconds by default) become one grouped push.
 
 ### Message
 
 Lock-screen text is privacy-safe: generic wording and, for a case, its reference code, never farmer names, locations or free text.
+A single follow-up push uses `kind: single`, `event_type: farmer_inquiry_followup`, `category: advisory`, `action_id: open_inquiry`, the notification ID and original inquiry UUID.
+Its Android channel is `advisory`, priority is default, and thread is `event:farmer_inquiry_followup`.
+Grouped and quiet-hours summaries open the inbox without an inquiry locator.
+Push never contains the follow-up prompt, answer, photo or URL.
 
 | Field | Value |
 |---|---|
