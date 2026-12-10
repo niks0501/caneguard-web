@@ -30,7 +30,7 @@ beforeEach(() => {
 it("shows the farmer response after refresh without discarding the reply draft", async () => {
   const answered: api.FarmerInquiry = { ...base, lock_version: 3, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "information", prompt: "When did it start?", state: "answered", created_at: "2026-11-26T02:14:00.000Z", answered_at: "2026-11-26T03:14:00.000Z", withdrawn_at: null, answer: "Last week", missing_information: false, missing_photo: false, photo: null }] };
   const meta = { page: 1, per_page: 25, total: 1, waiting: 1 };
-  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta });
+  vi.mocked(api.listFarmerInquiries).mockResolvedValueOnce({ data: [base], meta }).mockResolvedValue({ data: [{ ...base, followup_state: "answered" }], meta });
   vi.mocked(api.getFarmerInquiry).mockResolvedValueOnce(base).mockResolvedValue(answered);
   render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
   const user = userEvent.setup({ delay: null });
@@ -39,6 +39,7 @@ it("shows the farmer response after refresh without discarding the reply draft",
   await user.type(within(dialog).getByLabelText("Note to the farmer"), "Keep this draft");
   await user.click(within(dialog).getByRole("button", { name: "Refresh request" }));
   expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
+  expect(await screen.findByText("Farmer responded", { selector: ".request-status-pill" })).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this draft");
 });
 
@@ -76,10 +77,21 @@ it("refreshes an off-list inquiry in the drawer and retains the reply draft", as
   expect(within(dialog).getByRole("button", { name: "Send reply" })).toBeEnabled();
 });
 
-it("uses the same ask key for an unchanged retry and a new key for edited text", async () => {
+it("keeps an off-list request selected after a transient detail error so it can be retried", async () => {
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [], meta: { page: 1, per_page: 25, total: 0, waiting: 0 } });
+  vi.mocked(api.getFarmerInquiry).mockRejectedValueOnce(new Error("Network unavailable")).mockResolvedValue(base);
+  render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter initialEntries={[`/farmer-requests?request=${base.uuid}`]}><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  const retry = await screen.findByRole("dialog", { name: "Request could not be loaded" });
+  await user.click(within(retry).getByRole("button", { name: "Retry" }));
+  expect(await screen.findByRole("dialog", { name: /Request from Marites/ })).toBeInTheDocument();
+});
+
+it("reconciles an uncertain ask before sending an edited draft as a new round", async () => {
   vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
   vi.mocked(api.getFarmerInquiry).mockResolvedValue(base);
-  vi.mocked(api.askForMore).mockRejectedValue(new Error("Network unavailable"));
+  const answered: api.FarmerInquiry = { ...base, lock_version: 4, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "information", prompt: "When did it start?", state: "answered", created_at: null, answered_at: null, withdrawn_at: null, answer: "Last week", missing_information: false, missing_photo: false, photo: null }] };
+  vi.mocked(api.askForMore).mockRejectedValueOnce(new Error("Network unavailable")).mockResolvedValueOnce(answered).mockResolvedValueOnce(answered);
   render(<QueryClientProvider client={new QueryClient()}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
   const user = userEvent.setup({ delay: null });
   await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
@@ -87,12 +99,16 @@ it("uses the same ask key for an unchanged retry and a new key for edited text",
   const prompt = within(dialog).getByLabelText("Prompt");
   await user.type(prompt, "When did it start?");
   await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
-  await within(dialog).findByText(/Not confirmed/);
-  await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
-  expect(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid).toBe(vi.mocked(api.askForMore).mock.calls[0][1].client_uuid);
+  await within(dialog).findByRole("button", { name: "Confirm previous ask" });
   await user.type(prompt, " Please explain.");
+  expect(within(dialog).getByRole("button", { name: "Send ask" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("button", { name: "Confirm previous ask" }));
+  expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
+  expect(prompt).toHaveValue("When did it start? Please explain.");
+  expect(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid).toBe(vi.mocked(api.askForMore).mock.calls[0][1].client_uuid);
   await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
   expect(vi.mocked(api.askForMore).mock.calls[2][1].client_uuid).not.toBe(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid);
+  expect(vi.mocked(api.askForMore).mock.calls[2][1].prompt).toBe("When did it start? Please explain.");
 });
 
 it("keeps the selected follow-up photo when Check Again arrives", async () => {

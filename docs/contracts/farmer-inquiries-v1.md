@@ -56,11 +56,13 @@ Photo URLs are private authenticated routes, not public storage URLs.
 | GET | `/api/v1/farmer-inquiries/{uuid}/followups/{round}/photo` | Authorized office photo stream. |
 | GET | `/api/v1/mobile/farmer/inquiries/{uuid}/followups/{round}/photo` | Owner photo stream. |
 
-Stable `client_uuid` keys make ask and answer retries idempotent.
-A stale office version or an answer to a withdrawn, answered or closed round returns `409`.
+Stable `client_uuid` keys make ask and answer retries idempotent after input validation and authorization.
+An accepted ask replay is recognized before the follow-up pause and office version checks; an accepted answer replay is recognized before the round-state checks.
+A stale office version or a new answer to a withdrawn, answered or closed round returns `409`.
 An accepted response changes the round, not the inquiry's v1 status; only a final reply closes the inquiry.
 Withdraw a waiting ask before sending the final reply.
-When farmer notifications are enabled, an accepted ask commits its owner-only `farmer_inquiry_followup` inbox item with the round.
+The independently controlled farmer notifications switch must be enabled when the ask is accepted to create the promised Office Updates item.
+When enabled, an accepted ask commits its owner-only `farmer_inquiry_followup` inbox item with the round; asks accepted while disabled are not backfilled.
 Optional push is queued after commit, with the existing `open_inquiry` action and no prompt or photo.
 See the [rollout runbook](../farmer-notifications-runbook.md) before enabling new asks.
 The [waiting-round fixture](fixtures/farmer-inquiry-followup-waiting.json) and [answered-round fixture](fixtures/farmer-inquiry-followup-answered.json) are Laravel responses from the same inquiry using disposable test data.

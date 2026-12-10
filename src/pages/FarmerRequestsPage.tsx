@@ -106,7 +106,10 @@ export function FarmerRequestsPage() {
   const result = query.data;
   const paused = query.isError && isFarmerRequestsPaused(query.error);
   const counts = result?.meta.counts;
-  const refresh = () => client.invalidateQueries({ queryKey: ["farmer-inquiries"] });
+  const refresh = () => Promise.all([
+    client.invalidateQueries({ queryKey: ["farmer-inquiries"] }),
+    client.invalidateQueries({ queryKey: ["farmer-inquiry", user?.uuid, params.request] }),
+  ]);
   const refreshList = async () => {
     const fresh = await query.refetch({ throwOnError: true });
     return fresh.data?.data ?? [];
@@ -303,7 +306,7 @@ export function FarmerRequestsPage() {
 /**
  * Opens the request named in `?request=`. A request already on the page opens
  * at once; any other is loaded by id, so a shared link works from any page of
- * the list. One that cannot be loaded shows a toast and drops the parameter.
+ * the list. An unavailable request closes; a transient load failure can be retried.
  */
 function RequestDialogHost({
   uuid,
@@ -323,7 +326,7 @@ function RequestDialogHost({
   const { user } = useAuth();
   const toast = useToast();
   const fetched = useQuery({ queryKey: ["farmer-inquiry", user?.uuid, uuid], queryFn: () => getFarmerInquiry(uuid), retry: false, gcTime: 0 });
-  const unavailable = fetched.isError && !fetched.data;
+  const unavailable = fetched.isError && !fetched.data && fetched.error instanceof ApiError && [403, 404].includes(fetched.error.status ?? 0);
   const handled = useRef(false);
   useEffect(() => {
     if (!unavailable || handled.current) return;
@@ -332,7 +335,9 @@ function RequestDialogHost({
     onClose();
   }, [unavailable, toast, onClose]);
   const item = fetched.data ?? (listed?.followups ? listed : undefined);
-  return item ? <RequestDialog initialItem={item} items={items} onSelectRequest={onSelectRequest} onClose={onClose} onChanged={onChanged} /> : null;
+  if (item) return <RequestDialog initialItem={item} items={items} onSelectRequest={onSelectRequest} onClose={onClose} onChanged={onChanged} />;
+  if (fetched.isError && !unavailable) return <Modal id="farmer-request-retry" title="Request could not be loaded" open onClose={onClose} footer={<Button type="button" onClick={() => void fetched.refetch()}>Retry</Button>}><p>The request could not be loaded. Try again.</p></Modal>;
+  return null;
 }
 
 const photoUrl = (photo: FarmerInquiry["photos"][number]) => `${env.apiBaseUrl.replace(/\/$/, "")}${photo.url}`;
@@ -367,11 +372,16 @@ function RequestDialog({
 }) {
   const toast = useToast();
   const [item, setItem] = useState(initialItem);
+  const [receivedItem, setReceivedItem] = useState(initialItem);
+  if (initialItem !== receivedItem) {
+    setReceivedItem(initialItem);
+    if (initialItem.lock_version >= item.lock_version) setItem(initialItem);
+  }
   const [advisoryUuid, setAdvisoryUuid] = useState("");
   const [body, setBody] = useState("");
   const [askPrompt, setAskPrompt] = useState("");
   const [askType, setAskType] = useState<"information" | "photo" | "both">("information");
-  const askAttempts = useRef(new Map<string, string>());
+  const [uncertainAsk, setUncertainAsk] = useState<{ key: string; prompt: string; requested: typeof askType; version: number } | null>(null);
   const askTypeRef = useRef(askType);
   const [comparisonId, setComparisonId] = useState("");
   const [pending, setPending] = useState(false);
@@ -431,9 +441,10 @@ function RequestDialog({
   async function retryReload() {
     setPending(true);
     await reloadRequest();
+    await onChanged().catch(() => setError("The request list could not be refreshed. Try again."));
     setPending(false);
   }
-  async function run(action: () => Promise<FarmerInquiry>, done: string, afterReply?: "next-waiting" | "close", ask = false) {
+  async function run(action: () => Promise<FarmerInquiry>, done: string, afterReply?: "next-waiting" | "close") {
     if (pending || needsRefresh) return;
     setPending(true);
     setError("");
@@ -458,14 +469,44 @@ function RequestDialog({
         setNeedsRefresh(true);
         await reloadRequest(true);
         await onChanged().catch(() => undefined);
-      } else if (failure instanceof ApiError && failure.code === "FOLLOWUPS_PAUSED") {
-        setError("New follow-ups are paused. Existing requests remain available.");
-      } else if (isFarmerRequestsPaused(failure) && (!ask || (failure instanceof ApiError && failure.code === "FEATURE_PAUSED"))) {
+      } else if (isFarmerRequestsPaused(failure)) {
         setError(FARMER_REQUESTS_PAUSED);
       } else if (failure instanceof ApiError && failure.status === 422) {
         setError(failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message);
       } else {
         setError("Not confirmed. Reload the list and check the request before trying again.");
+      }
+    } finally {
+      setPending(false);
+    }
+  }
+  async function sendAsk(retry: boolean) {
+    if (pending || needsRefresh) return;
+    const attempt = retry ? uncertainAsk : { key: crypto.randomUUID(), prompt: askPrompt.trim(), requested: askType, version: item.lock_version };
+    if (!attempt || !attempt.prompt) return;
+    setPending(true);
+    setError("");
+    try {
+      const latest = await askForMore(item.uuid, { expected_lock_version: attempt.version, client_uuid: attempt.key, requested: attempt.requested, prompt: attempt.prompt });
+      setItem(latest);
+      setUncertainAsk(null);
+      if (!retry) setAskPrompt(current => current.trim() === attempt.prompt && askTypeRef.current === attempt.requested ? "" : current);
+      toast.show({ message: retry ? "Previous ask confirmed. Review your draft before sending another." : "Ask sent." });
+      await onChanged().catch(() => setError("The request list could not be refreshed. Try again."));
+    } catch (failure) {
+      if (failure instanceof ApiError && [409, 422].includes(failure.status ?? 0)) {
+        setUncertainAsk(null);
+        if (failure.status === 409) {
+          setNeedsRefresh(true);
+          await reloadRequest(true);
+          await onChanged().catch(() => setError("The request list could not be refreshed. Try again."));
+        } else setError(failure.errors ? Object.values(failure.errors).flat().join(" ") : failure.message);
+      } else if (failure instanceof ApiError && ["FOLLOWUPS_PAUSED", "FEATURE_PAUSED"].includes(failure.code ?? "")) {
+        setUncertainAsk(null);
+        setError(failure.code === "FOLLOWUPS_PAUSED" ? "New follow-ups are paused. Existing requests remain available." : FARMER_REQUESTS_PAUSED);
+      } else {
+        setUncertainAsk(attempt);
+        setError("The previous ask was not confirmed. Confirm it before sending another.");
       }
     } finally {
       setPending(false);
@@ -615,11 +656,12 @@ function RequestDialog({
           {item.ai_hint ? <span className="badge disease-badge">AI hint · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`} · Unverified</span> : null}
         </div>
         {!replied && activeAsk ? <p>Withdraw the active ask before sending a final reply. <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => withdrawFollowup(item.uuid, activeAsk.uuid, item.lock_version), "Ask withdrawn.")}>Withdraw ask</Button></p> : null}
+        {uncertainAsk ? <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void sendAsk(true)}>Confirm previous ask</Button> : null}
         {!replied && item.status === "reviewing" && !activeAsk && item.followups_enabled ? <section aria-label="Ask for more">
           <h3>Ask for more</h3>
           <label className="settings-field"><span>Request</span><select value={askType} onChange={event => { const value = event.target.value as typeof askType; askTypeRef.current = value; setAskType(value); }}><option value="information">Information</option><option value="photo">Photo</option><option value="both">Both</option></select></label>
           <label className="settings-field"><span>Prompt</span><textarea maxLength={1000} value={askPrompt} onChange={event => setAskPrompt(event.target.value)} /></label>
-          <Button type="button" disabled={pending || needsRefresh || !askPrompt.trim()} onClick={() => { const prompt = askPrompt.trim(); const requested = askType; const fingerprint = JSON.stringify([item.uuid, prompt, requested]); if (!askAttempts.current.has(fingerprint)) askAttempts.current.set(fingerprint, crypto.randomUUID()); const key = askAttempts.current.get(fingerprint)!; void run(async () => { const result = await askForMore(item.uuid, { expected_lock_version: item.lock_version, client_uuid: key, requested, prompt }); askAttempts.current.delete(fingerprint); setAskPrompt(current => current.trim() === prompt && askTypeRef.current === requested ? "" : current); return result; }, "Ask sent.", undefined, true); }}>Send ask</Button>
+          <Button type="button" disabled={pending || needsRefresh || !!uncertainAsk || !askPrompt.trim()} onClick={() => void sendAsk(false)}>Send ask</Button>
         </section> : null}
         {!replied ? <h3>Reply to farmer</h3> : null}
         {error ? <p role="alert">{error}</p> : null}

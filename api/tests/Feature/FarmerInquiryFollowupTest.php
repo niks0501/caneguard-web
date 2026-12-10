@@ -8,6 +8,8 @@ use App\Notifications\Push\PushEligibility;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Notifications\Channels\DatabaseChannel;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -119,6 +121,36 @@ class FarmerInquiryFollowupTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.event_type', 'farmer_inquiry_followup')
             ->assertJsonPath('data.0.actions.0.id', 'open_inquiry')->assertJsonPath('data.0.actions.0.target.uuid', $inquiry->uuid);
         $this->mobile($this->token($other))->getJson('/api/v1/mobile/notifications')->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_accepted_ask_queues_one_private_owner_push_and_replay_queues_no_more(): void
+    {
+        config(['caneguard.farmer.notifications_enabled' => true, 'services.expo.enabled' => true, 'services.expo.access_token' => null, 'services.expo.burst_window_seconds' => 30]);
+        Http::preventStrayRequests();
+        Http::fake(['exp.host/*' => Http::response(['data' => [['status' => 'ok', 'id' => 'ticket']]])]);
+        $this->travelTo('2026-12-08 02:00:00');
+        $farmer = User::factory()->farmer()->create(['preferred_language' => 'en']);
+        $reviewer = User::factory()->reviewer()->create();
+        $token = $farmer->createToken('phone', ['farmer:inquiry', 'farmer:notification', 'device:write'])->plainTextToken;
+        $pushToken = 'ExpoPushToken['.Str::random(24).']';
+        $this->mobile($token)->putJson('/api/v1/mobile/devices/'.Str::uuid(), ['expo_push_token' => $pushToken, 'platform' => 'android', 'app_version' => '3.9.0'])->assertOk();
+        $inquiry = FarmerInquiry::query()->create(['user_id' => $farmer->id, 'client_uuid' => (string) Str::uuid(), 'barangay' => 'Aga', 'status' => 'reviewing']);
+        $payload = ['client_uuid' => (string) Str::uuid(), 'expected_lock_version' => 1, 'requested' => 'photo', 'prompt' => 'Show the underside of the leaf.'];
+        $url = "/api/v1/farmer-inquiries/{$inquiry->uuid}/followups";
+        $this->office($reviewer)->postJson($url, $payload)->assertOk();
+        $this->office($reviewer)->postJson($url, $payload)->assertOk();
+        $this->travel(31)->seconds();
+        $this->assertSame(0, Artisan::call('notifications:flush-pushes'));
+        Http::assertSentCount(1);
+        $messages = collect(Http::recorded())->flatMap(fn ($exchange) => $exchange[0]->data());
+        $this->assertCount(1, $messages);
+        $message = $messages->first();
+        $this->assertSame($pushToken, $message['to']);
+        $this->assertSame('farmer_inquiry_followup', $message['data']['event_type']);
+        $this->assertSame('open_inquiry', $message['data']['action_id']);
+        $this->assertSame($inquiry->uuid, $message['data']['inquiry_uuid']);
+        $this->assertStringNotContainsString('underside', json_encode($message));
+        $this->assertSame(1, $farmer->notifications()->count());
     }
 
     public function test_push_eligibility_failure_does_not_lose_owner_inbox_item(): void

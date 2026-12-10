@@ -1,6 +1,6 @@
 # Farmer notifications runbook
 
-Farmers can receive a reply to their own request (`farmer_inquiry_reply`), as well as advice (`advisory_available`) and review completion (`office_review_completed`) for cases linked to them. The feature ships off. This runbook turns it on, checks it, and turns it off. The rules are in [`contracts/farmer-case-link-v1.md`](contracts/farmer-case-link-v1.md) and [`contracts/mobile-notifications-v1.md`](contracts/mobile-notifications-v1.md#farmer-audience).
+Farmers can receive a reply (`farmer_inquiry_reply`) or follow-up ask (`farmer_inquiry_followup`) for their own request, as well as advice (`advisory_available`) and review completion (`office_review_completed`) for cases linked to them. The feature ships off. This runbook turns it on, checks it, and turns it off. The rules are in [`contracts/farmer-case-link-v1.md`](contracts/farmer-case-link-v1.md) and [`contracts/mobile-notifications-v1.md`](contracts/mobile-notifications-v1.md#farmer-audience).
 
 ## Before you turn it on
 
@@ -77,7 +77,8 @@ Publishing a farmer broadcast (`POST /api/v1/farmer-broadcasts`) also queues an 
 ## Farmer request follow-up rollout
 
 Keep `CANEGUARD_FARMER_INQUIRY_FOLLOWUPS_ENABLED=false` until the paired Web and Android changes are merged, the migration and API are deployed, participating farmers have a compatible Android build, and the product owner approves the Tagalog follow-up copy in `FarmerNotificationCopy::approvalList()`.
-Use a test farmer without a case link to verify Office Updates opens the original inquiry, a partial response returns to the same Web row, and a final reply closes it.
+Enable `CANEGUARD_FARMER_NOTIFICATIONS_ENABLED` independently before accepting asks that promise an Office Updates item; enabling it later does not backfill missed items.
+Use a test farmer without a case link to verify the follow-up item opens the original inquiry, a partial response returns to the same Web row, and a final reply closes it.
 Push is optional and separately requires Expo configuration, credentials, a worker and scheduler.
 
 To pause new asks, set only the follow-up switch to false, refresh the configuration cache, and restart workers where present.

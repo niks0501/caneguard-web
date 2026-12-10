@@ -119,8 +119,8 @@ A farmer holding the `farmer:notification` ability (granted only while the switc
 
 What a farmer is served:
 
-- Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies to their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
-- Case items are limited to `advisory_available` and `office_review_completed`. Request replies use `farmer_inquiry_reply` and require current ownership of the request.
+- Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies and follow-up asks for their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
+- Case items are limited to `advisory_available` and `office_review_completed`. Request events use `farmer_inquiry_reply` or `farmer_inquiry_followup` and require current ownership of the request.
 - Linked-case items are created after the link only. Linking an existing case sends no catch-up.
 - Farmer-safe payload: `assignment_uuid` is `null`, `actions` never target an `assignment`, and `advisory` carries only `uuid`, `title` and `content` (no `code`, `status` or `selected_at`). Never present: inspector or reviewer identity, assignment, notes, coordinates, the typed farmer name, other farmers.
 - Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Case pushes may carry the reference code; request reply pushes use generic text without the reply.

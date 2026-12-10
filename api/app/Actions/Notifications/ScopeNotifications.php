@@ -44,8 +44,8 @@ final class ScopeNotifications
     }
 
     /**
-     * A farmer sees only their own linked-case events and replies to requests
-     * they currently own. Unlinking or loss of ownership removes earlier items
+     * A farmer sees only their own linked-case events and replies or follow-up
+     * asks for requests they currently own. Loss of access removes earlier items
      * from the feed. Nothing is visible while the switch is off.
      */
     private function farmer(Builder|Relation $query, User $user): Builder|Relation
