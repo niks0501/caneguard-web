@@ -17,17 +17,17 @@
 
 When `graphify-out/graph.json` exists, use Graphify as the first source for understanding repository structure and relationships.
 
-- For codebase questions, start with `graphify query "<question>"`. Run it before source searches, not after them.
-- Use `graphify path "<A>" "<B>"` to understand relationships between components.
-- Use `graphify explain "<concept>"` for focused explanations of a component or concept.
+- For codebase questions, start with `npm run graphify -- query "<question>"`. Run it before source searches, not after them.
+- Use `npm run graphify -- path "<A>" "<B>"` to understand relationships between components.
+- Use `npm run graphify -- explain "<concept>"` for focused explanations of a component or concept.
 - Prefer these scoped commands over reading the full graph or performing broad source searches.
 - If `graphify-out/wiki/index.md` exists, use it for broad repository navigation.
 - Read `graphify-out/GRAPH_REPORT.md` only for broad architecture review or when `query`, `path`, and `explain` do not provide enough context.
 - Generated files under `graphify-out/` are ignored local artifacts and do not appear in Git status or diffs; never force-add them.
-- After modifying code, run `npm run graphify:refresh` to keep the graph current and contract-valid.
+- After modifying code, run `npm run graphify:refresh` to keep the graph current and contract-valid. See [Graphify setup](PROJECT_CHECKS.md#graphify-setup) for prerequisites.
 - Include that refresh in the completion checklist: `graphify update .` alone omits normalization and clustering. Report a failed or unavailable refresh rather than silently skipping it.
 - When the user explicitly invokes `/graphify`, follow the installed Graphify skill or instructions before doing anything else.
-- `.graphifyignore` scopes the graph to product `src`, `api` and contract docs; agent mirrors, scripts and data are excluded, so read those directly. `npm run graphify:refresh` builds without a viewer and prunes dated backups; do not keep `graphify-out/YYYY-MM-DD/` or `graph.html` in a worktree.
+- `.graphifyignore` scopes the graph to product `src`, `api` and contract docs; agent mirrors, scripts and data are excluded, so read those directly. `npm run graphify:refresh` prunes the viewer and dated backups; do not keep `graphify-out/YYYY-MM-DD/` or `graph.html` in a worktree.
 
 ## Verification
 

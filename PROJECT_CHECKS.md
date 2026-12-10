@@ -59,6 +59,21 @@ The pull-request quality gate runs `npm run check:web`, `npm run check:api`, `np
   - Before running it, generate local Graphify artifacts with `npm run graphify:refresh`; `graphify-out/` is ignored and stays local.
 - Live browser verification: see the section below; the repository defines no scripted E2E suite, so `chrome-devtools-axi` is the browser tooling.
 
+## Graphify setup
+
+The graph commands require [uv](https://docs.astral.sh/uv/getting-started/installation/) on `PATH` and an installed Python version from 3.11.5 through 3.14 that uv can find.
+The first run downloads the pinned `graphifyy` package and its dependencies from PyPI into uv's isolated tool cache; no global Graphify install or hooks are needed.
+Run these commands from the repository root:
+
+```bash
+npm run graphify:refresh
+npm run graphify:validate
+```
+
+Refresh scans and clusters locally without an external analysis service and leaves its output in the ignored `graphify-out/` directory.
+Validation checks the resulting graph and its Git freshness.
+Use `npm run graphify -- query "<question>"` to query it, or pass `path` or `explain` through the same command.
+
 ## Live browser verification
 
 Run this during validation, after the deterministic gate passes, whenever user-visible UI or a live HTTP contract changed.
