@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
@@ -22,6 +22,7 @@ const base: api.FarmerInquiry = {
 };
 
 beforeEach(() => {
+  vi.clearAllMocks();
   window.localStorage.clear();
   vi.mocked(useAuth).mockReturnValue({ user: adminAccount, status: "authenticated", reason: null, restoreSession: vi.fn(), login: vi.fn(), logout: vi.fn() });
   vi.mocked(api.listValidatedAdvisories).mockResolvedValue([]);
@@ -41,6 +42,36 @@ it("shows the farmer response after refresh without discarding the reply draft",
   expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
   expect(await screen.findByText("Farmer responded", { selector: ".request-status-pill" })).toBeInTheDocument();
   expect(within(dialog).getByLabelText("Note to the farmer")).toHaveValue("Keep this draft");
+});
+
+it.each(["refresh", "ask"] as const)("keeps the newer answer and version when an older %s completes", async operation => {
+  const answered: api.FarmerInquiry = { ...base, lock_version: 4, followups: [{ uuid: "00000000-0000-4000-8000-000000000701", round: 1, requested: "information", prompt: "When did it start?", state: "answered", created_at: null, answered_at: null, withdrawn_at: null, answer: "Last week", missing_information: false, missing_photo: false, photo: null }] };
+  let finish!: (value: api.FarmerInquiry) => void;
+  const delayed = new Promise<api.FarmerInquiry>(resolve => { finish = resolve; });
+  const client = new QueryClient();
+  vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [base], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+  vi.mocked(api.getFarmerInquiry).mockResolvedValueOnce(base).mockImplementation(() => operation === "refresh" ? delayed : Promise.resolve(base));
+  vi.mocked(api.askForMore).mockImplementationOnce(() => operation === "ask" ? delayed : Promise.resolve(answered)).mockResolvedValue(answered);
+  render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><FarmerRequestsPage /></MemoryRouter></ToastProvider></QueryClientProvider>);
+  const user = userEvent.setup({ delay: null });
+  await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
+  const dialog = await screen.findByRole("dialog", { name: /Request from Marites/ });
+  if (operation === "refresh") {
+    await user.click(within(dialog).getByRole("button", { name: "Refresh request" }));
+  } else {
+    await user.type(within(dialog).getByLabelText("Prompt"), "Show the leaf.");
+    await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
+  }
+  act(() => client.setQueryData(["farmer-inquiry", adminAccount.uuid, base.uuid], answered));
+  expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
+  await act(async () => { finish(base); await delayed; });
+  await waitFor(() => expect(within(dialog).getByRole("button", { name: "Refresh request" })).toBeEnabled());
+  expect(within(dialog).getByText("Last week")).toBeInTheDocument();
+  const prompt = within(dialog).getByLabelText("Prompt");
+  await user.clear(prompt);
+  await user.type(prompt, "Please explain.");
+  await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
+  expect(vi.mocked(api.askForMore).mock.lastCall?.[1].expected_lock_version).toBe(4);
 });
 
 it("keeps the final reply draft while showing a follow-up photo in the existing viewer", async () => {
@@ -99,10 +130,13 @@ it("reconciles an uncertain ask before sending an edited draft as a new round", 
   const prompt = within(dialog).getByLabelText("Prompt");
   await user.type(prompt, "When did it start?");
   await user.click(within(dialog).getByRole("button", { name: "Send ask" }));
-  await within(dialog).findByRole("button", { name: "Confirm previous ask" });
+  const retry = await within(dialog).findByRole("region", { name: "Original ask awaiting retry" });
   await user.type(prompt, " Please explain.");
+  expect(within(retry).getByText("Request: Information")).toBeInTheDocument();
+  expect(within(retry).getByText("When did it start?")).toBeInTheDocument();
+  expect(within(retry).getByText(/can send this original ask/)).toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "Send ask" })).toBeDisabled();
-  await user.click(within(dialog).getByRole("button", { name: "Confirm previous ask" }));
+  await user.click(within(retry).getByRole("button", { name: "Retry original ask" }));
   expect(await within(dialog).findByText("Last week")).toBeInTheDocument();
   expect(prompt).toHaveValue("When did it start? Please explain.");
   expect(vi.mocked(api.askForMore).mock.calls[1][1].client_uuid).toBe(vi.mocked(api.askForMore).mock.calls[0][1].client_uuid);

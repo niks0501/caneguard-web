@@ -373,9 +373,12 @@ function RequestDialog({
   const toast = useToast();
   const [item, setItem] = useState(initialItem);
   const [receivedItem, setReceivedItem] = useState(initialItem);
+  function publishItem(latest: FarmerInquiry) {
+    setItem(current => latest.lock_version >= current.lock_version ? latest : current);
+  }
   if (initialItem !== receivedItem) {
     setReceivedItem(initialItem);
-    if (initialItem.lock_version >= item.lock_version) setItem(initialItem);
+    publishItem(initialItem);
   }
   const [advisoryUuid, setAdvisoryUuid] = useState("");
   const [body, setBody] = useState("");
@@ -431,7 +434,7 @@ function RequestDialog({
   async function reloadRequest(changed = false) {
     try {
       const latest = await getFarmerInquiry(item.uuid);
-      setItem(latest);
+      publishItem(latest);
       setNeedsRefresh(false);
       setError(latest.status === "replied" ? "The office already sent a reply to this request." : changed ? "This request changed. Review the latest details before sending." : "");
     } catch {
@@ -449,7 +452,7 @@ function RequestDialog({
     setPending(true);
     setError("");
     try {
-      setItem(await action());
+      publishItem(await action());
       toast.show({ message: done });
       let fresh: FarmerInquiry[] | null = null;
       try {
@@ -488,7 +491,7 @@ function RequestDialog({
     setError("");
     try {
       const latest = await askForMore(item.uuid, { expected_lock_version: attempt.version, client_uuid: attempt.key, requested: attempt.requested, prompt: attempt.prompt });
-      setItem(latest);
+      publishItem(latest);
       setUncertainAsk(null);
       if (!retry) setAskPrompt(current => current.trim() === attempt.prompt && askTypeRef.current === attempt.requested ? "" : current);
       toast.show({ message: retry ? "Previous ask confirmed. Review your draft before sending another." : "Ask sent." });
@@ -506,7 +509,7 @@ function RequestDialog({
         setError(failure.code === "FOLLOWUPS_PAUSED" ? "New follow-ups are paused. Existing requests remain available." : FARMER_REQUESTS_PAUSED);
       } else {
         setUncertainAsk(attempt);
-        setError("The previous ask was not confirmed. Confirm it before sending another.");
+        setError("The previous ask was not confirmed. Retry the original ask before sending another.");
       }
     } finally {
       setPending(false);
@@ -656,7 +659,12 @@ function RequestDialog({
           {item.ai_hint ? <span className="badge disease-badge">AI hint · {hintLabels[item.ai_hint.label] ?? item.ai_hint.label}{item.ai_hint.confidence_percent === null ? "" : ` · ${item.ai_hint.confidence_percent}%`} · Unverified</span> : null}
         </div>
         {!replied && activeAsk ? <p>Withdraw the active ask before sending a final reply. <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void run(() => withdrawFollowup(item.uuid, activeAsk.uuid, item.lock_version), "Ask withdrawn.")}>Withdraw ask</Button></p> : null}
-        {uncertainAsk ? <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void sendAsk(true)}>Confirm previous ask</Button> : null}
+        {uncertainAsk ? <section aria-label="Original ask awaiting retry">
+          <p>Retrying can send this original ask if it was not received.</p>
+          <p>Request: {uncertainAsk.requested === "both" ? "Both" : uncertainAsk.requested === "photo" ? "Photo" : "Information"}</p>
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{uncertainAsk.prompt}</p>
+          <Button type="button" variant="secondary" disabled={pending || needsRefresh} onClick={() => void sendAsk(true)}>Retry original ask</Button>
+        </section> : null}
         {!replied && item.status === "reviewing" && !activeAsk && item.followups_enabled ? <section aria-label="Ask for more">
           <h3>Ask for more</h3>
           <label className="settings-field"><span>Request</span><select value={askType} onChange={event => { const value = event.target.value as typeof askType; askTypeRef.current = value; setAskType(value); }}><option value="information">Information</option><option value="photo">Photo</option><option value="both">Both</option></select></label>
