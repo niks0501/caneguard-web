@@ -57,7 +57,7 @@ The pull-request quality gate runs `npm run check:web`, `npm run check:api`, `np
 
 - local Web, SQLite API, formatting, and Graphify gate: `npm run check:all` (does not include MySQL or contract checks)
   - Before running it, generate local Graphify artifacts with `npm run graphify:refresh`; `graphify-out/` is ignored and stays local.
-- Live browser verification: see the section below; the repository defines no scripted E2E suite, so `chrome-devtools-axi` is the browser tooling.
+- Live browser verification: see the section below; the repository defines no scripted E2E suite, so `chrome-devtools-axi` is the browser tooling (see [Browser CLI setup](#browser-cli-setup)).
 
 ## Graphify setup
 
@@ -74,12 +74,21 @@ Refresh scans and clusters locally without an external analysis service and leav
 Validation checks the resulting graph and its Git freshness.
 Use `npm run graphify -- query "<question>"` to query it, or pass `path` or `explain` through the same command.
 
+## Browser CLI setup
+
+`npm run chrome-devtools-axi -- <command>` runs a pinned `chrome-devtools-axi` release through `npm exec`, so no global install is needed; a copy already on `PATH` works the same way.
+The first run downloads the package into the npm cache, and the CLI fetches its `chrome-devtools-mcp` server through `npx` when it starts a browser session.
+It needs Node 20 or newer and a Chromium-based browser.
+Unless a `CHROME_DEVTOOLS_AXI_*` variable already chooses the browser (executable path, channel, browser URL, auto-connect or MCP server URL), the script points the CLI at the Chrome, Chromium or Microsoft Edge build that `npm run measure:case-review-viewport` would find, so a Windows computer with only Edge works.
+Use `npm run -s` to drop the npm script banner, set `CHROME_DEVTOOLS_AXI_SESSION` to isolate concurrent sessions, and finish with `npm run -s chrome-devtools-axi -- stop`.
+Do not run its `setup hooks` command; it edits agent settings outside the repository.
+
 ## Live browser verification
 
 Run this during validation, after the deterministic gate passes, whenever user-visible UI or a live HTTP contract changed.
 
 1. Start the API per `README.md` with isolated `firstmate_` data, and serve the Web app with `npm run dev -- --host localhost --port <free-port> --strictPort`; keep one `localhost` origin for cookies and CSRF.
-2. Drive the changed flow with `chrome-devtools-axi` (`open`, `snapshot`, `screenshot`, `console`, `network`; check `--help` for the installed version).
+2. Drive the changed flow with `npm run -s chrome-devtools-axi -- <command>` (`open`, `snapshot`, `screenshot`, `console`, `network`; check `--help` for the installed version).
 3. For Case Review viewport, zoom, overflow, clipping, and screenshot matrix checks (`1366x768` and `1440x900` in Paper and Dark across tabs and Steps 1-3, plus responsive unlock at `1024x768`, `1280x640`, and `1440x900@200%`), run `npm run measure:case-review-viewport -- --assert-matrix` (auto-starts a local `VITE_DATA_SOURCE=mock` server on an ephemeral port using Chrome, Chromium, or Microsoft Edge via CDP, or pass `--url <url>` to measure an already-running instance and `--screenshot-dir <dir>` to capture PNGs outside the repository; run `--help` for all flags). Its pure unit tests run in `npm run test:case-review-viewport` and `npm run check:web`.
 4. Record revision, commands, and actual evidence; unavailable required evidence is inconclusive and a defect is a no-go.
 
