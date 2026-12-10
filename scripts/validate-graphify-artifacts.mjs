@@ -178,6 +178,7 @@ const requiredSourceFiles = [
   'api/routes/api.php',
   'src/App.tsx',
   'src/app/router.tsx',
+  'src/app/appRoutes.tsx',
 ];
 for (const sourceFile of requiredSourceFiles) {
   if (!hasSourceNode(nodesBySource, sourceFile)) fail(`missing required source node: ${sourceFile}`);
@@ -189,7 +190,8 @@ function linkMatches(predicate) {
 
 const realProjectConnections = [
   ['src/App.tsx imports the router', (link, target) => link.source_file === 'src/App.tsx' && link.relation === 'imports_from' && nodeSource(target) === 'src/app/router.tsx'],
-  ['the router imports the case review page', (link, target) => link.source_file === 'src/app/router.tsx' && link.relation === 'imports_from' && nodeSource(target) === 'src/pages/CaseReviewPage.tsx'],
+  ['the router imports the application routes', (link, target) => link.source_file === 'src/app/router.tsx' && link.relation === 'imports_from' && nodeSource(target) === 'src/app/appRoutes.tsx'],
+  ['the application routes import the case review page', (link, target) => link.source_file === 'src/app/appRoutes.tsx' && link.relation === 'imports_from' && nodeSource(target) === 'src/pages/CaseReviewPage.tsx'],
   ['package.json contains its dependency tree', (link, target) => link.source_file === 'package.json' && link.relation === 'contains' && target?.label === 'dependencies'],
   ['the API route table imports controllers', (link, target) => link.source_file === 'api/routes/api.php' && link.relation === 'imports' && nodeSource(target).startsWith('api/app/Http/Controllers/')],
   ['PROJECT_CONTEXT.md contains its project context', (link, target) => link.source_file === 'PROJECT_CONTEXT.md' && link.relation === 'contains' && target?.label === 'Project Context'],
