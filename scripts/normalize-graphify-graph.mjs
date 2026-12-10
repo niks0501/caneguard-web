@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -10,16 +11,12 @@ import { join } from "node:path";
  * This repository's artifact contract is stricter. `graphify-out/graph.json` is
  * a directed=false, multigraph=false simple graph, and
  * `scripts/validate-graphify-artifacts.mjs` treats any `source === target` link
- * as a malformed relationship. A refreshed graph therefore has to be normalized
- * before it can be committed.
+ * as a malformed relationship. Graphify can also keep the previous Git stamp
+ * when an update verifies that no graph inputs changed (for example after an
+ * unrelated rebase). `cluster-only` preserves that stamp.
  *
- * The normalizer is deterministic and idempotent: it drops only self-loop links
- * and rewrites the file in the exact shape Graphify writes (2-space indent,
- * ASCII-escaped, no trailing newline), so a refresh diff shows the removed
- * edges and nothing else.
- *
- * Usage: run after `graphify update .` and before `graphify cluster-only .`
- * (or use `npm run graphify:refresh`, which chains all three).
+ * Run only after a successful `graphify update .` and before reclustering.
+ * Drop self-loops and record the checkout whose inputs the update checked.
  */
 const graphPath = join(process.cwd(), "graphify-out", "graph.json");
 const graph = JSON.parse(readFileSync(graphPath, "utf8"));
@@ -34,14 +31,16 @@ const links = graph.links.filter(
 );
 const removed = graph.links.length - links.length;
 
-if (removed === 0) {
-  console.log("Graphify graph already has no self-loop links.");
-  process.exit(0);
-}
+const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+const needsStamp = graph.built_at_commit !== head;
 
-graph.links = links;
-writeFileSync(graphPath, asciiJson(graph), "utf8");
+if (removed > 0 || needsStamp) {
+  graph.links = links;
+  graph.built_at_commit = head;
+  writeFileSync(graphPath, asciiJson(graph), "utf8");
+}
 console.log(`Removed ${removed} self-loop link(s) from graphify-out/graph.json.`);
+if (needsStamp) console.log("Recorded current Git revision in graphify-out/graph.json.");
 
 /** Mirror Python's `json.dump(..., indent=2, ensure_ascii=True)`. */
 function asciiJson(value) {
