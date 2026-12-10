@@ -19,6 +19,15 @@ import { useFieldValidationMap } from "../hooks/useFieldValidation";
 import type { ReportAnalytics } from "../domain/dashboard.types";
 import { manilaDateAt, manilaMonthAt } from "../domain/reportingTime";
 import { DashboardPage } from "./DashboardPage";
+// The page loads these with lazy(). Importing them here too pays their cold load
+// (recharts, the map) while the file is collected, not inside a test's 5s budget.
+import "../components/dashboard/BarangayValidationBars";
+import "../components/dashboard/ConcernVsConditionBars";
+import "../components/dashboard/ConditionTrends";
+import "../components/dashboard/InflowComparisonBars";
+import "../components/dashboard/ReportLocationMap";
+import "../components/dashboard/TeamThroughput";
+import "../components/dashboard/WorkloadByStageBars";
 
 vi.mock("../hooks/useDashboard", async (importOriginal) => {
   const actual =
@@ -990,8 +999,8 @@ describe("DashboardPage", () => {
     } }));
     renderTrends();
 
-    // Each decision chart and the map is a separate lazy chunk, so its first
-    // paint can land after the 1s default wait on a loaded runner.
+    // Each decision chart and the map suspends separately, so its first paint
+    // can land after the 1s default wait on a loaded runner.
     const lazyChunk = { timeout: 5_000 };
 
     expect(
