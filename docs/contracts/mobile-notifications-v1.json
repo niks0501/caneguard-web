@@ -316,9 +316,10 @@
       "event_types": [
         "advisory_available",
         "office_review_completed",
-        "farmer_inquiry_reply"
+        "farmer_inquiry_reply",
+        "farmer_inquiry_followup"
       ],
-      "scope": "active report_farmers link for case events, or current ownership for inquiry replies; read live; case items created after the link only",
+      "scope": "active report_farmers link for case events, or current ownership for inquiry replies and follow-ups; read live; case items created after the link only",
       "acknowledge": "inspector_only",
       "withheld": [
         "assignment_uuid",

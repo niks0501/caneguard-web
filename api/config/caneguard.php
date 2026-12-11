@@ -106,6 +106,8 @@ return [
     */
     'farmer' => [
         'inquiries_enabled' => (bool) env('CANEGUARD_FARMER_INQUIRIES_ENABLED', true),
+        // Stop creating new asks without hiding or disabling existing rounds.
+        'followups_enabled' => (bool) env('CANEGUARD_FARMER_INQUIRY_FOLLOWUPS_ENABLED', false),
         'advisories_enabled' => (bool) env('CANEGUARD_FARMER_ADVISORIES_ENABLED', true),
         // Advice and review updates for farmers linked to a case. Ships dark: off until the farmer app is released.
         'notifications_enabled' => (bool) env('CANEGUARD_FARMER_NOTIFICATIONS_ENABLED', false),

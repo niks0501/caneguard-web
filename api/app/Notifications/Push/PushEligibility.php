@@ -10,6 +10,7 @@ use App\Models\Report;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\CaseAttentionNotification;
+use App\Notifications\FarmerInquiryFollowupNotification;
 use App\Notifications\FarmerInquiryReplyNotification;
 use App\Notifications\NotificationPreferences;
 use App\Notifications\NotificationTaxonomy;
@@ -111,7 +112,7 @@ final class PushEligibility
         if ($scoped === null) {
             return null;
         }
-        if ($eventType === FarmerInquiryReplyNotification::EVENT_TYPE) {
+        if (in_array($eventType, [FarmerInquiryReplyNotification::EVENT_TYPE, FarmerInquiryFollowupNotification::EVENT_TYPE], true)) {
             return $this->forNewInquiryReply($user, (string) ($item->data['inquiry_uuid'] ?? '')) ? $item : null;
         }
         $report = Report::query()->where('uuid', $item->data['report_uuid'] ?? '')->first();

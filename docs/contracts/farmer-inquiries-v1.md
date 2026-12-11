@@ -36,6 +36,38 @@ Accepted: JPEG, PNG or WebP, 5 MiB or less, at most 8000 px a side and 40 megapi
 | POST | `/api/v1/farmer-inquiries/{uuid}/replies` | `expected_lock_version`, then `advisory_uuid` (a **validated** advisory only; `422` for a draft, retired or archived one, the last with "This advisory was removed from the office library. Pick another one.") and/or `body` (1000). Closes the request as `replied`. A stale version or a second reply answers `409`. The advisory title and wording are frozen onto the reply as `advisory_title` and `advisory_content_snapshot`; the optional note is stored apart as `officer_note`, so a note never replaces the advisory text. |
 | GET | `/api/v1/farmer-inquiries/{uuid}/photos/{n}` | Private stream. |
 
+## Follow-up rounds
+
+`CANEGUARD_FARMER_INQUIRY_FOLLOWUPS_ENABLED` defaults to false and controls creation of new asks only.
+Existing rounds remain readable, answerable and withdrawable when it is off.
+The original status, `photos`, and `replies` are unchanged.
+
+List representations have a bounded `followup_state` (`waiting`, `answered`, `withdrawn`, or null) for the latest round.
+Detail and mutation representations have an ordered `followups` array; the office representation also has `followups_enabled`.
+Each round has `uuid`, 1-based `round`, `requested` (`information`, `photo`, or `both`), `prompt`, `state` (`waiting`, `answered`, or `withdrawn`), `created_at`, `answered_at`, `withdrawn_at`, `answer`, `missing_information`, `missing_photo`, and `photo` (null or an object with `url`, `content_type`, and `bytes`).
+Missing flags are meaningful after an answer.
+Photo URLs are private authenticated routes, not public storage URLs.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/api/v1/farmer-inquiries/{uuid}/followups` | Office: `expected_lock_version`, `client_uuid`, `requested`, `prompt` (1,000). Reviewing only; at most one waiting round. |
+| POST | `/api/v1/farmer-inquiries/{uuid}/followups/{round}/withdraw` | Office: `expected_lock_version`. Leaves the inquiry open and the round in history. |
+| POST | `/api/v1/mobile/farmer/inquiries/{uuid}/followups/{round}/answer` | Owner: multipart `client_uuid`, optional `body` (500) and optional `photo`. At least one must be present. A partial answer is accepted and missing requested items are flagged. |
+| GET | `/api/v1/farmer-inquiries/{uuid}/followups/{round}/photo` | Authorized office photo stream. |
+| GET | `/api/v1/mobile/farmer/inquiries/{uuid}/followups/{round}/photo` | Owner photo stream. |
+
+Stable `client_uuid` keys make ask and answer retries idempotent after input validation and authorization.
+An accepted ask replay is recognized before the follow-up pause and office version checks; an accepted answer replay is recognized before the round-state checks.
+A stale office version or a new answer to a withdrawn, answered or closed round returns `409`.
+An accepted response changes the round, not the inquiry's v1 status; only a final reply closes the inquiry.
+Withdraw a waiting ask before sending the final reply.
+The independently controlled farmer notifications switch must be enabled when the ask is accepted to create the promised Office Updates item.
+When enabled, an accepted ask commits its owner-only `farmer_inquiry_followup` inbox item with the round; asks accepted while disabled are not backfilled.
+Optional push is queued after commit, with the existing `open_inquiry` action and no prompt or photo.
+See the [rollout runbook](../farmer-notifications-runbook.md) before enabling new asks.
+The [waiting-round fixture](fixtures/farmer-inquiry-followup-waiting.json) and [answered-round fixture](fixtures/farmer-inquiry-followup-answered.json) are Laravel responses from the same inquiry using disposable test data.
+The answer has two original photos, an extra follow-up photo, and a missing requested information item.
+
 ## Reply payload
 
 Each entry of `replies[]`, on the office and farmer reads alike:

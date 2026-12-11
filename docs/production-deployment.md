@@ -228,3 +228,5 @@ Bucket E lists each affected sealed week with its code (for example `2026-W40`),
 
 ## Explicit exclusions
 No Android app build, Mobile integration, SRA roster provisioning, district changes, seeding, Reverb launch, or database reset. District and first-admin creation happen only through `caneguard:bootstrap` above.
+
+For the disabled-by-default farmer request follow-up rollout and rollback, see the [farmer notifications runbook](farmer-notifications-runbook.md#farmer-request-follow-up-rollout).

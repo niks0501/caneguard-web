@@ -34,6 +34,9 @@ No service-level deadline is invented for assignments without a target date.
 ## Farmer request replies
 
 A reviewer reply creates one `farmer_inquiry_reply` item for the request owner.
+An accepted follow-up ask creates one owner-only `farmer_inquiry_followup` item with the same `open_inquiry` action and the original inquiry UUID.
+Its localized copy is generic; prompt, response and photo are available only from authorized inquiry detail.
+Clients that do not recognize the event retain the item and use fallback copy and the known action when supported.
 The owner sees it while farmer notifications are enabled and the request still belongs to them.
 The feed item has category `advisory`, priority `normal`, and an `actions` entry with `id: open_inquiry` and `target: { type: inquiry, uuid: <inquiry UUID> }`.
 The item does not include the reply text; the app loads the owner's request through the farmer inquiry API.
@@ -116,8 +119,8 @@ A farmer holding the `farmer:notification` ability (granted only while the switc
 
 What a farmer is served:
 
-- Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies to their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
-- Case items are limited to `advisory_available` and `office_review_completed`. Request replies use `farmer_inquiry_reply` and require current ownership of the request.
+- Only their own items for cases the office has linked them to **right now** (see [`farmer-case-link-v1.md`](farmer-case-link-v1.md)), or replies and follow-up asks for their own farmer requests. Unlinking a case removes its items; an id the farmer can no longer see answers `404`.
+- Case items are limited to `advisory_available` and `office_review_completed`. Request events use `farmer_inquiry_reply` or `farmer_inquiry_followup` and require current ownership of the request.
 - Linked-case items are created after the link only. Linking an existing case sends no catch-up.
 - Farmer-safe payload: `assignment_uuid` is `null`, `actions` never target an `assignment`, and `advisory` carries only `uuid`, `title` and `content` (no `code`, `status` or `selected_at`). Never present: inspector or reviewer identity, assignment, notes, coordinates, the typed farmer name, other farmers.
 - Copy is chosen by `preferred_language` (`tl` or `en`), `tl` when unset. Case pushes may carry the reference code; request reply pushes use generic text without the reply.

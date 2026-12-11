@@ -41,7 +41,7 @@ class FarmerInquiryController extends Controller
         'want_to_be_sure' => 'Wants to be sure',
     ];
 
-    private const WITH = ['farmer', 'photos', 'replies.author', 'reviewer'];
+    private const WITH = ['farmer', 'photos', 'replies.author', 'reviewer', 'followups'];
 
     public function index(Request $request): JsonResponse
     {
@@ -53,7 +53,7 @@ class FarmerInquiryController extends Controller
         // Search and barangay narrow both the rows and the per-status counts; status narrows the rows only.
         $scoped = $this->scoped($input);
         $counts = (clone $scoped)->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
-        $query = (clone $scoped)->with(self::WITH);
+        $query = (clone $scoped)->with(['farmer', 'photos', 'replies.author', 'reviewer'])->withFollowupState();
         if (! empty($input['status'])) {
             $query->where('status', $input['status']);
         }
@@ -61,7 +61,7 @@ class FarmerInquiryController extends Controller
         $page = $query->paginate(25, page: $input['page'] ?? 1);
 
         return response()->json([
-            'data' => $page->getCollection()->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::office($inquiry))->all(),
+            'data' => $page->getCollection()->map(fn (FarmerInquiry $inquiry) => FarmerInquiryPresenter::office($inquiry, true))->all(),
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total(),
                 'waiting' => FarmerInquiry::query()->where('status', '!=', FarmerInquiry::STATUS_REPLIED)->count(),
                 'counts' => collect(self::STATUSES)->mapWithKeys(fn (string $status) => [$status => (int) ($counts[$status] ?? 0)])->all()],
@@ -167,6 +167,7 @@ class FarmerInquiryController extends Controller
 
         return $this->locked($request, $inquiry, $input['expected_lock_version'], function (FarmerInquiry $locked) use ($request, $input, $body) {
             abort_if($locked->status === FarmerInquiry::STATUS_REPLIED, 409, 'This request already has a reply.');
+            abort_if($locked->followups()->whereNull('answered_at')->whereNull('withdrawn_at')->exists(), 409, 'Withdraw the active ask before sending a final reply.');
             // Locked so the advisory cannot be archived or hard-deleted between the check and the reply.
             $advisory = empty($input['advisory_uuid']) ? null : $this->assertAdvisoryCanBeSent($input['advisory_uuid'], true);
             FarmerInquiryReply::query()->create([

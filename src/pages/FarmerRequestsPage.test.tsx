@@ -142,7 +142,7 @@ describe("Farmer requests", () => {
     await user.click(await screen.findByText("Marites Dalisay"));
     const dialog = await screen.findByRole("dialog");
     expect(search()).toBe(`?status=new&request=${base.uuid}`);
-    expect(api.getFarmerInquiry).not.toHaveBeenCalled();
+    expect(api.getFarmerInquiry).toHaveBeenCalledWith(base.uuid);
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(search()).toBe("?status=new");
@@ -278,6 +278,7 @@ describe("Farmer requests", () => {
     expect(api.replyToInquiry).toHaveBeenLastCalledWith(base.uuid, { expected_lock_version: 2, body: "Hello" });
   });
   it("shows a replied request read-only with the reply", async () => {
+    vi.mocked(api.getFarmerInquiry).mockResolvedValue(replied);
     renderPage();
     await userEvent.setup({ delay: null }).click(await screen.findByRole("button", { name: "Open request from Danilo Cruz" }));
     const dialog = await screen.findByRole("dialog");
@@ -333,6 +334,7 @@ describe("Farmer requests", () => {
   it("keeps the selected scan, advisory, draft and opener focus after comparing photos", async () => {
     const request = { ...base, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] };
     vi.mocked(api.listFarmerInquiries).mockResolvedValue({ data: [request], meta: { page: 1, per_page: 25, total: 1, waiting: 1 } });
+    vi.mocked(api.getFarmerInquiry).mockResolvedValue(request);
     const user = userEvent.setup({ delay: null });
     renderPage();
     await user.click(await screen.findByRole("button", { name: "Open request from Marites Dalisay" }));
@@ -369,6 +371,7 @@ describe("Farmer requests", () => {
   it("supports keyboard row open, Prev/Next stepper, photo tabs, advisory toggle and Send & next waiting", async () => {
     const user = userEvent.setup();
     const secondRow = { ...base, uuid: "00000000-0000-4000-8000-000000000102", farmer: { uuid: "00000000-0000-4000-8000-000000000202", name: "Pedro Santos" } };
+    vi.mocked(api.getFarmerInquiry).mockImplementation(async uuid => uuid === secondRow.uuid ? secondRow : { ...base, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] });
     vi.mocked(api.listFarmerInquiries).mockResolvedValue({
       data: [
         { ...base, photos: [base.photos[0], { position: 2, url: "/api/v1/farmer-inquiries/x/photos/2", content_type: "image/jpeg", bytes: 10 }] },

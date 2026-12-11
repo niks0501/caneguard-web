@@ -5,6 +5,7 @@ namespace App\Actions\Notifications;
 use App\Models\FarmerInquiry;
 use App\Models\Report;
 use App\Models\User;
+use App\Notifications\FarmerInquiryFollowupNotification;
 use App\Notifications\FarmerInquiryReplyNotification;
 use App\Notifications\FieldValidationAssignmentReassignedNotification;
 use App\Notifications\WeeklyReportReminderNotification;
@@ -43,8 +44,8 @@ final class ScopeNotifications
     }
 
     /**
-     * A farmer sees only their own linked-case events and replies to requests
-     * they currently own. Unlinking or loss of ownership removes earlier items
+     * A farmer sees only their own linked-case events and replies or follow-up
+     * asks for requests they currently own. Loss of access removes earlier items
      * from the feed. Nothing is visible while the switch is off.
      */
     private function farmer(Builder|Relation $query, User $user): Builder|Relation
@@ -61,7 +62,7 @@ final class ScopeNotifications
                     $cases->whereIn('data->event_type', FarmerCaseAccess::EVENT_TYPES)
                         ->whereIn('data->report_uuid', FarmerCaseAccess::linkedReportUuids($user));
                 })->orWhere(function (Builder $inquiries) use ($user): void {
-                    $inquiries->where('data->event_type', FarmerInquiryReplyNotification::EVENT_TYPE)
+                    $inquiries->whereIn('data->event_type', [FarmerInquiryReplyNotification::EVENT_TYPE, FarmerInquiryFollowupNotification::EVENT_TYPE])
                         ->whereIn('data->inquiry_uuid', FarmerInquiry::query()->where('user_id', $user->getKey())->select('uuid'));
                 });
             });

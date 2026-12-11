@@ -57,6 +57,19 @@ class FarmerInquiry extends Model
         return $this->hasMany(FarmerInquiryPhoto::class)->orderBy('position');
     }
 
+    public function scopeWithFollowupState($query)
+    {
+        return $query->addSelect(['followup_state' => FarmerInquiryFollowup::query()
+            ->selectRaw("CASE WHEN withdrawn_at IS NOT NULL THEN 'withdrawn' WHEN answered_at IS NOT NULL THEN 'answered' ELSE 'waiting' END")
+            ->whereColumn('farmer_inquiry_id', 'farmer_inquiries.id')->orderByDesc('id')->limit(1)]);
+    }
+
+    /** @return HasMany<FarmerInquiryFollowup, $this> */
+    public function followups(): HasMany
+    {
+        return $this->hasMany(FarmerInquiryFollowup::class)->orderBy('id');
+    }
+
     /** @return HasMany<FarmerInquiryReply, $this> */
     public function replies(): HasMany
     {

@@ -51,6 +51,7 @@ final class NotificationTaxonomy
         'advisory_available' => ['advisory', 'normal', 'read_advisory', 'case'],
         'farmer_broadcast' => ['advisory', 'normal', 'read_advisory', 'broadcast'],
         'farmer_inquiry_reply' => ['advisory', 'normal', 'open_inquiry', 'inquiry'],
+        'farmer_inquiry_followup' => ['advisory', 'normal', 'open_inquiry', 'inquiry'],
         'office_review_completed' => ['update', 'normal', 'view_result', 'case'],
         'field_validation_assignment_changed' => ['update', 'normal', 'open_assignment', 'assignment'],
         'field_validation_assignment_reassigned' => ['update', 'low', null, null],
@@ -75,6 +76,7 @@ final class NotificationTaxonomy
         'advisory_available' => ['New office advisory', '%s: office guidance is available', '%d new office advisories'],
         'farmer_broadcast' => ['New office advisory', 'Office guidance is available', '%d new office advisories'],
         'farmer_inquiry_reply' => ['Office reply', 'The office replied to your request', '%d office replies'],
+        'farmer_inquiry_followup' => ['Office question', 'The office asked about your request', '%d office questions'],
         'office_review_completed' => ['Office review complete', '%s: the office finished its review', '%d office reviews completed'],
         'field_validation_assignment_changed' => ['Field visit updated', '%s: your assigned field visit was updated', '%d field visits updated'],
     ];
