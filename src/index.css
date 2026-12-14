@@ -6589,7 +6589,7 @@ body {
    shared by the group, so no multi-colour ramp is needed. */
 .trend-multiples {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 192px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
   gap: var(--space-3);
   min-width: 0;
   max-width: 100%;
@@ -6729,19 +6729,19 @@ body {
   min-width: 0;
 }
 .dashboard-report-table__col-case {
-  width: 20%;
-}
-.dashboard-report-table__col-location {
-  width: 14%;
-}
-.dashboard-report-table__col-condition {
   width: 18%;
 }
+.dashboard-report-table__col-location {
+  width: 13%;
+}
+.dashboard-report-table__col-condition {
+  width: 26%;
+}
 .dashboard-report-table__col-area {
-  width: 11%;
+  width: 9%;
 }
 .dashboard-report-table__col-status {
-  width: 27%;
+  width: 24%;
 }
 .dashboard-report-table__col-review {
   width: 10%;
@@ -6877,6 +6877,8 @@ body {
 }
 .source-bar__fill {
   display: block;
+  /* A zero-width band must not paint through the rounded separator border. */
+  background-clip: padding-box;
   height: 14px;
   border-radius: var(--radius-sm);
 }
@@ -6887,6 +6889,7 @@ body {
 .trend-multiple__reading {
   display: flex;
   flex-direction: column;
+  gap: var(--space-1);
 }
 .trend-multiple__reading .trend-multiple__bars {
   margin-top: auto;
