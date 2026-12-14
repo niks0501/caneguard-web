@@ -12915,7 +12915,7 @@ input[type="checkbox"] {
   .pref-times { flex-direction: column; }
 }
 
-/* Farmer on this case: link panel, dialogs and undo toast. Tokens only, so light and dark both follow. */
+/* Planter & Farmer account: link panel, dialogs and undo toast. Tokens only, so light and dark both follow. */
 .farmer-case-panel { display: grid; gap: var(--space-4); min-width: 0; }
 .farmer-case-panel__typed { display: grid; gap: var(--space-1); margin: 0; }
 .farmer-case-panel__typed dt { color: var(--color-secondary-text); font-size: var(--text-body-sm); }

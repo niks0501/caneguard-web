@@ -30,7 +30,7 @@ Body:
 ```
 
 - `answers` must contain exactly the request's `fields`. A missing or extra key is `422`.
-- Each entry is `{ "value": "<1-100 characters, trimmed>" }` or `{ "unknown": true }` (the farmer doesn't know). `unknown` counts as an answer and leaves the report column empty.
+- Each entry is `{ "value": "<1-100 characters, trimmed>" }` or `{ "unknown": true }` (the planter doesn't know). `unknown` counts as an answer and leaves the report column empty.
 
 In one transaction the API writes each answered value to its report column, records one `report_audits` row per written field (reason `Supplied by reporter on office request`, actor the reporter), bumps the report's `lock_version`, and sets the request to `answered`. A field the office corrected after `requested_at` is **not** overwritten; it is listed in `ignored_fields` instead. The answer is kept on the request either way.
 
