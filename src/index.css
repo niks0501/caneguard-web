@@ -6840,6 +6840,7 @@ body {
   font-weight: 600;
 }
 .source-bars {
+  --count-width: 2ch;
   display: grid;
   grid-auto-rows: 1fr;
   gap: var(--kpi-band-gap);
