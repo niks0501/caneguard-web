@@ -94,7 +94,7 @@ export function QueueCaseCell({ row, conditionLabel = "Possible Condition" }: {
   const target = reason === "upcoming" || reason === "overdue" ? row.followUp?.dueOn : null;
   return (
     <>
-      <strong>{row.referenceCode}</strong>
+      <strong>{row.referenceCode}</strong>{" "}
       {row.priority ? <span className="queue-tag queue-tag--note">Priority</span> : null}
       {reason ? (
         <span className="table-secondary">

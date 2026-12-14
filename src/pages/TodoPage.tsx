@@ -88,7 +88,7 @@ function TodoCard({ report, queueContext, action, isNew, officeDate, onAssign }:
     <article className="needs-assessment-row">
       <div className="needs-assessment-row__identity">
         <Link className="report-link" to={routes.reportDetail(report.uuid)} state={{ reviewQueue: queueContext }}>
-          <strong>{report.referenceCode}</strong>
+          <strong>{report.referenceCode}</strong>{" "}
           {report.priority ? <span className="queue-tag queue-tag--note">Priority</span> : null}
           {isNew ? <span className="todo-new-dot" role="img" aria-label="New since your last visit" /> : null}
         </Link>
