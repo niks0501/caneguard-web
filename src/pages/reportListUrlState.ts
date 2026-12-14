@@ -18,7 +18,7 @@ const statusSchema = z.enum([
 ]);
 const queueSchema = z.enum(operationalQueueValues);
 const diseaseSchema = z.enum(["healthy", "mosaic", "rust", "smut", "rssi"]);
-const sortSchema = z.enum(["newest", "oldest", "due_soonest"]);
+const sortSchema = z.enum(["newest", "oldest", "due_soonest", "priority"]);
 const caseStateSchema = z.enum(["open", "closed"]);
 const verificationOutcomeSchema = z.enum([
   "not_determined",

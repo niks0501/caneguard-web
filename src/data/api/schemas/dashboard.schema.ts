@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { reportListItemSchema } from "./report.schema";
+import { priorityReasonSchema, reportListItemSchema } from "./report.schema";
 
 const dashboardQueueCountsSchema = z.object({
   needs_review: z.number().int().nonnegative(),
@@ -48,6 +48,12 @@ export const dashboardResponseSchema = z.object({
     }),
     queues: dashboardQueueCountsSchema.optional(),
     attention: z.object({
+      open_next: z.object({
+        report_uuid: z.string(),
+        reference_code: z.string().nullable(),
+        priority: z.boolean(),
+        priority_reason: priorityReasonSchema,
+      }).optional(),
       overdue_visits: attentionGroupSchema,
       unreviewed: attentionGroupSchema,
       unassigned: attentionGroupSchema,

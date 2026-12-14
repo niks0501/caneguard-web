@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Builder;
 class QueryReports
 {
     public function __construct(
+        private readonly OrderByOfficePriority $priority,
         private readonly ApplyReportFilters $applyReportFilters,
         private readonly ApplyOperationalQueueFilter $applyOperationalQueueFilter,
         private readonly CalibrateReportTriage $calibrateReportTriage,
@@ -40,7 +41,7 @@ class QueryReports
         }
 
         $calibration = null;
-        if (($filters['queue'] ?? null) === Report::QUEUE_NEEDS_REVIEW) {
+        if (($filters['queue'] ?? null) === Report::QUEUE_NEEDS_REVIEW && ($filters['sort'] ?? null) !== 'priority') {
             $calibration = $this->calibrateReportTriage->handle();
         }
 
@@ -66,9 +67,7 @@ class QueryReports
     }
 
     /**
-     * Operational order for a work queue. The web workspace opens on the oldest
-     * submission first, and the due view orders by the active target visit date
-     * without issuing one query per row.
+     * Only the legacy oldest-first review queue uses calibrated uncertainty.
      *
      * @param  array{enabled: bool, green_min_confidence: float|null}|null  $calibration
      */
@@ -79,6 +78,12 @@ class QueryReports
     ): void {
         if ($calibration !== null && $calibration['enabled'] && $sort === 'submitted_at') {
             $this->applyTriageSort($query, $calibration);
+
+            return;
+        }
+
+        if ($sort === 'priority') {
+            $this->priority->handle($query);
 
             return;
         }

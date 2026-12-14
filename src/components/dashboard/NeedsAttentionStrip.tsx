@@ -1,5 +1,6 @@
 import { CheckCircle2, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
+import { priorityLabel } from "../../domain/priorityLabel";
 import { routes } from "../../app/routes";
 import type { AttentionGroup, DashboardAttention } from "../../domain/dashboard.types";
 import type { OperationalQueue } from "../../domain/operationalQueue";
@@ -9,7 +10,7 @@ import { pluralDays, queueCasesHref, type QueueScope } from "./kpiModels";
 export const ATTENTION_ITEMS_SHOWN = 2;
 
 interface GroupDefinition {
-  key: keyof DashboardAttention;
+  key: Exclude<keyof DashboardAttention, "openNext">;
   title: string;
   queue: OperationalQueue;
   /** "5 days overdue" or "5 days waiting". */
@@ -110,15 +111,26 @@ export function NeedsAttentionStrip({
   attention: DashboardAttention;
   scope: QueueScope;
 }) {
-  const total =
-    attention.overdueVisits.total + attention.unreviewed.total + attention.unassigned.total;
+  const next = attention.openNext;
+  const params = new URLSearchParams({ sort: "priority", case_state: "open" });
+  if (scope.barangay) params.set("barangay", scope.barangay);
+  if (scope.workflowStatus) params.set("workflow_status", scope.workflowStatus);
+  const empty = !GROUPS.some(({ key }) => attention[key].total > 0);
   return (
     <section className="attention-strip" aria-labelledby="needs-attention-heading">
       <h2 id="needs-attention-heading" className="attention-strip__heading">
         <TriangleAlert aria-hidden="true" />
         Needs attention
       </h2>
-      {total === 0 ? (
+      {next ? (
+        <div className="attention-next">
+          <Link className="button button--secondary" to={routes.reportDetail(next.reportUuid)}>Open next</Link>
+          <strong>{next.referenceCode ?? "Case"}</strong>
+          <span>{priorityLabel(next.priority, next.reason)}</span>
+          <Link to={`${routes.reports}?${params}`}>Priority first</Link>
+        </div>
+      ) : null}
+      {empty && !next ? (
         <p className="attention-group__empty" role="status">
           <CheckCircle2 aria-hidden="true" />
           Nothing needs attention right now.

@@ -41,7 +41,7 @@ function assignmentLine(report: DiseaseReport, officeDate: string) {
   const assignment = report.fieldValidationAssignment;
   if (!assignment?.assignee) return null;
   // A visit that came back is done, so its target date is no longer "overdue".
-  const returned = report.lifecycle?.fieldValidationState === "completed" || Boolean(report.latestValidation);
+  const returned = report.lifecycle?.fieldValidationState === "completed" || Boolean(assignment.completion);
   const late = returned ? 0 : daysOverdue(assignment.targetVisitDate, officeDate);
   const when = assignment.targetVisitDate ? `visit by ${formatCalendarDate(assignment.targetVisitDate)}` : "visit not scheduled";
   const lateText = late > 0 ? ` · ${late} ${late === 1 ? "day" : "days"} overdue` : "";
@@ -89,6 +89,7 @@ function TodoCard({ report, queueContext, action, isNew, officeDate, onAssign }:
       <div className="needs-assessment-row__identity">
         <Link className="report-link" to={routes.reportDetail(report.uuid)} state={{ reviewQueue: queueContext }}>
           <strong>{report.referenceCode}</strong>
+          {report.priority ? <span className="queue-tag queue-tag--note">Priority</span> : null}
           {isNew ? <span className="todo-new-dot" role="img" aria-label="New since your last visit" /> : null}
         </Link>
         <span>{report.farmReference ?? report.barangay}</span>

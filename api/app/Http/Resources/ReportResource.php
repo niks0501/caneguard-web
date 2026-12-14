@@ -311,9 +311,10 @@ class ReportResource extends JsonResource
                     'consult_reviewed_at' => $consult->consult_reviewed_at?->utc()->toISOString(),
                 ])->values(),
             ),
+            'priority' => $this->priority_at === null ? null : $this->currentPriority(),
             'audit' => [
                 'metadata_corrections' => $this->audits
-                    ->filter(fn (ReportAudit $audit): bool => $audit->field !== Report::AUDIT_FIELD_CANONICAL_REPORT)
+                    ->filter(fn (ReportAudit $audit): bool => ! in_array($audit->field, [Report::AUDIT_FIELD_CANONICAL_REPORT, Report::AUDIT_FIELD_PRIORITY], true))
                     ->map(fn (ReportAudit $audit) => [
                         'id' => $audit->getKey(),
                         'field' => $audit->field,
@@ -523,5 +524,16 @@ class ReportResource extends JsonResource
             'link_blocked_reason' => app(GuardDuplicateLinkLifecycle::class)
                 ->blockedReason($this->resource),
         ];
+    }
+
+    private function currentPriority(): ?array
+    {
+        $mark = $this->audits->firstWhere('field', Report::AUDIT_FIELD_PRIORITY);
+
+        return $mark ? [
+            'actor' => $mark->actor?->name ?? 'Authorized reviewer',
+            'marked_at' => $mark->created_at->utc()->toISOString(),
+            'reason' => $mark->reason,
+        ] : null;
     }
 }

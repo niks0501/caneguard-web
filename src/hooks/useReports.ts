@@ -6,6 +6,7 @@ import type {
   AdvisoryInput,
   AdvisoryUpdateInput,
   DetailRequestInput,
+  PriorityInput,
   DiseaseReport,
   FarmerSearchInput,
   ReportFilters,
@@ -192,6 +193,10 @@ export function useSetPossibleMatchDismissed(reportId: string) {
       reportsRepository.setPossibleMatchDismissed(reportId, candidateId, dismissed),
     onSuccess: () => invalidateReportDependentQueries(queryClient, { reportId }),
   });
+}
+
+export function useUpdatePriority(reportId: string) {
+  return useReportMutation<PriorityInput>(reportId, (input) => reportsRepository.updatePriority(reportId, input));
 }
 
 export function useUpdateReportReview(reportId: string) {

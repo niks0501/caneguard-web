@@ -14,6 +14,7 @@ import type {
   AdvisoryInput,
   AdvisoryUpdateInput,
   DetailRequestInput,
+  PriorityInput,
   DiseaseReport,
   FieldValidationAssignment,
   FarmerCandidate,
@@ -72,6 +73,7 @@ const sortValues = {
   newest: "-submitted_at",
   oldest: "submitted_at",
   due_soonest: "due_soonest",
+  priority: "priority",
 } as const;
 
 const openCaseResponseSchema = z.object({
@@ -271,6 +273,14 @@ export class ApiReportsRepository implements ReportsRepository {
     const url = `/api/v1/reports/${encodeURIComponent(reportId)}/possible-matches/${encodeURIComponent(candidateId)}/dismiss`;
     if (dismissed) await this.client.post(url);
     else await this.client.delete(url);
+  }
+
+  async updatePriority(reportId: string, input: PriorityInput): Promise<DiseaseReport> {
+    const response = await this.client.patch(
+      `/api/v1/reports/${encodeURIComponent(reportId)}/priority`,
+      { priority: input.priority, reason: input.reason, expected_version: input.expectedVersion },
+    );
+    return mapReportDetail(reportDetailResponseSchema.parse(response.data).data);
   }
 
   async updateReview(

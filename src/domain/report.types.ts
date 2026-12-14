@@ -391,7 +391,8 @@ export type CaseHistoryEntryType =
   | "aerial"
   | "detail_request"
   | "farmer_link"
-  | "duplicate_link";
+  | "duplicate_link"
+  | "priority";
 
 export const DETAIL_REQUEST_FIELDS = ["sugarcane_variety", "crop_age", "cane_class"] as const;
 export type DetailRequestField = (typeof DETAIL_REQUEST_FIELDS)[number];
@@ -456,6 +457,10 @@ export interface DiseaseReport {
   observedAt?: string;
   submittedAt: string;
   firstReviewedAt?: string;
+  priority?: boolean;
+  priorityHistory?: ReportCaseHistoryEntry[];
+  priorityReason?: PriorityReason;
+  priorityMark?: { actor: string; markedAt: string; reason: string };
   /** Ratified explicit scheduled-revisit flag driving the Follow-Up state. */
   scheduledRevisit?: boolean;
   finalLatitude?: number;
@@ -609,7 +614,13 @@ export interface ReportAudit {
   reason: string;
 }
 
-export type ReportSort = "newest" | "oldest" | "due_soonest";
+export type ReportSort = "newest" | "oldest" | "due_soonest" | "priority";
+export type PriorityReason = "overdue" | "today" | "submitted" | "returned" | "upcoming" | "undated";
+export interface PriorityInput {
+  priority: boolean;
+  reason: string;
+  expectedVersion: number;
+}
 
 export interface ReportFilters {
   queue?: OperationalQueue;

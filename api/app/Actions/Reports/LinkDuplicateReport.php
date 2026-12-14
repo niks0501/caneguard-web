@@ -89,6 +89,7 @@ class LinkDuplicateReport
             }
 
             $timestamp = now()->utc();
+            ChangeReportPriority::record($lockedDuplicate, $actor, false, 'Linked as a duplicate.');
             $linkUpdate = ['canonical_report_id' => $canonical->getKey()];
             if (! $closeDuplicate) {
                 $lockedDuplicate->update($linkUpdate + [

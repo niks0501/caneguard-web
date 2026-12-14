@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Actions\Notifications\CreateLifecycleNotifications;
 use App\Actions\Reports\BuildReportCaseHistory;
+use App\Actions\Reports\ChangeReportPriority;
 use App\Actions\Reports\RecordReportReviewEvent;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ReviewReportRequest;
@@ -242,6 +243,10 @@ class ReviewReportController extends Controller
                 $request->user()->getKey(),
                 $reviewUpdate['reviewed_at'],
             );
+
+            if (($reviewUpdate['case_state'] ?? null) === Report::CASE_STATE_CLOSED) {
+                ChangeReportPriority::record($locked, $request->user(), false, 'Case closed.');
+            }
 
             // The new round is inserted below, after this write. Reopening
             // must not reconcile field_validation_state against the old,

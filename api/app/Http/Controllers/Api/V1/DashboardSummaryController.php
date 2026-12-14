@@ -6,6 +6,7 @@ use App\Actions\Reports\ApplyOperationalQueueFilter;
 use App\Actions\Reports\ApplyReportFilters;
 use App\Actions\Reports\BuildMonthlyReportSummary;
 use App\Actions\Reports\CalibrateReportTriage;
+use App\Actions\Reports\OrderByOfficePriority;
 use App\Actions\Reports\ResolveDashboardTargets;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\DashboardSummaryRequest;
@@ -32,6 +33,7 @@ class DashboardSummaryController extends Controller
         CalibrateReportTriage $calibrateReportTriage,
         ApplyReportFilters $applyReportFilters,
         ResolveDashboardTargets $resolveDashboardTargets,
+        OrderByOfficePriority $priority,
     ): JsonResponse {
         $validated = $request->validated();
         $requested = array_values(array_filter(array_map(
@@ -110,6 +112,17 @@ class DashboardSummaryController extends Controller
 
         if (in_array('attention', $include, true)) {
             $data['attention'] = $this->attention($queueQuery);
+            $open = Report::query()->visibleTo($request->user())->whereNull('canonical_report_id')
+                ->where('case_state', Report::CASE_STATE_OPEN);
+            $next = $priority->handle($applyReportFilters->handle($open, $queueFilters))->first();
+            if ($next && ($next->priority_at !== null || in_array($next->priority_reason, ['overdue', 'today', 'submitted', 'returned'], true))) {
+                $data['attention']['open_next'] = [
+                    'report_uuid' => $next->uuid,
+                    'reference_code' => $next->reference_code,
+                    'priority' => $next->priority_at !== null,
+                    'priority_reason' => $next->priority_reason,
+                ];
+            }
             $data['targets'] = $resolveDashboardTargets->handle();
         }
 

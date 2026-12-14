@@ -38,7 +38,10 @@ type NextAction = "field" | "support" | "close";
 
 /** What a reopen asked for from outside the form came to; null while another save is still running. */
 export type ReopenOutcome = { saved: boolean; message: string } | null;
-export type ReviewDecisionHandle = { reopen: () => Promise<ReopenOutcome> };
+export type ReviewDecisionHandle = {
+  reopen: () => Promise<ReopenOutcome>;
+  prioritySaved: (from: number, to: number) => void;
+};
 
 const reopenFailed = "The case could not be reopened. Nothing was saved.";
 const reopenStale = "This case changed since you opened it. Nothing was saved. Reload the page, then reopen it.";
@@ -490,7 +493,11 @@ export function ReviewDecisionForm({ ref, report, onRefresh, locked = false, onM
   };
 
   // The Resolved banner at the top of the page reopens through this same save.
-  useImperativeHandle(ref, () => ({ reopen: reopenCase }));
+  useImperativeHandle(ref, () => ({
+    reopen: reopenCase,
+    // Only our own priority-only write can advance a dirty draft without reconciliation.
+    prioritySaved: (from, to) => setExpectedVersion((version) => version === from ? to : version),
+  }));
 
   useEffect(() => {
     if (!conflict || !conflictLatest || conflictLoading || conflictError) return;

@@ -18,7 +18,8 @@ import {
 } from "../api/mappers/lifecycle.mapper";
 import { filterMockOperationalQueue, isCanonicalWorkReport } from "./mockOperationalQueues";
 import { AI_CONDITIONS, buildMockTrends } from "./mockConditionTrends";
-import { mockReports } from "./mockReports";
+import { mockReportStore as mockReports } from "./mockReportStore";
+import { mockPriorityOrder, mockPriorityReason } from "./mockPriority";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -121,6 +122,8 @@ export class MockDashboardRepository implements DashboardRepository {
     const queueScope = canonicalReports.filter((report) =>
       (!filters?.barangay || report.barangay === filters.barangay)
       && (!filters?.workflowStatus || deriveWorkflowStatus(report) === filters.workflowStatus));
+    const next = [...queueScope].sort(mockPriorityOrder(today))[0];
+    const reason = next && mockPriorityReason(next, today);
     const recentScope = queueScope.filter((report) => {
       const date = reportDate(report);
       return (!filters?.dateFrom || date >= filters.dateFrom)
@@ -137,6 +140,9 @@ export class MockDashboardRepository implements DashboardRepository {
       counts,
       queues,
       attention: {
+        openNext: reason && (next.priority || (reason !== "upcoming" && reason !== "undated"))
+          ? { reportUuid: next.uuid, referenceCode: next.referenceCode, priority: Boolean(next.priority), reason }
+          : undefined,
         overdueVisits: attentionGroup(
           filterMockOperationalQueue(queueScope, "follow_up_due", today),
           (report) => {
@@ -155,7 +161,9 @@ export class MockDashboardRepository implements DashboardRepository {
         reviewDaysConfigured: false,
         unassignedDays: null,
       },
-      recentReports: recentScope.slice(0, options?.recentLimit ?? 10),
+      recentReports: recentScope.slice(0, options?.recentLimit ?? 10).map((report) => ({
+        ...report, priorityHistory: undefined, priorityMark: undefined,
+      })),
     };
   }
 

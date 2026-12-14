@@ -25,6 +25,22 @@ Round numbers are never reused or renumbered, so a withdrawn round leaves a gap 
 
 Each review decision freezes the advisory wording it sent on its `report_review_events` row (`advisory_id`, `advisory_title_snapshot`, `advisory_content_snapshot`). A later advisory never rewrites an earlier round's context; `reports.advisory_*` keeps only the latest.
 
+## Office priority and visit order
+
+`PATCH /api/v1/reports/{report}/priority` accepts `priority` (boolean), `reason` (1–300 nonblank characters) and `expected_version`. The existing Web review policy applies. Only open original cases qualify. A different review claim returns 423; a stale version returns 409. A change saves one version and one attributed Priority history entry together. Repeating the current state at the current version is a no-op.
+
+The office detail response includes `priority` (null or `actor`, `marked_at`, `reason`). This is not a review: review clocks, pending answers, evidence, dispatch and notifications are unchanged. The mark survives assignment, rescheduling and return. Closing or linking as a duplicate clears it with history; reopening or unlinking does not restore it.
+
+Cases and CSV accept `sort=priority`. Within the filtered open cases, marked cases precede all unmarked cases. Within each group:
+
+1. Active overdue visits by earliest target, then visits due today (Manila calendar).
+2. Office work by oldest unreviewed visit receipt or, without one, submission time. This includes Needs Review, waiting for an inspector and unassigned visits.
+3. Upcoming visits by target, then undated cases.
+
+Ties use oldest submission then report ID. Included closed cases follow, newest first. List rows expose a boolean `priority` and, for this sort, an operational `priority_reason`, never the private explanation. Dashboard `attention.open_next` suggests the first scoped open case only if marked, overdue, due today or awaiting office action. It ignores the recent-reports date range. Direct Cases navigation still uses newest first.
+
+This is a CaneGuard scheduling proposal, not an SRA severity rule. Neither field measurements nor model output sets priority. Deploy the nullable column and compatible history readers before enabling writes. For rollback, retire the write and sort controls together and keep the column and audit records.
+
 ## Schedule a follow-up with the decision
 
 `PATCH /api/v1/reports/{report}/review` (existing). Additive body field:

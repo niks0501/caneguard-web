@@ -522,7 +522,7 @@ export const farmerUnlinkResponseSchema = z.object({
 
 export const reportCaseHistoryEntrySchema = z.object({
   id: z.string(),
-  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link", "duplicate_link"]),
+  type: z.enum(["review", "field_validation", "referral", "correction", "aerial", "detail_request", "farmer_link", "duplicate_link", "priority"]),
   type_label: z.string(),
   timestamp: z.iso.datetime({ offset: true }),
   actor: z.string(),
@@ -565,7 +565,11 @@ const listDetailRequestSchema = z.object({
   answered_at: z.iso.datetime({ offset: true }).nullable(),
 });
 
+export const priorityReasonSchema = z.enum(["overdue", "today", "submitted", "returned", "upcoming", "undated"]);
+
 export const reportListItemSchema = z.object({
+  priority: z.boolean().optional(),
+  priority_reason: priorityReasonSchema.nullish(),
   uuid: z.string(),
   reference_code: z.string(),
   reporter: reporterSchema.pick({ uuid: true, name: true, role: true }),
@@ -640,6 +644,7 @@ export const reportListResponseSchema = z.object({
 });
 
 export const reportDetailSchema = z.object({
+  priority: z.object({ actor: z.string(), marked_at: z.string(), reason: z.string() }).nullish(),
   identity: z.object({
     uuid: z.string(),
     reference_code: z.string(),

@@ -47,6 +47,7 @@ final class ExportReports
     ];
 
     public function __construct(
+        private readonly OrderByOfficePriority $priority,
         private readonly ApplyReportFilters $applyReportFilters,
         private readonly ApplyOperationalQueueFilter $applyOperationalQueueFilter,
     ) {}
@@ -91,6 +92,12 @@ final class ExportReports
 
     private function applySort(Builder $query, string $sort): void
     {
+        if ($sort === 'priority') {
+            $this->priority->handle($query);
+
+            return;
+        }
+
         if ($sort === 'due_soonest') {
             $query
                 ->leftJoinSub(

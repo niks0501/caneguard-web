@@ -25,6 +25,7 @@ class ListReportsRequest extends ApiFormRequest
                     '-submitted_at',
                     'submitted_at',
                     'due_soonest',
+                    'priority',
                 ]),
             ],
         ];

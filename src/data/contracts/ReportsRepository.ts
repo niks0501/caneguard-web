@@ -8,6 +8,7 @@ import type {
   AdvisoryInput,
   AdvisoryUpdateInput,
   DetailRequestInput,
+  PriorityInput,
   FarmerCandidate,
   FarmerLinkResult,
   FarmerSearchInput,
@@ -52,6 +53,7 @@ export interface ReportsRepository {
   releaseReview(reportId: string, note?: string): Promise<void>;
   getPossibleRecentMatches(reportId: string): Promise<PossibleRecentMatches>;
   setPossibleMatchDismissed(reportId: string, candidateId: string, dismissed: boolean): Promise<void>;
+  updatePriority(reportId: string, input: PriorityInput): Promise<DiseaseReport>;
   updateReview(
     reportId: string,
     input: ReportReviewInput,
