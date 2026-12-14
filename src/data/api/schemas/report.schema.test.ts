@@ -22,6 +22,19 @@ describe("report API schemas", () => {
     ).toBe(reportDetailDto.identity.uuid);
   });
 
+  it.each(["farmer_linked", "farmer_unlinked"])(
+    "accepts %s as a Farmer account history event but not an office decision",
+    (action) => {
+      const event = { id: 1, action_taken: action, created_at: reportDetailDto.updated_at };
+      const data = { ...reportDetailDto, review_events: [event] };
+
+      expect(reportDetailResponseSchema.parse({ data }).data.review_events).toEqual([event]);
+      expect(reportDetailResponseSchema.safeParse({
+        data: { ...data, review: { ...data.review, action_taken: action } },
+      }).success).toBe(false);
+    },
+  );
+
   it("requires a case to carry the boundary its inspector attached", () => {
     const withoutAttachment: Record<string, unknown> = { ...reportDetailDto };
     delete withoutAttachment.inspector_attachment;

@@ -547,7 +547,7 @@ export const reportCaseHistorySchema = z.object({
 export const reportReviewEventSchema = z.object({
   id: z.number().int().positive(),
   actor: userSchema.pick({ uuid: true, name: true }).nullable().optional(),
-  action_taken: actionTakenSchema.nullable().optional(),
+  action_taken: z.enum([...actionTakenSchema.options, "farmer_linked", "farmer_unlinked"]).nullish(),
   authority_classified_condition: authorityClassifiedConditionSchema.nullable().optional(),
   verification_outcome: verificationOutcomeSchema.nullable().optional(),
   notes: z.string().nullable().optional(),
