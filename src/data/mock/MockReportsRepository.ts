@@ -9,6 +9,7 @@ import type {
   AdvisoryInput,
   AdvisoryUpdateInput,
   DetailRequestInput,
+  PriorityInput,
   DiseaseReport,
   FieldValidationAssignment,
   FarmerCandidate,
@@ -38,6 +39,7 @@ import {
 } from "../api/mappers/lifecycle.mapper";
 import { duplicateLinkBlockedReason } from "../../domain/duplicateLink";
 import { isCanonicalWorkReport, isInOperationalQueue } from "./mockOperationalQueues";
+import { mockPriorityOrder, mockPriorityReason } from "./mockPriority";
 import { cloneMockReport, mockReportStore } from "./mockReportStore";
 
 const exportHeaders = [
@@ -283,6 +285,8 @@ export class MockReportsRepository implements ReportsRepository {
             report.submittedByName,
             predictedDiseaseLabel(report.predictedDisease),
           ].some((value) => value.toLowerCase().includes(search));
+        const state = report.lifecycle ?? legacyLifecycleForReviewStatus(report.reviewStatus);
+        if (filters?.caseState && filters.caseState !== "all" && filters.caseState !== state.caseState) return false;
         const matchesStatus =
           !filters?.status ||
           filters.status === "all" ||
@@ -335,7 +339,7 @@ export class MockReportsRepository implements ReportsRepository {
           matchesDateTo
         );
       })
-      .sort((first, second) => {
+      .sort(filters?.sort === "priority" ? mockPriorityOrder(today) : (first, second) => {
         if (filters?.sort === "due_soonest") {
           const firstDue = first.fieldValidationAssignment?.targetVisitDate
             ?? first.followUp?.dueOn
@@ -360,7 +364,11 @@ export class MockReportsRepository implements ReportsRepository {
     const page = filters?.page ?? 1;
     const lastPage = Math.max(1, Math.ceil(filtered.length / perPage));
     const start = (page - 1) * perPage;
-    const reports = filtered.slice(start, start + perPage).map(cloneMockReport);
+    const reports = filtered.slice(start, start + perPage).map((report) => ({
+      ...cloneMockReport(report),
+      priorityHistory: undefined, priorityMark: undefined,
+      priorityReason: filters?.sort === "priority" ? mockPriorityReason(report, today) : undefined,
+    }));
 
     return {
       reports,
@@ -500,6 +508,38 @@ export class MockReportsRepository implements ReportsRepository {
     try { localStorage.setItem("caneguard.mock.dismissed-pairs", JSON.stringify([...this.dismissedPairs])); } catch { /* Storage may be unavailable. */ }
   }
 
+  async updatePriority(reportId: string, input: PriorityInput): Promise<DiseaseReport> {
+    const index = this.reports.findIndex((report) => report.uuid === reportId);
+    const current = this.reports[index];
+    if (!current) throw new ApiError("Case not found.", { status: 404 });
+    if (current.reviewClaim && !current.reviewClaim.heldByMe) throw new ApiError("Claimed.", { status: 423 });
+    if ((current.reviewVersion ?? 0) !== input.expectedVersion) throw new ApiError("Case changed.", { status: 409 });
+    const lifecycle = current.lifecycle ?? legacyLifecycleForReviewStatus(current.reviewStatus);
+    if (!input.reason.trim() || input.reason.length > 300 || lifecycle.caseState !== "open" || !isCanonicalWorkReport(current)) {
+      throw new ApiError("Cannot update priority.", { status: 422 });
+    }
+    if (Boolean(current.priority) === input.priority) return cloneMockReport(current);
+    this.reports[index] = {
+      ...this.withPriority(current, input.priority, input.reason.trim()),
+      reviewVersion: input.expectedVersion + 1,
+    };
+    return cloneMockReport(this.reports[index]);
+  }
+
+  private withPriority(report: DiseaseReport, priority: boolean, reason: string): DiseaseReport {
+    if (Boolean(report.priority) === priority) return report;
+    const at = new Date().toISOString();
+    const actor = "Maria Santos";
+    const entry = {
+      id: `priority-${report.reviewVersion ?? 0}`, type: "priority" as const, typeLabel: "Priority",
+      timestamp: at, actor, fields: [{ label: "Change", value: priority ? "Marked priority" : "Cleared priority" }], notes: reason,
+    };
+    return {
+      ...report, priority, priorityMark: priority ? { actor, markedAt: at, reason } : undefined,
+      priorityHistory: [entry, ...(report.priorityHistory ?? [])],
+    };
+  }
+
   async updateReview(
     reportId: string,
     input: ReportReviewInput,
@@ -586,7 +626,7 @@ export class MockReportsRepository implements ReportsRepository {
       createdAt: now,
     };
     const updated: DiseaseReport = {
-      ...current,
+      ...(nextLifecycle.caseState === "closed" ? this.withPriority(current, false, "Case closed.") : current),
       reviewStatus: input.status ?? legacyReviewStatusForLifecycle(nextLifecycle),
       reviewNotes:
         input.notes === undefined
@@ -656,7 +696,7 @@ export class MockReportsRepository implements ReportsRepository {
       ? { ...currentLifecycle, caseState: "closed" as const }
       : currentLifecycle;
     const updated: DiseaseReport = {
-      ...current,
+      ...this.withPriority(current, false, "Linked as a duplicate."),
       ...(input.closeDuplicate
         ? {
             lifecycle: nextLifecycle,

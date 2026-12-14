@@ -1,5 +1,6 @@
 import { CalendarClock, CircleCheckBig, Eye, Footprints, Inbox, type LucideIcon } from "lucide-react";
 import { Link } from "react-router";
+import { priorityLabel } from "../../domain/priorityLabel";
 import { routes } from "../../app/routes";
 import { detailRequestChipLabel } from "../../domain/detailRequests";
 import { authorityClassifiedConditionLabels, followUpOutcomeLabels } from "../../domain/report.metadata";
@@ -9,6 +10,7 @@ import type {
   DiseaseKey,
   LatestValidationSummary,
   MeasurementProvenance,
+  PriorityReason,
   ReportLifecycle,
   ReportMachineFacts,
 } from "../../domain/report.types";
@@ -21,7 +23,7 @@ import {
   type WorkflowStatus,
   type WorkflowStatusInput,
 } from "../../domain/workflowStatus";
-import { formatMeasuredArea } from "../../lib/formatters";
+import { formatCalendarDate, formatDate, formatMeasuredArea } from "../../lib/formatters";
 import { DiseaseBadge } from "./ReportBadges";
 
 /**
@@ -34,6 +36,8 @@ import { DiseaseBadge } from "./ReportBadges";
 export interface QueueRowView {
   uuid: string;
   referenceCode: string;
+  priority?: boolean;
+  priorityReason?: PriorityReason;
   barangay: string;
   municipality?: string | null;
   province?: string | null;
@@ -51,7 +55,8 @@ export interface QueueRowView {
   scheduledRevisit?: boolean | null;
   latestValidation?: LatestValidationSummary | null;
   detailRequestFlag?: DetailRequestFlag;
-  followUp?: WorkflowStatusInput["followUp"];
+  submittedAt?: string;
+  followUp?: (WorkflowStatusInput["followUp"] & { overdue?: boolean; dueOn?: string | null; receivedAt?: string | null }) | null;
 }
 
 /**
@@ -84,9 +89,19 @@ export function QueueCaseCell({ row, conditionLabel = "Possible Condition" }: {
   conditionLabel?: string;
 }) {
   const cautions = queueCautions(row, conditionLabel);
+  const reason = row.priorityReason ?? (row.priority && row.followUp?.overdue ? "overdue" : undefined);
+  const waitingSince = reason === "returned" ? row.followUp?.receivedAt : reason === "submitted" ? row.submittedAt : null;
+  const target = reason === "upcoming" || reason === "overdue" ? row.followUp?.dueOn : null;
   return (
     <>
-      <strong>{row.referenceCode}</strong>
+      <strong>{row.referenceCode}</strong>{" "}
+      {row.priority ? <span className="queue-tag queue-tag--note">Priority</span> : null}
+      {reason ? (
+        <span className="table-secondary">
+          {priorityLabel(false, reason)}
+          {waitingSince ? ` · ${formatDate(waitingSince)}` : target ? ` · ${formatCalendarDate(target)}` : null}
+        </span>
+      ) : null}
       <span className="table-secondary">
         {row.farmReference?.trim() ? row.farmReference : "No farm reference"}
       </span>

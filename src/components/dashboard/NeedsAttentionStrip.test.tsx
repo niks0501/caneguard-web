@@ -55,6 +55,25 @@ describe("NeedsAttentionStrip", () => {
     );
   });
 
+  it("opens the scoped reviewer priority even when all three work queues are empty", () => {
+    const empty = { total: 0, oldestDays: null, items: [] };
+    const next = item(2, 0);
+    renderStrip({
+      overdueVisits: empty, unreviewed: empty, unassigned: empty,
+      openNext: { ...next, priority: true, reason: "upcoming" },
+    }, { barangay: "Aga", workflowStatus: "field_validation" });
+
+    expect(screen.getByRole("link", { name: "Open next" })).toHaveAttribute("href", `/reports/${next.reportUuid}`);
+    expect(screen.getByText(next.referenceCode)).toBeInTheDocument();
+    expect(screen.getByText("Reviewer priority")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Priority first" })).toHaveAttribute(
+      "href", "/reports?sort=priority&case_state=open&barangay=Aga&workflow_status=field_validation",
+    );
+    expect(screen.getByText("No visits past their target date")).toBeInTheDocument();
+    expect(screen.getByText("No reports waiting for review")).toBeInTheDocument();
+    expect(screen.getByText("No reports waiting for an inspector")).toBeInTheDocument();
+  });
+
   it("says plainly when a group is empty and when nothing needs attention", () => {
     renderStrip(attention);
     expect(screen.getByText("No reports waiting for an inspector")).toBeInTheDocument();

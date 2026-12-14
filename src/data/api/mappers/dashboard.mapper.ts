@@ -166,6 +166,12 @@ export function mapDashboard(dto: DashboardResponseDto): DashboardSummary {
     totalSubmitted: counts.total_submitted,
     attention: dto.data.attention
       ? {
+          openNext: dto.data.attention.open_next ? {
+            reportUuid: dto.data.attention.open_next.report_uuid,
+            referenceCode: dto.data.attention.open_next.reference_code,
+            priority: dto.data.attention.open_next.priority,
+            reason: dto.data.attention.open_next.priority_reason,
+          } : undefined,
           overdueVisits: mapAttentionGroup(dto.data.attention.overdue_visits),
           unreviewed: mapAttentionGroup(dto.data.attention.unreviewed),
           unassigned: mapAttentionGroup(dto.data.attention.unassigned),

@@ -513,6 +513,7 @@ export function SubmittedReportsPage() {
               }
             >
               <option value="due_soonest">Due soonest</option>
+              <option value="priority">Priority first</option>
               <option value="oldest">Oldest submitted first</option>
               <option value="newest">Newest submitted first</option>
             </SelectFilter>

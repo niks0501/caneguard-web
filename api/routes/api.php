@@ -268,6 +268,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'access.identity', 'verified'])
         Route::put('/reports/{report}/harvest-outcome', [ReportHarvestOutcomeController::class, 'update'])
             ->middleware('throttle:30,1')
             ->name('api.v1.reports.harvest-outcome.update');
+        Route::patch('/reports/{report}/priority', [ReportController::class, 'priority']);
         Route::patch('/reports/{report}/review', ReviewReportController::class);
         Route::patch('/reports/{report}/validation-rounds/{assignment}', [ValidationRoundController::class, 'update'])
             ->name('api.v1.reports.validation-rounds.update');

@@ -61,6 +61,8 @@ class ReportListResource extends JsonResource
             'attention_band_reasons' => $this->attention_band_reasons ?? [],
             'identification_gap' => app(AssessIdentificationGap::class)->handle($this->resource),
             'detail_request' => $this->whenLoaded('latestDetailRequest', fn (): ?array => $this->detailRequestChip()),
+            'priority' => $this->priority_at !== null,
+            'priority_reason' => $this->priority_reason,
             'version' => $this->lock_version,
             'image_url' => $this->image_path === null || $this->image_path === '' ? null : route(
                 'api.v1.reports.image',

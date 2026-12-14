@@ -115,6 +115,19 @@ final class BuildReportCaseHistory
                 ->flatMap(fn ($audit) => [$audit->original_value, $audit->corrected_value])->filter()->unique();
             $references = Report::query()->visibleTo(request()->user())->whereIn('uuid', $linkUuids)->pluck('reference_code', 'uuid');
             foreach ($report->audits as $audit) {
+                if ($audit->field === Report::AUDIT_FIELD_PRIORITY) {
+                    $entries[] = $this->entry(
+                        'priority-'.$audit->getKey(),
+                        'priority',
+                        'Priority',
+                        $audit->created_at,
+                        $audit->actor?->name ?? 'Authorized reviewer',
+                        [['label' => 'Change', 'value' => $audit->corrected_value ? 'Marked priority' : 'Cleared priority']],
+                        $audit->reason,
+                    );
+
+                    continue;
+                }
                 if ($audit->field === Report::AUDIT_FIELD_CANONICAL_REPORT) {
                     $linked = $audit->corrected_value !== null;
                     $reference = $references->get($linked ? $audit->corrected_value : $audit->original_value, 'Unavailable case');

@@ -23,6 +23,7 @@ import { EvidenceThumbnail } from "../components/reports/EvidenceThumbnail";
 import { AerialCheckCard } from "../components/reports/AerialCheckCard";
 import { AffectedFieldLinkage } from "../components/reports/AffectedFieldLinkage";
 import { CollapsedTool, EvidenceTabs, type EvidenceTab } from "../components/reports/EvidenceTabs";
+import { PriorityAction } from "../components/reports/PriorityAction";
 import { FollowUpRoundsHistory } from "../components/reports/FollowUpRoundsHistory";
 import { ReviewDecisionForm, type ReviewDecisionHandle } from "../components/reports/ReviewDecisionForm";
 import { REVIEW_LOCKED_MESSAGE } from "../components/reports/reviewLock";
@@ -175,7 +176,12 @@ function presentHistoryEntry(entry: CaseHistoryEntry): CaseHistoryEntry {
 }
 
 function deriveMergedCaseHistory(report: DiseaseReport): CaseHistoryEntry[] {
-  return rawCaseHistory(report).map(presentHistoryEntry);
+  const entries = rawCaseHistory(report);
+  if (report.priorityHistory) {
+    entries.push(...report.priorityHistory);
+    entries.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+  }
+  return entries.map(presentHistoryEntry);
 }
 
 function rawCaseHistory(report: DiseaseReport): CaseHistoryEntry[] {
@@ -641,6 +647,7 @@ function CaseReviewContent() {
     correction: visibleHistoryEntries.filter((e) => e.type === "correction").length,
     aerial: visibleHistoryEntries.filter((e) => e.type === "aerial").length,
     detail_request: visibleHistoryEntries.filter((e) => e.type === "detail_request").length,
+    priority: visibleHistoryEntries.filter((e) => e.type === "priority").length,
     farmer_link: visibleHistoryEntries.filter((e) => e.type === "farmer_link").length,
   };
 
@@ -1158,6 +1165,12 @@ function CaseReviewContent() {
                     >
                       Correction ({historyCounts.correction})
                     </button>
+                    {historyCounts.priority > 0 ? (
+                      <button type="button" className={`filter-chip ${historyFilter === "priority" ? "is-active" : ""}`}
+                        aria-pressed={historyFilter === "priority"} onClick={() => setHistoryFilter("priority")}>
+                        Priority ({historyCounts.priority})
+                      </button>
+                    ) : null}
                     {historyCounts.detail_request > 0 ? (
                       <button
                         type="button"
@@ -1329,6 +1342,15 @@ function CaseReviewContent() {
       ),
     });
   }
+  if (report.priorityMark) {
+    const { actor, markedAt, reason } = report.priorityMark;
+    attentionItems.push({
+      id: "priority",
+      chip: "Priority",
+      summary: reason,
+      content: <div><strong>{actor} · {formatDateTime(markedAt)}</strong><p>{reason}</p></div>,
+    });
+  }
   if (!reviewLocked && report.reviewHandoff) {
     attentionItems.push({
       id: "handoff",
@@ -1422,6 +1444,8 @@ function CaseReviewContent() {
             ) : null}
             {awaitingDecision ? <span className="case-bar__jump"><NeedsDecisionBanner targetId="review-decision" compact /></span> : null}
             {workflowStatus !== "resolved" ? <Button type="button" variant="secondary" onClick={() => setTourOpen(true)}>? Guide</Button> : null}
+            <PriorityAction report={report} locked={reviewLocked || Boolean(claimHolder)} refresh={() => reportQuery.refetch()}
+              onSaved={(from, to) => decisionRef.current?.prioritySaved(from, to)} />
             <CaseMoreMenu
               items={[
                 ...(workflowStatus !== "resolved" ? [{ key: "guide", label: "Quick tour", onSelect: () => setTourOpen(true) }] : []),

@@ -527,7 +527,8 @@ describe("SubmittedReportsPage", () => {
     ).toBeDisabled();
     expect(screen.queryByText(/latest refresh failed/i)).not.toBeInTheDocument();
   });
-  it("offers the queue, status, reviewer and operational sorts without confidence sorting", () => {
+  it("offers reviewer priority alongside the operational sorts without confidence sorting", async () => {
+    const user = userEvent.setup();
     renderPage("/reports");
 
     const sort = screen.getByLabelText("Sort by");
@@ -536,9 +537,12 @@ describe("SubmittedReportsPage", () => {
     );
     expect(sortOptions).toEqual([
       "Due soonest",
+      "Priority first",
       "Oldest submitted first",
       "Newest submitted first",
     ]);
+    await user.selectOptions(sort, "Priority first");
+    expect(screen.getByTestId("location")).toHaveTextContent("?sort=priority");
     expect(screen.getByLabelText("Queue")).toBeInTheDocument();
     expect(screen.getByLabelText("Status")).toBeInTheDocument();
     expect(screen.getByLabelText("Field Inspector")).toBeInTheDocument();

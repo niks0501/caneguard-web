@@ -257,6 +257,8 @@ class Report extends Model
             : CarbonImmutable::instance($selectedAt)->utc()->format('Y-m-d\TH:i:s.v\Z');
     }
 
+    public const AUDIT_FIELD_PRIORITY = 'priority';
+
     public const AUDIT_FIELD_CANONICAL_REPORT = 'canonical_report_id';
 
     /**
@@ -949,7 +951,7 @@ class Report extends Model
             return null;
         }
 
-        return $this->reviewed_at === null || $completion->created_at->gt($this->reviewed_at)
+        return $this->reviewed_at === null || $completion->created_at?->gt($this->reviewed_at)
             ? $completion
             : null;
     }
@@ -1124,6 +1126,7 @@ class Report extends Model
             'observed_at' => 'immutable_datetime',
             'submitted_at' => 'immutable_datetime',
             'reviewed_at' => 'immutable_datetime',
+            'priority_at' => 'immutable_datetime',
             'first_reviewed_at' => 'immutable_datetime',
             'scheduled_revisit' => 'boolean',
             'advisory_selected_at' => 'immutable_datetime',

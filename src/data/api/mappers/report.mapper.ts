@@ -317,6 +317,8 @@ export function mapReportListItem(dto: ReportListItemDto): DiseaseReport {
     attentionBandReasons: dto.attention_band_reasons ?? [],
     identificationGap: mapIdentificationGap(dto.identification_gap),
     reviewVersion: dto.version ?? 0,
+    priority: dto.priority,
+    priorityReason: dto.priority_reason ?? undefined,
     fieldValidationAssignment: dto.field_validation?.assignee && dto.field_validation.assignment_uuid
       ? {
           uuid: dto.field_validation.assignment_uuid,
@@ -672,6 +674,10 @@ export function mapReportDetail(
       createdAt: event.created_at,
     })),
     reviewVersion: dto.version,
+    priority: Boolean(dto.priority),
+    priorityMark: dto.priority ? {
+      actor: dto.priority.actor, markedAt: dto.priority.marked_at, reason: dto.priority.reason,
+    } : undefined,
     reviewClaim: dto.review_claim
       ? {
           claimedBy: dto.review_claim.claimed_by,

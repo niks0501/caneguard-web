@@ -1,5 +1,5 @@
 import type { OperationalQueue } from "./operationalQueue";
-import type { DiseaseReport, ReviewStatus } from "./report.types";
+import type { DiseaseReport, PriorityReason, ReviewStatus } from "./report.types";
 
 export type DashboardQueueCounts = Record<OperationalQueue, number>;
 
@@ -204,6 +204,7 @@ export interface AttentionGroup {
 }
 
 export interface DashboardAttention {
+  openNext?: { reportUuid: string; referenceCode: string | null; priority: boolean; reason: PriorityReason };
   overdueVisits: AttentionGroup;
   unreviewed: AttentionGroup;
   unassigned: AttentionGroup;

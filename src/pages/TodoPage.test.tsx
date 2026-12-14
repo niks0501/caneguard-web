@@ -379,6 +379,31 @@ describe("TodoPage", () => {
     expect(screen.getByText("This list could not be loaded. Please try again.")).toBeInTheDocument();
     expect(screen.queryByText(/triage/i)).not.toBeInTheDocument();
   });
+  it("keeps a priority second visit overdue despite evidence from the completed first round", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-09-09T16:00:00Z"));
+      const followUp: DiseaseReport = {
+        ...report("follow-up", "worsened", "completed"),
+        priority: true,
+        reviewStatus: "for_field_validation",
+        lifecycle: { caseState: "open", verificationOutcome: "not_determined", fieldValidationState: "assigned", referralState: "not_referred" },
+        fieldValidationAssignment: {
+          uuid: "second-visit", roundNumber: 2, status: "active", targetVisitDate: "2026-09-09",
+          assignee: { uuid: "inspector", name: "Ana Reyes" }, assignedBy: { uuid: "reviewer", name: "Maria Santos" },
+          activatedAt: "2026-09-05T04:00:00Z", updatedAt: "2026-09-05T04:00:00Z",
+        },
+      };
+      vi.mocked(useReportsQueue).mockImplementation((filters) => result(filters?.queue === "follow_up_due" ? [followUp] : []));
+      render(<MemoryRouter initialEntries={["/todo"]}><TodoPage /></MemoryRouter>);
+      const lane = within(screen.getByRole("region", { name: "Overdue Visits" }));
+      expect(lane.getByText("Priority")).toBeInTheDocument();
+      expect(lane.getByText("With Ana Reyes · visit by Sep 9, 2026 · 1 day overdue")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Proves: an overdue open visit says how late it is, but a visit that has come back never reads as overdue.
   it("shows the assigned inspector and date, with 'overdue' only on visits not yet done", () => {
     const assignment = { assignee: { uuid: "a1", name: "Ana Reyes" }, targetVisitDate: "2000-01-01" };
