@@ -18,7 +18,8 @@ import {
 } from "../api/mappers/lifecycle.mapper";
 import { filterMockOperationalQueue, isCanonicalWorkReport } from "./mockOperationalQueues";
 import { AI_CONDITIONS, buildMockTrends } from "./mockConditionTrends";
-import { mockReportStore as mockReports } from "./mockReportStore";
+import { mockReports } from "./mockReports";
+import { mockReportStore } from "./mockReportStore";
 import { mockPriorityOrder, mockPriorityReason } from "./mockPriority";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -112,7 +113,7 @@ export class MockDashboardRepository implements DashboardRepository {
       unable_to_verify: 0,
       resolved: 0,
     };
-    const canonicalReports = mockReports.filter(isCanonicalWorkReport);
+    const canonicalReports = mockReportStore.filter(isCanonicalWorkReport);
     canonicalReports.forEach((report) => {
       counts[report.reviewStatus] += 1;
     });
@@ -245,7 +246,7 @@ export class MockDashboardRepository implements DashboardRepository {
     // Current state, not period: the same unscoped needs-review queue the
     // morning note counts.
     const waitingReports = filterMockOperationalQueue(
-      mockReports.filter(isCanonicalWorkReport),
+      mockReportStore.filter(isCanonicalWorkReport),
       "needs_review",
       today,
     );
