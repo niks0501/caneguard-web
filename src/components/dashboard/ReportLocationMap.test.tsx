@@ -20,23 +20,30 @@ vi.mock("../../hooks/useFieldValidation", () => ({
   useFieldValidationMap: vi.fn(),
 }));
 
-// The real map only mounts when a MapTiler key is configured.
-vi.mock("../../config/env", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../config/env")>();
-  return {
-    ...actual,
-    env: { ...actual.env, mapTilerKey: "test-map-key" },
-  };
-});
-
 const mapState = vi.hoisted(() => ({
+  mapTilerKey: "test-map-key",
   sources: [] as Array<{ id: string; features: number }>,
-  layers: [] as Array<{ id: string; paint?: Record<string, unknown>; layout?: Record<string, unknown> }>,
+  sourceFeatures: {} as Record<string, Array<{ properties?: Record<string, unknown>; geometry?: { coordinates?: unknown } }>>,
+  layers: [] as Array<{ id: string; filter?: unknown; paint?: Record<string, unknown>; layout?: Record<string, unknown> }>,
   /** Recorded MapLibre map click event replayed by the canvas stand-in. */
   mapClickEvent: undefined as unknown,
   missingImageListener: undefined as ((event: { id: string }) => void) | undefined,
   addImage: vi.fn(),
 }));
+
+// The real map only mounts when a MapTiler key is configured.
+vi.mock("../../config/env", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../config/env")>();
+  return {
+    ...actual,
+    env: {
+      ...actual.env,
+      get mapTilerKey() {
+        return mapState.mapTilerKey;
+      },
+    },
+  };
+});
 
 /**
  * Stand-in for `@vis.gl/react-maplibre`'s <Source> and <Layer> that keeps the
@@ -93,7 +100,7 @@ vi.mock("react-map-gl/maplibre", () => {
 
   const Source = ({ id, data, children }: {
     id?: string;
-    data?: { features?: unknown[] };
+    data?: { features?: Array<{ properties?: Record<string, unknown>; geometry?: { coordinates?: unknown } }> };
     children?: ReactNode;
   }) => {
     // Mirrors the library exactly: the id is pinned at mount.
@@ -103,6 +110,9 @@ vi.mock("react-map-gl/maplibre", () => {
     const dataRef = useRef(data);
     useEffect(() => {
       dataRef.current = data;
+      if (mountedId) {
+        mapState.sourceFeatures[mountedId] = data?.features ?? [];
+      }
     });
     useEffect(() => {
       if (mountedId) {
@@ -116,10 +126,15 @@ vi.mock("react-map-gl/maplibre", () => {
     return createElement("div", { "data-source": id }, children);
   };
 
-  const Layer = ({ id, paint, layout }: { id?: string; paint?: Record<string, unknown>; layout?: Record<string, unknown> }) => {
-    const propsRef = useRef({ paint, layout });
+  const Layer = ({ id, filter, paint, layout }: {
+    id?: string;
+    filter?: unknown;
+    paint?: Record<string, unknown>;
+    layout?: Record<string, unknown>;
+  }) => {
+    const propsRef = useRef({ filter, paint, layout });
     useEffect(() => {
-      propsRef.current = { paint, layout };
+      propsRef.current = { filter, paint, layout };
     });
     useEffect(() => {
       if (id) mapState.layers.push({ id, ...propsRef.current });
@@ -265,7 +280,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  mapState.mapTilerKey = "test-map-key";
   mapState.sources.length = 0;
+  mapState.sourceFeatures = {};
   mapState.layers.length = 0;
   mapState.mapClickEvent = undefined;
   mapState.missingImageListener = undefined;
@@ -273,6 +290,7 @@ beforeEach(() => {
   vi.mocked(useFieldValidationMap).mockReturnValue({
     data: gpsData(),
     isPending: false,
+    isPlaceholderData: false,
     isError: false,
   } as unknown as ReturnType<typeof useFieldValidationMap>);
 });
@@ -471,7 +489,25 @@ describe("ReportLocationMap layer toggle", () => {
 
   it("prints a one-report dot summary with a singular unit", async () => {
     const user = userEvent.setup();
-    renderMap();
+    render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[
+            {
+              barangay: "Balaytigui",
+              submitted: 1,
+              open: 1,
+              pastTargetDate: 1,
+              scheduled: 0,
+              unscheduled: 0,
+            },
+          ]}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
     mapState.mapClickEvent = {
       features: [
         {
@@ -834,5 +870,334 @@ describe("ReportLocationMap field map navigation", () => {
     expect(screen.getByText("6 reports at this point")).toBeInTheDocument();
     expect(getReportSpy).not.toHaveBeenCalled();
     expect(within(screen.getByRole("group", { name: "Reports at this location" })).getAllByRole("link", { name: "View Field Map" })).toHaveLength(6);
+  });
+});
+
+describe("ReportLocationMap report-count gradient and legend", () => {
+  it("encodes only filtered barangay submissions (8, never 13), omits zero-submission rows from circles, and keeps unmapped rows list-only", () => {
+    const mixedRows = [
+      ...rows,
+      {
+        barangay: "Calayo",
+        submitted: 0,
+        open: 3,
+        pastTargetDate: 1,
+        scheduled: 1,
+        unscheduled: 1,
+      },
+      {
+        barangay: "Unmapped Sitio",
+        submitted: 7,
+        open: 2,
+        pastTargetDate: 0,
+        scheduled: 2,
+        unscheduled: 0,
+      },
+    ];
+
+    render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={mixedRows}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+
+    const circleFeatures = mapState.sourceFeatures["dashboard-barangay-circles"] ?? [];
+    expect(circleFeatures.map((feature) => feature.properties)).toEqual([
+      { barangay: "Balaytigui", submitted: 8, open: 5 },
+      { barangay: "Bucana", submitted: 4, open: 2 },
+    ]);
+
+    // Zero-submission open-only rows and unmapped rows stay accessible in the list below.
+    expect(screen.getByRole("link", { name: /Calayo 0 reports submitted/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Unmapped Sitio 7 reports submitted/ })).toBeInTheDocument();
+
+    const circleLayer = mapState.layers.find((entry) => entry.id === "dashboard-barangay-circle");
+    expect(circleLayer?.filter).toEqual([">", ["get", "submitted"], 0]);
+    expect(circleLayer?.paint?.["circle-opacity"]).toBe(1);
+    expect(circleLayer?.paint?.["circle-color"]).toEqual([
+      "step",
+      ["get", "submitted"],
+      "#ffffff",
+      2,
+      "#749926",
+      6,
+      "#1e452a",
+    ]);
+    expect(circleLayer?.paint?.["circle-stroke-color"]).toEqual([
+      "step",
+      ["get", "submitted"],
+      "#749926",
+      2,
+      "#ffffff",
+    ]);
+    expect(circleLayer?.paint?.["circle-stroke-width"]).toEqual([
+      "step",
+      ["get", "submitted"],
+      3,
+      2,
+      2,
+    ]);
+
+    const labelLayer = mapState.layers.find((entry) => entry.id === "dashboard-barangay-label");
+    expect(labelLayer?.paint?.["text-halo-color"]).toBe("#ffffff");
+    expect(labelLayer?.paint?.["text-halo-width"]).toBe(1.5);
+
+    // Accessible wrapping legend sits between layer toggle and map canvas.
+    const legend = screen.getByRole("group", { name: "Reports submitted per barangay" });
+    const toggle = screen.getByRole("group", { name: "Map layer" });
+    const mapFrame = screen.getByLabelText("Map of field-report locations: Barangay circles");
+    expect(toggle.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(legend.compareDocumentPosition(mapFrame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mapFrame).toHaveAttribute("aria-describedby", legend.id);
+    expect(within(legend).getByText("1 report")).toBeInTheDocument();
+    expect(within(legend).getByText("2–5 reports")).toBeInTheDocument();
+    expect(within(legend).getByText("6+ reports")).toBeInTheDocument();
+  });
+
+  it("hides the report-count legend when the map is empty, unmapped-only, or tiles are unavailable", () => {
+    const { rerender } = render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[]}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.getByText("No located reports in this period.")).toBeInTheDocument();
+
+    rerender(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[
+            {
+              barangay: "Unmapped Sitio",
+              submitted: 4,
+              open: 1,
+              pastTargetDate: 0,
+              scheduled: 1,
+              unscheduled: 0,
+            },
+          ]}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.getByText("These barangays have no map point yet. Use the list below.")).toBeInTheDocument();
+
+    mapState.mapTilerKey = "";
+    rerender(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={rows}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.getByText("Map tiles are not configured.")).toBeInTheDocument();
+  });
+
+  it("aggregates GPS groups once per server key, sums to returnedCount, labels keyboard rows, and marks truncated samples", async () => {
+    const base = gpsData();
+    const singleton = {
+      ...base.features[0],
+      id: "singleton-1",
+      geometry: { type: "Point" as const, coordinates: [120.6141, 14.1461] as [number, number] },
+      properties: {
+        ...base.features[0].properties,
+        uuid: "20000000-0000-4000-8000-000000000001",
+        referenceCode: "CG-2026-0901",
+      },
+    };
+    const sharedPair = [0, 1].map((idx) => ({
+      ...base.features[1],
+      id: `pair-${idx + 1}`,
+      geometry: { type: "Point" as const, coordinates: [120.6267, 14.0678] as [number, number] },
+      properties: {
+        ...base.features[1].properties,
+        uuid: `20000000-0000-4000-8000-00000000001${idx + 1}`,
+        referenceCode: `CG-2026-091${idx + 1}`,
+        locationGroupKey: "pair-group",
+        locationGroupSize: 2,
+        locationGroupCoordinates: [120.6267, 14.0678] as [number, number],
+      },
+    }));
+    const sixGroup = Array.from({ length: 6 }, (_, idx) => ({
+      ...base.features[0],
+      id: `six-${idx + 1}`,
+      geometry: { type: "Point" as const, coordinates: [120.6039, 14.126] as [number, number] },
+      properties: {
+        ...base.features[0].properties,
+        uuid: `20000000-0000-4000-8000-00000000002${idx + 1}`,
+        referenceCode: `CG-2026-092${idx + 1}`,
+        locationGroupKey: "six-group",
+        locationGroupSize: 6,
+        locationGroupCoordinates: [120.6039, 14.126] as [number, number],
+      },
+    }));
+
+    const truncatedMixed: FieldValidationMapData = {
+      type: "FeatureCollection",
+      features: [singleton, ...sharedPair, ...sixGroup],
+      metadata: {
+        totalCount: 25,
+        locatedCount: 25,
+        unlocatedCount: 0,
+        limit: 100,
+        returnedCount: 9,
+        truncated: true,
+      },
+    };
+    vi.mocked(useFieldValidationMap).mockReturnValue({
+      data: truncatedMixed,
+      isPending: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useFieldValidationMap>);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={rows}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+          workflowStatus="field_validation"
+        />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "GPS points" }));
+
+    // Two members with size 2 produce one marker with count 2 (never 4), and total counts equal returnedCount (9), never totalCount (25).
+    const plotted = mapState.sourceFeatures["dashboard-gps-points"] ?? [];
+    expect(plotted.map((feature) => feature.properties)).toEqual([
+      { groupKey: "20000000-0000-4000-8000-000000000001", count: 1 },
+      { groupKey: "pair-group", count: 2 },
+      { groupKey: "six-group", count: 6 },
+    ]);
+    const summed = plotted.reduce((total, feature) => total + Number(feature.properties?.count ?? 0), 0);
+    expect(summed).toBe(truncatedMixed.metadata.returnedCount);
+    expect(summed).not.toBe(truncatedMixed.metadata.totalCount);
+
+    const pointLayer = mapState.layers.find((entry) => entry.id === "dashboard-gps-point");
+    expect(pointLayer?.paint?.["circle-opacity"]).toBe(1);
+    expect(pointLayer?.paint?.["circle-color"]).toEqual([
+      "step",
+      ["get", "count"],
+      "#ffffff",
+      2,
+      "#749926",
+      6,
+      "#1e452a",
+    ]);
+    const countLayer = mapState.layers.find((entry) => entry.id === "dashboard-gps-count");
+    expect(countLayer?.paint?.["text-halo-color"]).toEqual([
+      "step",
+      ["get", "count"],
+      "#ffffff",
+      6,
+      "#1e452a",
+    ]);
+    expect(countLayer?.paint?.["text-halo-width"]).toEqual([
+      "step",
+      ["get", "count"],
+      1.25,
+      6,
+      1,
+    ]);
+
+    const legend = screen.getByRole("group", {
+      name: /Reports shown per location · observation date · Field Validation/,
+    });
+    expect(within(legend).getByText("Sample only")).toBeInTheDocument();
+    expect(screen.getByText("9 reports shown at 3 locations (limit 100); a sample only.")).toBeInTheDocument();
+
+    // Keyboard list shows the location count alongside every report link.
+    await user.click(screen.getByText("Reports shown on the GPS map"));
+    const singletonRow = screen.getByRole("link", { name: "CG-2026-0901" }).closest("li") as HTMLElement;
+    const pairRow = screen.getByRole("link", { name: "CG-2026-0911" }).closest("li") as HTMLElement;
+    const sixRow = screen.getByRole("link", { name: "CG-2026-0921" }).closest("li") as HTMLElement;
+    expect(within(singletonRow).getByText("1 report at this location")).toBeInTheDocument();
+    expect(within(pairRow).getByText("2 reports at this location")).toBeInTheDocument();
+    expect(within(sixRow).getByText("6 reports at this location")).toBeInTheDocument();
+  });
+
+  it("ignores previous-query GPS placeholder data and clears or updates open popups on filter change and refresh", async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={rows}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+
+    // Open Balaytigui popup, then refresh with updated counts -> popup reflects fresh numbers.
+    mapState.mapClickEvent = {
+      features: [{ layer: { id: "dashboard-barangay-circle" }, properties: { barangay: "Balaytigui" } }],
+      lngLat: { lng: 120.6039, lat: 14.126 },
+    };
+    await user.click(screen.getByTestId("map-click"));
+    expect(screen.getByRole("group", { name: "Balaytigui report summary" })).toHaveTextContent(
+      "8 reports submitted · 5 reports in open validation",
+    );
+
+    rerender(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[{ ...rows[0], submitted: 11, open: 4 }, rows[1]]}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("group", { name: "Balaytigui report summary" })).toHaveTextContent(
+      "11 reports submitted · 4 reports in open validation",
+    );
+
+    // Changing a filter immediately clears the previous selection.
+    rerender(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[{ ...rows[0], submitted: 11, open: 4 }, rows[1]]}
+          scopeLabel="1–31 Aug 2026"
+          from="2026-08-01"
+          to="2026-08-31"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("group", { name: "Balaytigui report summary" })).not.toBeInTheDocument();
+
+    // Switching to GPS while previous-query placeholder data is loading hides stale markers and legend.
+    vi.mocked(useFieldValidationMap).mockReturnValue({
+      data: gpsData(),
+      isPending: false,
+      isPlaceholderData: true,
+      isError: false,
+    } as unknown as ReturnType<typeof useFieldValidationMap>);
+    await user.click(screen.getByRole("button", { name: "GPS points" }));
+    expect(screen.getByText("Loading GPS points…")).toBeInTheDocument();
+    expect(mapState.sourceFeatures["dashboard-gps-points"]).toEqual([]);
+    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Reports shown on the GPS map")).not.toBeInTheDocument();
   });
 });

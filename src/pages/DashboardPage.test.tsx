@@ -1407,4 +1407,170 @@ describe("DashboardPage Trends URL tab preservation", () => {
     openTab("Trends");
     expect(screen.getByTestId("dashboard-location")).toHaveTextContent("/dashboard?tab=trends");
   });
+
+  it("updates Trends map queries, GPS status label, and empty/error/loading states across filter changes, reset, and refresh", async () => {
+    vi.useRealTimers();
+    const originalObserver = window.IntersectionObserver;
+    window.IntersectionObserver = class {
+      private callback: IntersectionObserverCallback;
+      constructor(callback: IntersectionObserverCallback) {
+        this.callback = callback;
+      }
+      observe() {
+        this.callback(
+          [{ isIntersecting: true } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof IntersectionObserver;
+
+    try {
+      const refetchSummary = vi.fn();
+      const refetchAnalytics = vi.fn();
+      saveDashboardScope({
+        mode: "month",
+        month: manilaMonthAt(),
+        from: `${manilaMonthAt()}-01`,
+        to: manilaDateAt(),
+      });
+      vi.mocked(useDashboard).mockReturnValue(dashboardResult({ refetch: refetchSummary }));
+      vi.mocked(useAnalytics).mockReturnValue(analyticsResult({
+        refetch: refetchAnalytics,
+        data: {
+          ...analytics,
+          period: { ...analytics.period, from: `${manilaMonthAt()}-01`, to: manilaDateAt() },
+        },
+      }));
+      vi.mocked(useFieldValidationMap).mockReturnValue({
+        data: {
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              id: "r1",
+              geometry: { type: "Point", coordinates: [120.6039, 14.126] },
+              properties: {
+                uuid: "00000000-0000-4000-8000-000000000001",
+                referenceCode: "CG-2026-0718",
+                barangay: "Balaytigui",
+                province: "Batangas",
+                municipality: "Nasugbu",
+                observedAt: "2026-09-01T02:00:00.000Z",
+                submittedAt: "2026-09-01T03:00:00.000Z",
+                predictedDisease: "rust",
+                confidence: 0.8,
+                reviewStatus: "submitted_unverified",
+                lifecycle: {
+                  caseState: "open",
+                  verificationOutcome: "not_determined",
+                  fieldValidationState: "unassigned",
+                  referralState: "not_referred",
+                },
+                locationSource: "gps",
+                gpsAccuracy: 6,
+                affectedAreaHectares: 1.5,
+                affectedPortionPercent: 20,
+              },
+            },
+          ],
+          metadata: {
+            totalCount: 1,
+            locatedCount: 1,
+            unlocatedCount: 0,
+            limit: 100,
+            returnedCount: 1,
+            truncated: false,
+          },
+        },
+        isPending: false,
+        isPlaceholderData: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useFieldValidationMap>);
+
+      const { rerender } = render(
+        <MemoryRouter initialEntries={["/dashboard?tab=trends"]}>
+          <DashboardPage />
+        </MemoryRouter>,
+      );
+
+      // Without a configured MapTiler key in the test environment, the map keeps its explicit unavailable state and hides the legend.
+      expect(await screen.findByText("Map tiles are not configured.", undefined, { timeout: 5_000 })).toBeInTheDocument();
+      expect(screen.queryByText("Reports submitted per barangay")).not.toBeInTheDocument();
+
+      const gpsButton = screen.getByRole("button", { name: "GPS points" });
+      fireEvent.click(gpsButton);
+
+      expect(useFieldValidationMap).toHaveBeenLastCalledWith(
+        {
+          dateFrom: `${manilaMonthAt()}-01`,
+          dateTo: manilaDateAt(),
+          limit: 100,
+          barangay: undefined,
+          workflowStatus: undefined,
+        },
+        { enabled: true },
+      );
+      expect(screen.getByText("1 report shown at 1 location (limit 100).")).toBeInTheDocument();
+
+      // Filter by barangay and workflow status -> GPS query follows both filters.
+      fireEvent.change(screen.getByLabelText("Barangay"), { target: { value: "Balaytigui" } });
+      fireEvent.change(screen.getByLabelText("Status"), { target: { value: "field_validation" } });
+      expect(useFieldValidationMap).toHaveBeenLastCalledWith(
+        {
+          dateFrom: `${manilaMonthAt()}-01`,
+          dateTo: manilaDateAt(),
+          limit: 100,
+          barangay: "Balaytigui",
+          workflowStatus: "field_validation",
+        },
+        { enabled: true },
+      );
+
+      // Loading/placeholder GPS state replaces old counts with explicit loading feedback.
+      vi.mocked(useFieldValidationMap).mockReturnValue({
+        data: undefined,
+        isPending: true,
+        isPlaceholderData: false,
+        isError: false,
+      } as unknown as ReturnType<typeof useFieldValidationMap>);
+      rerender(
+        <MemoryRouter initialEntries={["/dashboard?tab=trends"]}>
+          <DashboardPage />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText("Loading GPS points…")).toBeInTheDocument();
+
+      // Error GPS state renders explicit error feedback.
+      vi.mocked(useFieldValidationMap).mockReturnValue({
+        data: undefined,
+        isPending: false,
+        isPlaceholderData: false,
+        isError: true,
+      } as unknown as ReturnType<typeof useFieldValidationMap>);
+      rerender(
+        <MemoryRouter initialEntries={["/dashboard?tab=trends"]}>
+          <DashboardPage />
+        </MemoryRouter>,
+      );
+      expect(screen.getByText("GPS points could not be loaded.")).toBeInTheDocument();
+
+      // Refresh triggers dashboard and analytics refetches cleanly.
+      fireEvent.click(screen.getByRole("button", { name: "Refresh dashboard" }));
+      expect(refetchSummary).toHaveBeenCalledOnce();
+      expect(refetchAnalytics).toHaveBeenCalledOnce();
+
+      // Reset clears barangay and status filters back to defaults.
+      fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+      expect(screen.getByLabelText("Barangay")).toHaveValue("");
+      expect(screen.getByLabelText("Status")).toHaveValue("");
+      expect(useAnalytics).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ barangay: "Balaytigui", workflowStatus: "field_validation" }),
+        { enabled: true },
+      );
+    } finally {
+      window.IntersectionObserver = originalObserver;
+    }
+  });
 });
