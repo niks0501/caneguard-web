@@ -803,7 +803,7 @@ export class MockReportsRepository implements ReportsRepository {
         {
           id: `farmer-link-${history.entries.length + 1}-${at}`,
           type: "farmer_link" as const,
-          typeLabel: "Farmer link",
+          typeLabel: "Farmer account link",
           timestamp: at,
           actor: "Maria Santos",
           fields: [{ label: "Action", value: action }],

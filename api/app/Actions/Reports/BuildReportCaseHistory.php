@@ -17,6 +17,11 @@ use Illuminate\Support\Facades\Schema;
  */
 final class BuildReportCaseHistory
 {
+    /** Audit rows keep the column name; these read as the office form labels them. */
+    private const CORRECTION_FIELD_LABELS = [
+        'farmer_or_farm_owner_name' => 'Planter or farm reference',
+    ];
+
     /**
      * @return array<int, string>
      */
@@ -60,7 +65,7 @@ final class BuildReportCaseHistory
                     $entries[] = $this->entry(
                         'farmer-link-'.$event->getKey(),
                         'farmer_link',
-                        'Farmer link',
+                        'Farmer account link',
                         $event->created_at,
                         $event->actor?->name ?? 'Authorized reviewer',
                         [['label' => 'Action', 'value' => $event->action_taken === LinkReportFarmer::AUDIT_ACTION ? 'Linked' : 'Unlinked']],
@@ -133,7 +138,7 @@ final class BuildReportCaseHistory
                     $audit->created_at,
                     $audit->actor?->name ?? 'Authorized reviewer',
                     [
-                        ['label' => 'Field', 'value' => $this->label($audit->field)],
+                        ['label' => 'Field', 'value' => self::CORRECTION_FIELD_LABELS[$audit->field] ?? $this->label($audit->field)],
                         [
                             'label' => 'Correction',
                             'value' => $this->value($audit->original_value).' to '.$this->value($audit->corrected_value),
@@ -302,7 +307,7 @@ final class BuildReportCaseHistory
                                 'label' => ucfirst(ReportDetailRequest::FIELD_LABELS[$field] ?? $field),
                                 'value' => in_array($field, $detailRequest->ignored_fields ?? [], true)
                                     ? 'Not applied (corrected by office)'
-                                    : (isset($answer['value']) ? $answer['value'] : "Farmer doesn't know"),
+                                    : (isset($answer['value']) ? $answer['value'] : "Planter doesn't know"),
                             ])
                             ->values()
                             ->all(),

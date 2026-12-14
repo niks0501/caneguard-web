@@ -577,7 +577,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
                   {weekFiveDiseaseQuery.data?.meta.appendix_allowed ? (
                     <label className="report-builder__check">
                       <input type="checkbox" checked={appendix} onChange={(event) => setAppendix(event.target.checked)} />
-                      <span>Include restricted farmer/farm appendix when refreshing</span>
+                      <span>Include restricted planter/farm appendix when refreshing</span>
                     </label>
                   ) : null}
                   {!latestFiveDisease.approved_at ? (
@@ -672,7 +672,7 @@ export function WeeklyReportsHub({ initialWeek }: { initialWeek?: string }) {
               </div>
 
               <p className="weekly-panel__note">
-                Validated totals include only staff-verified RSSI cases. Suspected cases are listed separately, farmer and farm names are omitted, and unconfirmed infestation percentages are not reported.
+                Validated totals include only staff-verified RSSI cases. Suspected cases are listed separately, planter and farm names are omitted, and unconfirmed infestation percentages are not reported.
               </p>
 
               <div className="report-builder__actions">

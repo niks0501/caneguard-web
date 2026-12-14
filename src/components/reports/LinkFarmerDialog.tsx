@@ -102,7 +102,7 @@ export function LinkFarmerDialog({
       reset();
       onLinked(result);
     } catch (failure) {
-      setError(farmerLinkErrorMessage(failure, "The farmer could not be linked. Try again."));
+      setError(farmerLinkErrorMessage(failure, "The Farmer account could not be linked. Try again."));
     }
   };
 
@@ -125,7 +125,7 @@ export function LinkFarmerDialog({
               Back
             </Button>
             <Button ref={confirmRef} type="button" disabled={link.isPending} onClick={() => void confirm()}>
-              {link.isPending ? "Linking..." : "Link farmer"}
+              {link.isPending ? "Linking..." : "Link Farmer account"}
             </Button>
           </>
         )}
@@ -140,7 +140,7 @@ export function LinkFarmerDialog({
         {!selected.barangayMatch ? (
           <p className="farmer-warning" role="status">{barangayMismatchMessage(selected, caseBarangay)}</p>
         ) : null}
-        <p className="farmer-confirm__note">The farmer can ask the office to remove the connection at any time.</p>
+        <p className="farmer-confirm__note">The account holder can ask the office to remove the connection at any time.</p>
         {error ? <p className="form-error" role="alert">{error}</p> : null}
       </Modal>
     );
@@ -151,8 +151,8 @@ export function LinkFarmerDialog({
       id="link-farmer"
       open={open}
       onClose={close}
-      title="Link a farmer"
-      description={`Find the registered farmer for ${referenceCode}. Nothing is linked until you confirm.`}
+      title="Link a Farmer account"
+      description={`Find the registered Farmer account for ${referenceCode}. Nothing is linked until you confirm.`}
       initialFocusRef={searchRef}
       footer={<Button type="button" variant="secondary" onClick={close}>Cancel</Button>}
     >
@@ -192,7 +192,7 @@ export function LinkFarmerDialog({
         ) : search.isPending ? (
           <p className="farmer-hint">Searching…</p>
         ) : search.data.length === 0 ? (
-          <p className="farmer-hint">No registered farmer matches. Farmers appear here once they have verified their email.</p>
+          <p className="farmer-hint">No registered Farmer account matches. Accounts appear here once their email is verified.</p>
         ) : (
           <CandidateList label="Search results" candidates={search.data} onPick={setSelected} />
         )}

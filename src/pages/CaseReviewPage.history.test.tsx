@@ -242,7 +242,7 @@ describe("CaseReviewPage", () => {
             timestamp: "2026-07-16T02:00:00.000Z",
             actor: "Office reviewer",
             fields: [
-              { label: "Field", value: "farmer or farm owner name" },
+              { label: "Field", value: "Planter or farm reference" },
               { label: "Correction", value: "Owner 2026-07-22 to Owner Reyes" },
               { label: "Reason", value: "Name corrected from the field note." },
             ],
@@ -506,7 +506,7 @@ describe("CaseReviewPage", () => {
           </Routes>
         </MemoryRouter>,
       );
-      await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+      await user.click(screen.getByRole("tab", { name: /Details & Planter/ }));
       const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByRole("link", { name: "View Field Map" })).toHaveAttribute(
         "href", `/monitoring?view=boundaries&report=${report.uuid}&boundary=7`,
@@ -527,7 +527,7 @@ describe("CaseReviewPage", () => {
     it("labels multiple plots and waiting confirmation", () => {
       withFields({ affectedFields: [plot(7, "2026-10-01T02:00:00.000Z"), plot(8, "2026-10-02T02:00:00.000Z")] });
       const { unmount } = renderPage();
-      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
       expect(screen.getByRole("link", { name: "View Field Map (2 plots)" })).toHaveAttribute(
         "href", `/monitoring?view=boundaries&report=${report.uuid}&boundary=8`,
       );
@@ -538,7 +538,7 @@ describe("CaseReviewPage", () => {
         inspectorAttachment: { clientUuid: "c", arrived: true, confirmed: false, boundary: waiting },
       });
       renderPage();
-      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
       expect(screen.getByRole("link", { name: "View Field Map (waiting confirmation)" })).toBeInTheDocument();
     });
 
@@ -548,7 +548,7 @@ describe("CaseReviewPage", () => {
         inspectorAttachment: { clientUuid: "c", arrived: false, confirmed: false, boundary: null },
       });
       const { unmount } = renderPage();
-      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
       const location = screen.getByRole("region", { name: "Place" });
       expect(within(location).getByText("Field map syncing from phone")).toBeInTheDocument();
       expect(within(location).getByRole("link", { name: "View Field Map" }).getAttribute("href")).toBe(
@@ -557,7 +557,7 @@ describe("CaseReviewPage", () => {
       unmount();
       withFields({ affectedFields: [], inspectorAttachment: undefined });
       renderPage();
-      fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+      fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
       const none = screen.getByRole("region", { name: "Place" });
       expect(within(none).queryByText("Field map syncing from phone")).not.toBeInTheDocument();
       expect(within(none).getByRole("link", { name: "View Field Map" }).getAttribute("href")).not.toContain("boundary=");

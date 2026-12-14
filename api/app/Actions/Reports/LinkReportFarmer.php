@@ -61,7 +61,7 @@ class LinkReportFarmer
             throw new FarmerLinkRefused('This farmer account is disabled.', FarmerLinkRefused::FARMER_DISABLED);
         }
         if (! $farmer->hasVerifiedEmail()) {
-            throw new FarmerLinkRefused('This farmer has not verified their email yet.', FarmerLinkRefused::FARMER_UNVERIFIED);
+            throw new FarmerLinkRefused('This Farmer account has not verified its email yet.', FarmerLinkRefused::FARMER_UNVERIFIED);
         }
     }
 

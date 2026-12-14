@@ -87,7 +87,7 @@ The mobile response above is unchanged by the web enrichment: the web endpoint u
 Each web candidate keeps every key of the mobile candidate and adds these keys to `case`:
 
 - `barangay`: the candidate's barangay.
-- `farmer_or_farm_owner_name`: the submitted farmer or farm owner name, or `null`.
+- `farmer_or_farm_owner_name`: the submitted planter or farm owner name, or `null`.
 - `submitted_by_name`: the submitting reporter's display name.
 - `workflow_status`: one of `needs_review`, `under_review`, `field_validation`, `follow_up`, `resolved` (`referred` is retired and no longer emitted, though kept in the JSON schema enum for backward compatibility).
 - `version`, `link_blocked_reason`, and `locked_by_another`: the candidate's version and lifecycle or review-lock signals.

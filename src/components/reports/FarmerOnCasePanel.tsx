@@ -53,7 +53,7 @@ function FarmerNoticeToast({ notice, onUndo, onDismiss }: { notice: Notice; onUn
   );
 }
 
-/** Who this case belongs to: what the inspector typed, and which registered farmers the office connected. */
+/** Who this case belongs to: what the inspector typed, and which registered Farmer accounts the office connected. */
 export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseReport; locked?: boolean }) {
   const [linkOpen, setLinkOpen] = useState(false);
   const [unlinking, setUnlinking] = useState<LinkedFarmer | null>(null);
@@ -76,7 +76,7 @@ export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseR
       await link.mutateAsync(farmer.uuid);
       setNotice({ kind: "restored", message: `${farmer.name} is linked again.` });
     } catch (failure) {
-      setNotice({ kind: "error", message: farmerLinkErrorMessage(failure, "The link could not be restored. Link the farmer again.") });
+      setNotice({ kind: "error", message: farmerLinkErrorMessage(failure, "The link could not be restored. Link the Farmer account again.") });
     }
   };
 
@@ -84,8 +84,8 @@ export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseR
     <section className="review-card farmer-case-panel" aria-labelledby="farmer-case-heading">
       <div className="section-heading">
         <div>
-          <span className="summary-tag">Farmer</span>
-          <h2 id="farmer-case-heading">Farmer on this case</h2>
+          <span className="summary-tag">Planter</span>
+          <h2 id="farmer-case-heading">Planter &amp; Farmer account</h2>
         </div>
         <UserRoundCheck aria-hidden="true" />
       </div>
@@ -96,7 +96,7 @@ export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseR
       </dl>
 
       {farmers.length > 0 ? (
-        <ul className="farmer-case-panel__list" aria-label="Linked farmers">
+        <ul className="farmer-case-panel__list" aria-label="Linked Farmer accounts">
           {farmers.map((farmer) => (
             <li key={farmer.uuid} className="farmer-case-panel__item">
               <div>
@@ -116,10 +116,10 @@ export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseR
           ))}
         </ul>
       ) : (
-        <p className="farmer-case-panel__empty">No farmer linked</p>
+        <p className="farmer-case-panel__empty">No Farmer account linked</p>
       )}
 
-      {locked ? <p className="farmer-case-panel__empty" role="status">Another reviewer is reviewing this case, so farmers cannot be linked or unlinked right now.</p> : null}
+      {locked ? <p className="farmer-case-panel__empty" role="status">Another reviewer is reviewing this case, so Farmer accounts cannot be linked or unlinked right now.</p> : null}
       <div className="farmer-case-panel__actions">
         <Button
           ref={linkButtonRef}
@@ -129,7 +129,7 @@ export function FarmerOnCasePanel({ report, locked = false }: { report: DiseaseR
           disabled={locked}
           onClick={() => setLinkOpen(true)}
         >
-          {farmers.length > 0 ? "Link another farmer" : "Link a farmer"}
+          {farmers.length > 0 ? "Link another Farmer account" : "Link a Farmer account"}
         </Button>
       </div>
 

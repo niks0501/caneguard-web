@@ -801,6 +801,8 @@ class ReportDetailRequestTest extends TestCase
             ->pluck('type_label')->all();
         $this->assertContains('Details requested', $labels);
         $this->assertContains('Details received', $labels);
+        // The panel's planter wording: an unknown answer is the planter's, not a Farmer account's.
+        $response->assertJsonFragment(['label' => 'Sugarcane variety', 'value' => "Planter doesn't know"]);
     }
 
     public function test_contract_loader_exposes_the_requestable_fields_and_rules(): void

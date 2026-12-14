@@ -59,7 +59,7 @@ Optional nullable UUID text part, added to `mobile-report-upload-v3` under `same
 - Unknown uuid, a disabled or unverified account, or an account that is not a farmer: **the report is still accepted** (`201`), no link is made, and the response gains a top-level `meta`:
 
 ```json
-{ "data": { "...": "..." }, "meta": { "warnings": [ { "code": "FARMER_LINK_REJECTED", "message": "The report was saved, but the farmer could not be linked: ... The office can link a farmer later." } ] } }
+{ "data": { "...": "..." }, "meta": { "warnings": [ { "code": "FARMER_LINK_REJECTED", "message": "The report was saved, but the Farmer account could not be linked: ... The office can link a Farmer account later." } ] } }
 ```
 
   `meta` is additive and present only when there is a warning. The link never fails the upload. A value that is not a UUID is still a normal `422` on `farmer_user_uuid`.

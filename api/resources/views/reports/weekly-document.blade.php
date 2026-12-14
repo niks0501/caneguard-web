@@ -48,8 +48,8 @@ Prepared by {{ $version->prepared_name }} · {{ $version->created_at?->timezone(
 <tr><td>Source reports received</td><td class="num">{{ $content['case_universe']['source_reports'] }}</td></tr>
 <tr><td>Duplicate-linked reports excluded</td><td class="num">{{ $content['case_universe']['duplicate_linked_excluded'] }}</td></tr>
 <tr><td>Out-of-scope records excluded</td><td class="num">{{ $content['case_universe']['out_of_scope_excluded'] }}</td></tr>
-<tr><td>Unique named farmer/farm references<br><span class="meta">Name-matched by barangay; approximate, not verified identity</span></td><td class="num">{{ $content['farmers']['named_unique'] }}</td></tr>
-<tr><td>Reports carrying farmer/farm information</td><td class="num">{{ $content['farmers']['reports_carrying_farmer_information'] }}</td></tr>
+<tr><td>Unique named planter/farm references<br><span class="meta">Name-matched by barangay; approximate, not verified identity</span></td><td class="num">{{ $content['farmers']['named_unique'] }}</td></tr>
+<tr><td>Reports carrying planter/farm information</td><td class="num">{{ $content['farmers']['reports_carrying_farmer_information'] }}</td></tr>
 <tr><td>Open / closed cases</td><td class="num">{{ $content['status']['open'] }} / {{ $content['status']['closed'] }}</td></tr>
 @isset($content['comparison'])<tr><td>vs previous week ({{ $content['comparison']['previous_week'] }})</td><td class="num">{{ $content['comparison']['previous_cases'] }} → {{ $content['case_universe']['cases'] }} ({{ $content['comparison']['delta'] > 0 ? '+' : '' }}{{ $content['comparison']['delta'] }})</td></tr>@endisset
 </tbody></table>
@@ -143,9 +143,9 @@ Prepared by {{ $version->prepared_name }} · {{ $version->created_at?->timezone(
 @endforeach
 </section>
 @if (count($content['appendix']))
-<section class="visuals"><h2>Restricted appendix · farmer/farm references</h2>
+<section class="visuals"><h2>Restricted appendix · planter/farm references</h2>
 <p class="notice">Office-authorized personal information. Do not distribute separately.</p>
-<table><thead><tr><th>Case</th><th>Barangay</th><th>Farmer/farm reference</th><th>Class / state</th></tr></thead><tbody>
+<table><thead><tr><th>Case</th><th>Barangay</th><th>Planter/farm reference</th><th>Class / state</th></tr></thead><tbody>
 @foreach ($content['appendix'] as $row)<tr><td>{{ $row['reference'] }}</td><td>{{ $row['barangay'] }}</td><td>{{ $row['farmer_or_farm_reference'] }}</td><td>{{ $row['disease'] ?? 'Unclassified' }} / {{ str_replace('_', ' ', $row['status']) }}</td></tr>@endforeach
 </tbody></table></section>
 @endif

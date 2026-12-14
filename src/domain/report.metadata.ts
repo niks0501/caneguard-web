@@ -181,7 +181,7 @@ export const locationSourceLabels: Record<string, string> = {
 /** The case details an office correction can change, as the office names them. */
 export const correctionFieldLabels: Record<string, string> = {
   barangay: "Barangay",
-  farmer_or_farm_owner_name: "Farmer or farm owner",
+  farmer_or_farm_owner_name: "Planter or farm reference",
   province: "Province",
   municipality: "Municipality",
   plot_area_hectares: "Plot area (ha)",

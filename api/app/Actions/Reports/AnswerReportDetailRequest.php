@@ -76,7 +76,7 @@ class AnswerReportDetailRequest
 
                     continue;
                 }
-                // "Farmer doesn't know" counts as an answer but leaves the column empty.
+                // "Planter doesn't know" counts as an answer but leaves the column empty.
                 if (! array_key_exists('value', $answer)) {
                     $outcomes[$field] = ['status' => ReportDetailRequest::OUTCOME_ACCEPTED, 'value' => null];
 

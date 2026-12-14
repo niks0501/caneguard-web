@@ -212,7 +212,7 @@ describe("yield reference settings", () => {
     expect(within(weighed).getByText("12 harvests")).toBeInTheDocument();
     expect(within(weighed).getByText("24 t/ha")).toBeInTheDocument();
     expect(within(weighed).getByText(/2 harvests left out: affected area not measured/)).toBeInTheDocument();
-    expect(within(panel).getByText(/Farmer-stated harvests, not weighed: 60 t\/ha from 3 harvests/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Planter-stated harvests, not weighed: 60 t\/ha from 3 harvests/)).toBeInTheDocument();
     expect(within(panel).getByText(/Told to inspectors in the field, not weighed: 72 t\/ha from 5 plots/)).toBeInTheDocument();
     expect(within(panel).getByText(/never count toward a suggested reference yield/)).toBeInTheDocument();
   });

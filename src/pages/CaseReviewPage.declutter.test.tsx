@@ -154,7 +154,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
       affectedPortionMeasurement: undefined,
     } as typeof baseReport);
 
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
     const crop = screen.getByRole("region", { name: "Crop" });
     expect(within(crop).getByText("Crop age")).toBeInTheDocument();
     expect(within(crop).queryByText("Cane class")).not.toBeInTheDocument();
@@ -195,9 +195,9 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
       fieldNotes: "Leaves yellowing near the canal.",
     } as typeof baseReport);
 
-    expect(screen.getByRole("region", { name: "Evidence Summary" })).toHaveTextContent("Juan Dela Cruz");
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
-    const evidence = screen.getByRole("region", { name: "Details and farmer" });
+    expect(screen.getByRole("region", { name: "Evidence Summary" })).toHaveTextContent("PlanterJuan Dela Cruz");
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
+    const evidence = screen.getByRole("region", { name: "Details and planter" });
     const groups = ["Place", "Farm", "Crop", "Damage"].map((name) => within(evidence).getByRole("region", { name }));
     groups.forEach((group, index) => {
       if (index > 0) expect(groups[index - 1].compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -210,7 +210,7 @@ describe("Evidence declutter density rules (Phase 1 / A1-A8)", () => {
     expect(groups[3].compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Promoted facts are no longer inside the collapsed Record details.
     const record = screen.getByText("Record details").closest("details")!;
-    expect(within(record).queryByText("Farmer or farm owner")).not.toBeInTheDocument();
+    expect(within(record).queryByText("Planter or farm reference")).not.toBeInTheDocument();
     expect(within(record).queryByText("Field notes")).not.toBeInTheDocument();
     expect(within(record).queryByText("Reporter")).not.toBeInTheDocument();
     expect(within(record).getByText("AI confidence")).toBeInTheDocument();
@@ -334,7 +334,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
     renderPage({ ...baseReport, aerialAnalyses: [] });
 
     const tabs = screen.getAllByRole("tab").map((tab) => tab.textContent);
-    expect(tabs.slice(0, 4)).toEqual(["Evidence1", "Details & Farmer0", "Aerial0", "Field map0"]);
+    expect(tabs.slice(0, 4)).toEqual(["Evidence1", "Details & Planter0", "Aerial0", "Field map0"]);
     expect(tabs[4]).toMatch(/^History\d+$/);
     expect(screen.getByRole("tab", { name: /^Evidence/ })).toHaveAttribute("aria-selected", "true");
     const photoPanel = screen.getByRole("tabpanel", { name: /^Evidence/ });
@@ -380,7 +380,7 @@ describe("Evidence declutter bottom unification (Phase 4 / C1-C6)", () => {
     renderPage({ ...baseReport, aerialAnalyses: undefined });
 
     const tabs = screen.getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["Evidence1", "Details & Farmer0", "Field map0", expect.stringMatching(/^History\d+$/)]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["Evidence1", "Details & Planter0", "Field map0", expect.stringMatching(/^History\d+$/)]);
     expect(screen.queryByRole("tab", { name: /Aerial/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("tab", { name: /^Evidence/ }));

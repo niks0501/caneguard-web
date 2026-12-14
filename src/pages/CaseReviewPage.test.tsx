@@ -324,15 +324,15 @@ describe("CaseReviewPage", () => {
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     const correction = screen.getByRole("dialog", { name: "Correct case information" });
-    await user.clear(within(correction).getByLabelText("Farmer or farm owner"));
-    await user.type(within(correction).getByLabelText("Farmer or farm owner"), "Unsaved old-case correction");
+    await user.clear(within(correction).getByLabelText("Planter or farm reference"));
+    await user.type(within(correction).getByLabelText("Planter or farm reference"), "Unsaved old-case correction");
     await user.click(within(correction).getByRole("button", { name: "Cancel" }));
     await user.click(screen.getByRole("link", { name: "Open other case" }));
     expect(screen.getByRole("heading", { level: 1, name: "CG-NEXT" })).toBeInTheDocument();
     expect(screen.queryByText("Image could not be loaded.")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
-    expect(screen.getByLabelText("Farmer or farm owner")).toHaveValue("Next farm owner");
+    expect(screen.getByLabelText("Planter or farm reference")).toHaveValue("Next farm owner");
     discard.mockRestore();
   });
 
@@ -367,7 +367,7 @@ describe("CaseReviewPage", () => {
     await user.click(screen.getByRole("button", { name: "More" }));
     await user.click(screen.getByRole("button", { name: "Correct case information" }));
     const correction = screen.getByRole("dialog", { name: "Correct case information" });
-    await user.type(within(correction).getByLabelText("Farmer or farm owner"), " edited");
+    await user.type(within(correction).getByLabelText("Planter or farm reference"), " edited");
     await user.click(screen.getByRole("link", { name: "Leave case", hidden: true }));
     expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toBeInTheDocument();
     expect(screen.queryByText("Elsewhere")).not.toBeInTheDocument();
@@ -401,7 +401,7 @@ describe("CaseReviewPage", () => {
     const save = vi.fn().mockResolvedValue(report);
     vi.mocked(useUpdateReportReview).mockReturnValue(mutationResult({ mutateAsync: save }));
     renderPage();
-    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    await user.click(screen.getByRole("tab", { name: /Details & Planter/ }));
     expect(screen.getByRole("heading", { name: "Expert referral (historical)" })).toBeVisible();
     expect(screen.queryByRole("radio", { name: /Refer to expert/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Record expert response")).not.toBeInTheDocument();

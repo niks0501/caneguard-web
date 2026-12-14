@@ -8,7 +8,7 @@ const harvests = (n: number) => `${n} harvest${n === 1 ? "" : "s"}`;
 
 /**
  * Yield seen in this district's own recorded harvests. Only weighed harvests (weight tickets and
- * mill records) can suggest a reference yield; a farmer's figure is listed apart and never counts.
+ * mill records) can suggest a reference yield; a planter's figure is listed apart and never counts.
  * Nothing changes until an admin applies the suggestion with their password.
  */
 export function LocalEvidencePanel({
@@ -51,7 +51,7 @@ export function LocalEvidencePanel({
             </li>
           </ul>
           <p className="yield-ref__sub">
-            Farmer-stated harvests, not weighed: {median(farmer.harvests)} from {harvests(farmer.harvests.n)}.
+            Planter-stated harvests, not weighed: {median(farmer.harvests)} from {harvests(farmer.harvests.n)}.
             {" "}Told to inspectors in the field, not weighed: {median(farmer.survey_truckloads)} from {farmer.survey_truckloads.n} plot{farmer.survey_truckloads.n === 1 ? "" : "s"}.
             {" "}These never count toward a suggested reference yield.
           </p>
