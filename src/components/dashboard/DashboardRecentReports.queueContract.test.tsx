@@ -72,7 +72,7 @@ describe("dashboard surface contract (SURFACE)", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition (AI)",
+      "Condition details",
       "Affected Area",
       "Status",
       "Action",

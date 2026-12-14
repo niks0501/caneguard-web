@@ -1,21 +1,21 @@
 import type {
   ConditionTrend,
-  ConditionTrendGroup,
   ReportAnalytics,
 } from "../../domain/dashboard.types";
 import { authorityClassifiedConditionLabels } from "../../domain/report.metadata";
-import type { AuthorityClassifiedCondition } from "../../domain/report.types";
+import type { AuthorityClassifiedCondition, DiseaseKey } from "../../domain/report.types";
 import { DecisionChartFrame } from "./DecisionChartFrame";
-import { risingRuleLine, trendsCopy } from "./chartCopy";
+import { SourceMark } from "./SourceMark";
+import { risingRuleLine, sourceCopy, trendsCopy } from "./chartCopy";
 import { reportCount } from "./countUnits";
-import { POSSIBLE_CONDITIONS } from "./reportedConcern";
+import { aiSuggestionLabels } from "./reportedConcern";
 
 function staffLabel(condition: string): string {
   return authorityClassifiedConditionLabels[condition as AuthorityClassifiedCondition] ?? condition;
 }
 
 function aiLabel(condition: string): string {
-  return POSSIBLE_CONDITIONS.find((entry) => entry.value === condition)?.label ?? condition;
+  return aiSuggestionLabels[condition as DiseaseKey] ?? condition;
 }
 
 function signed(delta: number): string {
@@ -65,51 +65,53 @@ function BucketBars({ trend, max }: { trend: ConditionTrend; max: number }) {
 }
 
 function ConditionTrendGrid({
-  group,
-  labelOf,
-  title,
-  empty,
+  source,
+  analytics,
   titleId,
   scopeLabel,
 }: {
-  group: ConditionTrendGroup;
-  labelOf: (condition: string) => string;
-  title: string;
-  empty: string;
+  source: "ai" | "staff";
+  analytics: ReportAnalytics;
   titleId: string;
   scopeLabel: string;
 }) {
+  const { title, remainder } = trendsCopy[source];
+  const copy = sourceCopy[source];
+  const { staffClassification, possibleCondition } = analytics.seriesByCondition;
+  const group = source === "staff" ? staffClassification : possibleCondition;
+  const labelOf = source === "staff" ? staffLabel : aiLabel;
   const entries = [
     ...group.conditions.map((trend) => ({ trend, label: labelOf(trend.condition) })),
-    { trend: group.unclassified, label: trendsCopy.unclassified },
+    { trend: group.unclassified, label: remainder },
   ];
   const max = Math.max(0, ...entries.flatMap(({ trend }) => trend.series.map((point) => point.count)));
-  const total = entries.reduce((sum, { trend }) => sum + trend.total, 0);
-  const classified = total - group.unclassified.total;
+  const dates = group.unclassified.series.map((point) => point.label);
+  const bucket = analytics.period.granularity === "week" ? "Week starting" : "Day";
+
+  function reading(label: string, trend: ConditionTrend) {
+    const category = label === remainder ? label : `${copy.label}: ${label}`;
+    const prior = `was ${trend.previousTotal}${trend.rising ? " · Rising" : ""}`;
+    return `${category} · ${reportCount(trend.total)} · ${scopeLabel} · ${prior}`;
+  }
 
   return (
     <DecisionChartFrame
       titleId={titleId}
       title={title}
       periodLine={scopeLabel}
-      chartLabel={
-        `${title}: ` +
-        entries
-          .map(
-            ({ trend, label }) =>
-              `${label} ${reportCount(trend.total)}${trend.rising ? ", rising" : ""}`,
-          )
-          .join("; ")
-      }
-      empty={classified === 0}
-      emptyMessage={empty}
-      tableCaption={`${title}. ${scopeLabel}`}
-      tableHead={["Condition", "This period", "Previous period", "Rising"]}
+      chartLabel={`${title}. ${copy.help}`}
+      interactive
+      empty={analytics.totalSubmitted === 0}
+      emptyMessage={sourceCopy.empty}
+      tableCaption={`${title}. ${scopeLabel}. ${bucket}`}
+      tableHead={[copy.label, "This period", "Previous period", "Change", "Rising", ...dates]}
       tableRows={entries.map(({ trend, label }) => [
         label,
         String(trend.total),
         String(trend.previousTotal),
+        signed(trend.total - trend.previousTotal),
         trend.rising ? "Rising" : "No",
+        ...trend.series.map((point) => String(point.count)),
       ])}
       span="col-12"
     >
@@ -121,20 +123,26 @@ function ConditionTrendGrid({
             data-condition={trend.condition}
             data-rising={trend.rising ? "true" : undefined}
           >
-            <div className="trend-multiple__head">
-              <span className="trend-multiple__label">{label}</span>
-              {trend.rising ? (
-                <span className="trend-flag">
-                  <span aria-hidden="true">▲ </span>
-                  {trendsCopy.rising}
-                </span>
-              ) : null}
-            </div>
-            <BucketBars trend={trend} max={max} />
-            <div className="trend-multiple__foot">
-              <span className="trend-multiple__value">{trend.total}</span>
-              <span className="trend-multiple__prior">{`was ${trend.previousTotal}`}</span>
-            </div>
+            <SourceMark
+              className="trend-multiple__reading"
+              reading={reading(label, trend)}
+              help={copy.help}
+            >
+              <div className="trend-multiple__head">
+                <span className="trend-multiple__label">{label}</span>
+                {trend.rising ? (
+                  <span className="trend-flag">
+                    <span aria-hidden="true">▲ </span>
+                    {trendsCopy.rising}
+                  </span>
+                ) : null}
+              </div>
+              <BucketBars trend={trend} max={max} />
+              <div className="trend-multiple__foot">
+                <span className="trend-multiple__value">{trend.total}</span>
+                <span className="trend-multiple__prior">{`was ${trend.previousTotal}`}</span>
+              </div>
+            </SourceMark>
           </li>
         ))}
       </ul>
@@ -142,13 +150,6 @@ function ConditionTrendGrid({
   );
 }
 
-/**
- * Condition and barangay trends. Staff classification leads, then the AI
- * Possible Condition, each as small multiples of one flat solid so no
- * five-colour ramp is needed; the barangay table carries this-vs-previous
- * deltas. "Rising" is decided by the API from named constants and printed
- * with text, never by fill alone.
- */
 export function ConditionTrends({
   analytics,
   scopeLabel,
@@ -156,7 +157,7 @@ export function ConditionTrends({
   analytics: ReportAnalytics;
   scopeLabel: string;
 }) {
-  const { seriesByCondition, seriesByBarangay, risingRule } = analytics;
+  const { seriesByBarangay, risingRule } = analytics;
   const rows = seriesByBarangay.rows;
 
   return (
@@ -167,18 +168,14 @@ export function ConditionTrends({
       </div>
       <div className="dashboard-grid">
         <ConditionTrendGrid
-          group={seriesByCondition.staffClassification}
-          labelOf={staffLabel}
-          title={trendsCopy.staff.title}
-          empty={trendsCopy.staff.empty}
+          source="staff"
+          analytics={analytics}
           titleId="trends-staff"
           scopeLabel={scopeLabel}
         />
         <ConditionTrendGrid
-          group={seriesByCondition.possibleCondition}
-          labelOf={aiLabel}
-          title={trendsCopy.ai.title}
-          empty={trendsCopy.ai.empty}
+          source="ai"
+          analytics={analytics}
           titleId="trends-ai"
           scopeLabel={scopeLabel}
         />

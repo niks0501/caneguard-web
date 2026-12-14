@@ -250,120 +250,63 @@ describe("InflowComparisonBars", () => {
 });
 
 describe("ConcernVsConditionBars", () => {
-  // Proposal test - proves: charts show the No-AI-scan bucket with its own count, apart from the AI conditions.
-  it("shows office cases without a scan as their own bucket", () => {
+  it("counts reports without scans apart from suggestions, including zero RSSI", () => {
     renderWithRouter(
       <ConcernVsConditionBars
-        analytics={{ ...analytics, noAiScan: 3 }}
+        analytics={{ ...analytics, possibleCondition: [
+          { condition: "mosaic", count: 5 }, { condition: "rust", count: 4 },
+        ], noAiScan: 3 }}
         scopeLabel={scopeLabel}
       />,
     );
-
-    const row = within(screen.getByRole("table")).getByText("Possible: No AI scan")
-      .closest("tr");
-    expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText("3")).toBeInTheDocument();
+    const ai = within(screen.getByRole("table", { name: /AI-suggested conditions/ }));
+    expect(ai.getByRole("row", { name: "No AI scan 3" })).toBeInTheDocument();
+    expect(ai.getByRole("row", { name: "RSSI 0" })).toBeInTheDocument();
   });
 
-  it("keeps the two vocabularies side by side without merging them", () => {
-    const { container } = renderWithRouter(
-      <ConcernVsConditionBars analytics={analytics} scopeLabel={scopeLabel} />,
-    );
-
-    expect(
-      screen.getByText("Reported concern vs AI Possible Condition"),
-    ).toBeInTheDocument();
-    // Explanatory hint copy is removed from visualization components.
-    expect(
-      screen.queryByText(/Reporter observation vs AI decision support/),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/what the reporter observed/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/Neither is a diagnosis/)).not.toBeInTheDocument();
-    // Every row is prefixed; RSSI appears in both vocabularies, never merged.
-    const table = screen.getByRole("table");
-    expect(within(table).getByText("Reported: RSSI")).toBeInTheDocument();
-    expect(within(table).getByText("Reported: Mosaic")).toBeInTheDocument();
-    expect(within(table).getByText("AI possible: Mosaic")).toBeInTheDocument();
-    expect(within(table).getByText("AI possible: RSSI")).toBeInTheDocument();
-    expect(within(table).getByText("AI possible: Smut")).toBeInTheDocument();
-    // The axis labels carry the same prefixed names on the marks themselves.
-    const axisText = [...container.querySelectorAll("svg text")]
-      .map((node) => node.textContent ?? "")
-      .join(" ");
-    expect(axisText).toContain("Reported: RSSI");
-    expect(axisText).toContain("AI possible: Rust");
-    expect(axisText).toContain("AI possible: RSSI");
-    // Solid fills back every series. No pattern definition and no `url(#…)`
-    // paint reference may survive; separation rides on the shared four-step
-    // band ramp plus the printed `Reported:` / `Possible:` row labels.
-    expect(container.querySelectorAll("pattern")).toHaveLength(0);
-    expect(container.querySelector("svg [fill^='url(']")).toBeNull();
-
-    // The verification strip is a real legend: one flat solid mark per
-    // outcome with its own accessible name, and the same rows in the card's
-    // visually-hidden data table.
-    const strip = screen.getByRole("list", { name: "Staff verification so far" });
-    expect(strip).toHaveClass("decision-chart__legend--verification");
-    expect(
-      within(strip).getByRole("img", { name: "Verified by staff: 3 reports" }),
-    ).toBeInTheDocument();
-    expect(
-      within(strip).getByRole("img", { name: "Unable to verify: 2 reports" }),
-    ).toBeInTheDocument();
-    expect(
-      within(strip).getByRole("img", { name: "Not yet determined: 7 reports" }),
-    ).toBeInTheDocument();
-    // Solids, never colour alone: three flat band fills in ramp order, each
-    // with its own printed label and count, and no texture anywhere.
-    const outcomeSwatches = Array.from(
-      strip.querySelectorAll(".decision-chart__swatch"),
-    );
-    expect(outcomeSwatches).toHaveLength(3);
-    expect(
-      outcomeSwatches.map((node) => node.getAttribute("data-series-band")),
-    ).toEqual(["1", "2", "3"]);
-    expect(outcomeSwatches[0]).toHaveClass("kpi-band-fill--1");
-    expect(outcomeSwatches[1]).toHaveClass("kpi-band-fill--2");
-    expect(outcomeSwatches[2]).toHaveClass("kpi-band-fill--3");
-    expect(outcomeSwatches[0]).toHaveClass("decision-chart__swatch--verified");
-    expect(outcomeSwatches[1]).toHaveClass("decision-chart__swatch--unable");
-    expect(outcomeSwatches[2]).toHaveClass(
-      "decision-chart__swatch--not-determined",
-    );
-    expect(strip.querySelector("pattern")).toBeNull();
-    // Each category prints its label and count on one line.
-    for (const [label, count] of [
-      ["Verified by staff", "3"],
-      ["Unable to verify", "2"],
-      ["Not yet determined", "7"],
-    ]) {
-      expect(within(strip).getByText(label)).toBeInTheDocument();
-      expect(
-        within(strip).getByRole("img", { name: `${label}: ${count} reports` }),
-      ).toHaveTextContent(count);
+  it("keeps reported and AI counts on a common scale, with independent case outcomes", async () => {
+    const user = userEvent.setup({ delay: null });
+    renderWithRouter(<ConcernVsConditionBars analytics={analytics} scopeLabel={scopeLabel} />);
+    const reported = within(screen.getByRole("region", { name: "Reported concerns" }));
+    const ai = within(screen.getByRole("region", { name: "AI-suggested conditions" }));
+    for (const [panel, values] of [
+      [reported, ["RSSI 4", "Smut 1", "Mosaic 3", "Rust 2", "Other reported 1", "Not stated 1"]],
+      [ai, ["No supported disease detected 2", "Mosaic 6", "Rust 4", "Smut 0", "RSSI 0", "No AI scan 0"]],
+    ] as const) {
+      const table = panel.getByRole("table", { name: /1–24 Sep 2026/ });
+      expect(table.closest('[role="img"]')).toBeNull();
+      expect(within(table).getAllByRole("rowheader")).toHaveLength(6);
+      for (const value of values) expect(within(table).getByRole("row", { name: value })).toBeInTheDocument();
+      expect(panel.getByText(/12 submitted reports/)).toBeVisible();
+      const bars = panel.getAllByRole("img");
+      expect(bars).toHaveLength(6);
+      bars.forEach((bar, index) => {
+        const split = values[index].lastIndexOf(" ");
+        expect(within(bar).getByText(values[index].slice(0, split))).toBeVisible();
+        expect(within(bar).getByText(values[index].slice(split + 1))).toBeVisible();
+        expect(bar.querySelector(".source-bar__fill")).toHaveClass(`kpi-band-fill--${index % 4 + 1}`);
+      });
     }
-    for (const [label, count] of [
-      ["Verified by staff", "3"],
-      ["Unable to verify", "2"],
-      ["Not yet determined", "7"],
-    ]) {
-      const row = within(table)
-        .getAllByRole("row")
-        .find((candidate) =>
-          candidate.textContent?.startsWith(`Staff verification: ${label}`),
-        );
-      expect(row).toBeDefined();
-      expect(row).toHaveTextContent(count);
+    const concern = reported.getByRole("img", { name: /Reported concern: Mosaic.*3 reports.*1–24 Sep/ });
+    const suggestion = ai.getByRole("img", { name: /AI suggestion: Mosaic.*6 reports.*1–24 Sep/ });
+    expect(concern.querySelector(".source-bar__fill")).toHaveStyle({ width: "50%" });
+    expect(suggestion.querySelector(".source-bar__fill")).toHaveStyle({ width: "100%" });
+    await user.hover(concern);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Reported concern: Mosaic.*3 reports.*1–24 Sep/);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    await user.unhover(concern);
+    await user.tab();
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Reported concern: RSSI.*4 reports/);
+    const outcomes = screen.getByRole("list", { name: "Case verification outcomes" });
+    expect(outcomes.closest('[role="img"]')).toBeNull();
+    expect(within(outcomes).queryByRole("img")).toBeNull();
+    expect(outcomes.querySelector(".decision-chart__swatch")).toBeNull();
+    expect(within(outcomes).getAllByRole("listitem")).toHaveLength(3);
+    for (const [label, count] of [["Verified by staff", "3"], ["Unable to verify", "2"], ["Not determined", "7"]]) {
+      const item = within(outcomes).getByText(label).closest("li")!;
+      expect(within(item).getByText(count)).toBeVisible();
     }
-
-    // Reported totals reconcile with the scoped count: nothing dropped.
-    const reportedSum = analytics.reportedConcern.reduce(
-      (sum, item) => sum + item.count,
-      0,
-    );
-    expect(reportedSum).toBe(analytics.totalSubmitted);
-    expect(within(table).getByText("Reported: Other reported")).toBeInTheDocument();
-    expect(within(table).getByText("Reported: Not stated")).toBeInTheDocument();
   });
 
   it("states the quiet-scope empty case instead of an empty frame", () => {
@@ -374,8 +317,8 @@ describe("ConcernVsConditionBars", () => {
       />,
     );
     expect(
-      screen.getByText("No submitted reports in this period."),
-    ).toBeInTheDocument();
+      screen.getAllByText("No submitted reports in this period."),
+    ).toHaveLength(2);
   });
 });
 
@@ -557,7 +500,7 @@ describe("dashboard solid fill discipline", () => {
     const swatches = Array.from(
       container.querySelectorAll(".decision-chart__swatch"),
     );
-    expect(swatches).toHaveLength(9);
+    expect(swatches).toHaveLength(6);
     for (const swatch of swatches) {
       const band = swatch.getAttribute("data-series-band");
       expect(band).toMatch(/^[1-4]$/);

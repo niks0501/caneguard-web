@@ -12,6 +12,9 @@ import {
   saveDashboardScope,
 } from "../components/dashboard/dashboardPreferences";
 import type { ScopeSelection } from "../components/dashboard/dashboardScope";
+import { mapReportDetail } from "../data/api/mappers/report.mapper";
+import { reportDetailResponseSchema } from "../data/api/schemas/report.schema";
+import { staffClassifiedReportDetailDto } from "../test/fixtures";
 import { mockReports } from "../data/mock/mockReports";
 import { useAnalytics } from "../hooks/useAnalytics";
 import { dashboardSummaryOptions, useDashboard } from "../hooks/useDashboard";
@@ -181,6 +184,7 @@ const analytics = {
     { condition: "mosaic", count: 6 },
     { condition: "rust", count: 4 },
   ],
+  noAiScan: 0,
   verificationOutcome: {
     not_determined: 7,
     verified: 3,
@@ -241,6 +245,10 @@ function analyticsResult(
     refetch: vi.fn(),
     ...overrides,
   } as unknown as ReturnType<typeof useAnalytics>;
+}
+
+function QueueLocation() {
+  return <output data-testid="queue-location">{JSON.stringify(useLocation())}</output>;
 }
 
 function renderDashboard() {
@@ -713,14 +721,12 @@ describe("DashboardPage", () => {
     expect(headers).toEqual([
       "Case",
       "Location",
-      "Possible Condition (AI)",
+      "Condition details",
       "Affected Area",
       "Status",
       "Action",
     ]);
-    // No capsule wrapper: the badge headers sit directly in the <th>, which
-    // carries the same content-sized no-wrap contract as its body cells.
-    const conditionHeader = recent.getByText("Possible Condition (AI)");
+    const conditionHeader = recent.getByText("Condition details");
     const statusHeader = recent.getByText("Status", { selector: "th" });
     expect(conditionHeader.tagName).toBe("TH");
     expect(conditionHeader).toHaveClass("dashboard-report-table__cell-condition");
@@ -737,6 +743,45 @@ describe("DashboardPage", () => {
       "href",
       "/reports/00000000-0000-4000-8000-000000000001",
     );
+  });
+
+  it("keeps the original suggestion, disagreeing assessment and workflow separate from verification", () => {
+    const report = mapReportDetail(reportDetailResponseSchema.parse({ data: staffClassifiedReportDetailDto }).data);
+    vi.mocked(useDashboard).mockReturnValue(dashboardResult({ data: {
+      ...summary,
+      recentReports: [report, {
+        ...mockReports[4], predictedDisease: null, authorityClassifiedCondition: "unable_to_classify",
+        lifecycle: { ...mockReports[4].lifecycle, caseState: "closed", verificationOutcome: "not_determined" },
+      }, { ...mockReports[2], lifecycle: undefined }, mockReports[7]],
+    } }));
+    renderDashboard();
+    const [, disagreement, closed, missing, verified] = within(screen.getByRole("region", { name: "Recent reports" })).getAllByRole("row");
+    const details = within(disagreement).getAllByRole("cell")[2];
+    expect(details).toHaveAttribute("data-label", "Condition details");
+    expect(details).toHaveTextContent("AI suggestion: Rust");
+    expect(details).toHaveTextContent("SRA staff assessment: RSSI");
+    expect(details).not.toHaveTextContent("Smut");
+    expect(disagreement).toHaveTextContent("Case verification: Not determined");
+    expect(closed).toHaveTextContent("Resolved");
+    expect(closed).toHaveTextContent("Case verification: Not determined");
+    expect(closed).toHaveTextContent("AI suggestion: No AI scan");
+    expect(closed.querySelector(".disease-badge")).toBeNull();
+    expect(closed).toHaveTextContent("SRA staff assessment: Unable to Classify");
+    expect(missing).toHaveTextContent("SRA staff assessment: Not recorded");
+    expect(missing).toHaveTextContent("Case verification: Unavailable");
+    expect(verified).toHaveTextContent("Case verification: Verified by staff");
+  });
+
+  it("opens a recent report with Space and carries the remaining queue back to Overview", () => {
+    render(<MemoryRouter initialEntries={["/dashboard"]}><DashboardPage /><QueueLocation /></MemoryRouter>);
+    const row = screen.getByRole("row", { name: /CG-2026-0718/ });
+    row.focus();
+    fireEvent.keyDown(row, { key: " " });
+    expect(JSON.parse(screen.getByTestId("queue-location").textContent!)).toMatchObject({
+      pathname: "/reports/00000000-0000-4000-8000-000000000001",
+      state: { reviewQueue: { returnTo: "/dashboard", snapshotOnly: true, loadedPosition: 1,
+        remainingIds: summary.recentReports.slice(1).map((report) => report.uuid) } },
+    });
   });
 
   it("renders the model classification without the retired reporter-concern column", () => {
@@ -772,11 +817,7 @@ describe("DashboardPage", () => {
     expect(within(row).queryByText("RSSI")).not.toBeInTheDocument();
   });
 
-  it("keeps the longest condition and workflow-status pills in content-sized no-wrap cells", () => {
-    // The longest strings the badges can render: the plain healthy condition
-    // name and the six-state workflow labels.
-    // Both must stay one line, so both cells carry the content-sized no-wrap
-    // contract that the design-spine validator asserts against index.css.
+  it("keeps the full limited scan result and the workflow chip in their own columns", () => {
     vi.mocked(useDashboard).mockReturnValue(
       dashboardResult({
         data: {
@@ -804,18 +845,17 @@ describe("DashboardPage", () => {
     ).getByRole("table");
     expect(container.querySelector(".table-scroll")).toContainElement(table);
 
-    const conditionPill = within(table).getByText(
-      "AI · No supported disease detected",
+    const conditionValue = within(table).getByText(
+      "No supported disease detected",
     );
     const statusPill = within(table).getByText("Field visit assigned");
-    expect(conditionPill.closest("td")).toHaveClass(
+    expect(conditionValue.closest("td")).toHaveClass(
       "dashboard-report-table__cell-condition",
     );
     expect(statusPill.closest("td")).toHaveClass(
       "dashboard-report-table__cell-status",
     );
-    // The pill itself is one element: no wrapping span splits the string.
-    expect(conditionPill.tagName).toBe("SPAN");
+    expect(conditionValue.parentElement).toHaveTextContent("AI suggestion: No supported disease detected");
     expect(statusPill.tagName).toBe("SPAN");
   });
 
@@ -982,7 +1022,21 @@ describe("DashboardPage", () => {
     }
   });
 
-  it("mounts the three decision charts and the map once period data arrives", async () => {
+  it("keeps the Trends scope through tab changes and clears both filters on reset", () => {
+    renderTrends();
+    fireEvent.change(screen.getByLabelText("Scope month"), { target: { value: "2026-07" } });
+    fireEvent.change(screen.getByLabelText("Barangay"), { target: { value: "Bucana" } });
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "field_validation" } });
+    openTab("Today");
+    openTab("Trends");
+    expect(useAnalytics).toHaveBeenLastCalledWith({ from: "2026-07-01", to: "2026-07-31", granularity: "day",
+      barangay: "Bucana", workflowStatus: "field_validation" }, { enabled: true });
+    expect(screen.queryByRole("heading", { name: "Reported concerns" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(useAnalytics).toHaveBeenLastCalledWith({ from: "2026-08-26", to: "2026-09-24", granularity: "day" }, { enabled: true });
+  });
+
+  it("keeps the scoped breakdowns before geography even after a failed refresh", async () => {
     vi.useRealTimers();
     // The stored scope is the current PHT month: first of the month through
     // today. The fixture must agree with both bounds or the page treats the
@@ -993,11 +1047,12 @@ describe("DashboardPage", () => {
       from: `${manilaMonthAt()}-01`,
       to: manilaDateAt(),
     });
-    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ data: {
+    vi.mocked(useAnalytics).mockReturnValue(analyticsResult({ isRefetchError: true, isError: true, data: {
       ...analytics,
       period: { ...analytics.period, from: `${manilaMonthAt()}-01`, to: manilaDateAt() },
     } }));
     renderTrends();
+    expect(screen.getByText(/Analytics refresh failed/)).toBeVisible();
 
     // Each decision chart and the map suspends separately, so its first paint
     // can land after the 1s default wait on a loaded runner.
@@ -1007,7 +1062,7 @@ describe("DashboardPage", () => {
       await screen.findByText("Reports over time", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
-      await screen.findByText("Reported concern vs AI Possible Condition", undefined, lazyChunk),
+      await screen.findByText("Reported concerns", undefined, lazyChunk),
     ).toBeInTheDocument();
     expect(
       await screen.findByText("Barangay comparison", undefined, lazyChunk),
@@ -1018,6 +1073,12 @@ describe("DashboardPage", () => {
     expect(
       await screen.findByRole("button", { name: "GPS points" }, lazyChunk),
     ).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "AI suggestions by submission date" }, lazyChunk);
+    const headings = screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent);
+    expect(headings.slice(0, 6)).toEqual([
+      "Reports over time", "Reported concerns", "AI-suggested conditions", "Case verification outcomes",
+      "SRA staff assessments by submission date", "AI suggestions by submission date",
+    ]);
   });
 
   it("mounts Team throughput on Trends only, for admins, once analytics match the scope", async () => {

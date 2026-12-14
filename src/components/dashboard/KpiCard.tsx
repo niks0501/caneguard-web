@@ -14,7 +14,7 @@ import { Link } from "react-router";
  * longest real label never pushes the 4-up band sideways.
  *
  * A card may carry one `supportTooltip`: the definition of a figure the
- * supporting line names but no longer explains. It is the dashboard's only
+ * supporting line names but no longer explains. It is the card’s only
  * tooltip — a clipped, always-present `role="tooltip"` node that the card link
  * points at with `aria-describedby`, so assistive technology reads the
  * definition on focus while sighted readers reveal it on hover or keyboard

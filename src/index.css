@@ -6288,7 +6288,7 @@ body {
   font-weight: 700;
   line-height: 1;
 }
-/* The position:relative is what anchors the one dashboard tooltip; it does not
+/* The position:relative is what anchors the KPI tooltip; it does not
    move the supporting line. */
 .kpi-card__support {
   position: relative;
@@ -6299,7 +6299,7 @@ body {
   font-size: var(--text-body-sm);
   font-weight: 600;
 }
-/* The page's single tooltip: the definition of the one figure whose prose was
+/* The KPI card's single tooltip: the definition of the one figure whose prose was
    stripped. A dotted underline is the only affordance, and the bubble is
    clipped rather than `display: none` so the card link's aria-describedby
    always resolves, even before hover or focus. */
@@ -6589,7 +6589,7 @@ body {
    shared by the group, so no multi-colour ramp is needed. */
 .trend-multiples {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
   gap: var(--space-3);
   min-width: 0;
   max-width: 100%;
@@ -6729,19 +6729,19 @@ body {
   min-width: 0;
 }
 .dashboard-report-table__col-case {
-  width: 20%;
-}
-.dashboard-report-table__col-location {
-  width: 14%;
-}
-.dashboard-report-table__col-condition {
   width: 18%;
 }
+.dashboard-report-table__col-location {
+  width: 13%;
+}
+.dashboard-report-table__col-condition {
+  width: 26%;
+}
 .dashboard-report-table__col-area {
-  width: 11%;
+  width: 9%;
 }
 .dashboard-report-table__col-status {
-  width: 27%;
+  width: 24%;
 }
 .dashboard-report-table__col-review {
   width: 10%;
@@ -6796,7 +6796,7 @@ body {
   align-items: center;
   gap: var(--space-1);
 }
-/* The badge columns never wrap and never shrink below their longest pill. */
+/* The header and chip retain their content widths; source lines can reflow separately. */
 .dashboard-report-table__cell-condition,
 .dashboard-report-table__cell-status {
   min-width: max-content;
@@ -6819,7 +6819,7 @@ body {
 }
 /* Legend swatches are flat solids too: every one carries a shared
    `.kpi-band-fill--<N>` class, so a swatch always paints exactly the band its
-   chart mark paints. The `--current`/`--past`/`--verified` modifiers live in
+   chart mark paints. The `--current`/`--past` modifiers live in
    the markup as semantic hooks and deliberately declare no paint of their own,
    so a swatch can never drift from the band ramp. */
 .decision-chart__swatch {
@@ -6828,31 +6828,122 @@ body {
   height: 14px;
   border-radius: var(--radius-sm);
 }
-.decision-chart__legend--verification {
-  margin-top: var(--space-2);
-  padding-top: var(--space-2);
+.dashboard-report-table .source-value {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--color-secondary-text);
+  margin-block: var(--space-1);
+}
+.dashboard-report-table .source-value strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.source-bars {
+  --count-width: 2ch;
+  display: grid;
+  grid-auto-rows: 1fr;
+  gap: var(--kpi-band-gap);
+}
+.source-mark {
+  position: relative;
+  min-width: 0;
+}
+.source-mark [role="img"] {
+  border-radius: var(--radius-sm);
+  cursor: help;
+}
+.source-mark [role="img"]:focus-visible {
+  outline: 2px solid var(--color-primary-dark);
+  outline-offset: 2px;
+}
+.source-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 48%) minmax(0, 1fr) var(--count-width);
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  height: 100%;
+  color: var(--color-text);
+  font-size: var(--text-body-sm);
+  line-height: 1.35;
+}
+.source-bar strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.source-bar--separate {
   border-top: 1px solid var(--color-border);
 }
-.decision-chart__legend--verification li {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.source-bar__fill {
+  display: block;
+  /* A zero-width band must not paint through the rounded separator border. */
+  background-clip: padding-box;
+  height: 14px;
+  border-radius: var(--radius-sm);
 }
-.decision-chart__legend-mark {
-  display: inline-flex;
-  align-items: center;
+.trend-multiple .source-mark,
+.trend-multiple__reading {
+  height: 100%;
+}
+.trend-multiple__reading {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
-  min-width: 0;
-  max-width: 100%;
 }
-.decision-chart__legend-label {
-  min-width: 0;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.trend-multiple__reading .trend-multiple__bars {
+  margin-top: auto;
 }
-.decision-chart__legend-count {
+.source-tip {
+  position: absolute;
+  z-index: 2;
+  bottom: 100%;
+  inset-inline: 0;
+  padding: var(--space-2);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-surface);
+  color: var(--color-text);
+  font-size: var(--text-body-sm);
+}
+.source-tip[data-placement="below"] {
+  top: 100%;
+  bottom: auto;
+}
+.verification-outcomes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--color-border);
+  margin: 0;
+  padding: var(--space-3) 0 0;
+  list-style: none;
+}
+.verification-outcomes li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-body-sm);
+  color: var(--color-text);
+}
+.verification-outcomes li + li {
+  border-inline-start: 1px solid var(--color-border);
+  padding-inline-start: var(--space-4);
+}
+.verification-outcomes strong {
+  font-family: var(--font-heading);
+  font-size: var(--text-h2);
   color: var(--color-primary-dark);
-  font-weight: 700;
+}
+@media (max-width: 899px) {
+  .verification-outcomes {
+    grid-template-columns: 1fr;
+    gap: var(--space-2);
+  }
+  .verification-outcomes li + li {
+    border: 0;
+    padding: 0;
+  }
 }
 .decision-chart__rows {
   display: grid;

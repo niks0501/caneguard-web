@@ -1,27 +1,25 @@
 import { useNavigate } from "react-router";
 import { routes } from "../../app/routes";
 import { manilaDateAt } from "../../domain/reportingTime";
+import { authorityClassifiedConditionLabels, noAiScanLabel } from "../../domain/report.metadata";
+import { sourceCopy } from "./chartCopy";
+import { aiSuggestionLabels } from "./reportedConcern";
+import { verificationLabels } from "./verificationLegendData";
 import { deriveWorkflowStatus } from "../../domain/workflowStatus";
 import type { DiseaseReport } from "../../domain/report.types";
 import {
   QueueAffectedAreaCell,
   QueueCaseCell,
-  QueueConditionCell,
   QueueLocationCell,
   QueueReviewLink,
   QueueStatusCell,
   type QueueRowView,
 } from "../reports/QueueRowCells";
 
-/**
- * The dashboard's latest-cases glance uses the same six-column reviewer queue
- * as every register, so a case reads identically wherever it appears. Rows stay
- * keyboard-openable and carry the displayed queue snapshot.
- */
 const QUEUE_HEADERS = [
   "Case",
   "Location",
-  "Possible Condition (AI)",
+  "Condition details",
   "Affected Area",
   "Status",
   "Action",
@@ -80,7 +78,7 @@ export function DashboardRecentReports({
                 scope="col"
                 key={header}
                 className={
-                  header === "Possible Condition (AI)"
+                  header === QUEUE_HEADERS[2]
                     ? "dashboard-report-table__cell-condition"
                     : header === "Status"
                       ? "dashboard-report-table__cell-status"
@@ -95,6 +93,8 @@ export function DashboardRecentReports({
         <tbody>
           {reports.map((report) => {
             const row: QueueRowView = report;
+            const verification = report.lifecycle?.verificationOutcome;
+            const assessment = report.authorityClassifiedCondition;
             return (
               <tr
                 className={`report-row report-row--${report.reviewStatus}`}
@@ -110,19 +110,29 @@ export function DashboardRecentReports({
                 }}
               >
                 <td>
-                  <QueueCaseCell row={row} />
+                  <QueueCaseCell row={row} conditionLabel="the AI suggestion" />
                 </td>
                 <td data-label="Location">
                   <QueueLocationCell row={row} />
                 </td>
-                <td className="dashboard-report-table__cell-condition" data-label="Possible Condition (AI)">
-                  <QueueConditionCell row={row} />
+                <td className="dashboard-report-table__cell-condition" data-label={QUEUE_HEADERS[2]} aria-description={`${sourceCopy.ai.help} ${sourceCopy.staff.help}`}>
+                  <span className="source-value">
+                    {sourceCopy.ai.label}: <strong>{report.predictedDisease === null
+                      ? noAiScanLabel : aiSuggestionLabels[report.predictedDisease] ?? "Unavailable"}</strong>
+                  </span>
+                  <span className="source-value">
+                    {sourceCopy.staff.label}: <strong>{assessment == null
+                      ? "Not recorded" : authorityClassifiedConditionLabels[assessment] ?? "Unavailable"}</strong>
+                  </span>
                 </td>
                 <td data-label="Affected Area">
                   <QueueAffectedAreaCell row={row} />
                 </td>
-                <td className="dashboard-report-table__cell-status" data-label="Status">
+                <td className="dashboard-report-table__cell-status" data-label="Status" aria-description={sourceCopy.verification.help}>
                   <QueueStatusCell row={row} showIcon hideTrack />
+                  <span className="source-value">
+                    {sourceCopy.verification.label}: <strong>{verification ? verificationLabels[verification] : "Unavailable"}</strong>
+                  </span>
                   {deriveWorkflowStatus(report) === "needs_review" ? (
                     <span className="table-secondary dashboard-report-table__waiting">
                       {`Waiting ${waitingDays(report.submittedAt)} ${waitingDays(report.submittedAt) === 1 ? "day" : "days"}`}

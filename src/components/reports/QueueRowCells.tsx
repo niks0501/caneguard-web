@@ -60,12 +60,12 @@ export interface QueueRowView {
  * observations project no machine facts, so their rows carry only the
  * reporter-mismatch and location cautions.
  */
-function queueCautions(row: QueueRowView): string[] {
+function queueCautions(row: QueueRowView, conditionLabel: string): string[] {
   const cautions: string[] = [];
   const machineFacts = row.machineFacts;
   if (row.mismatchReported === true) cautions.push("Reporter concern needs review");
   if (machineFacts?.checklistConsistency === "inconsistent") {
-    cautions.push("Observations do not match Possible Condition");
+    cautions.push(`Observations do not match ${conditionLabel}`);
   }
   if ((machineFacts?.qualityWarnings.length ?? 0) > 0) {
     cautions.push("Photo may be difficult to review");
@@ -79,8 +79,11 @@ export function DetailRequestTag({ flag }: { flag: DetailRequestFlag }) {
   return <span className={`queue-tag queue-tag--detail-${flag}`}>{detailRequestChipLabel(flag)}</span>;
 }
 
-export function QueueCaseCell({ row }: { row: QueueRowView }) {
-  const cautions = queueCautions(row);
+export function QueueCaseCell({ row, conditionLabel = "Possible Condition" }: {
+  row: QueueRowView;
+  conditionLabel?: string;
+}) {
+  const cautions = queueCautions(row, conditionLabel);
   return (
     <>
       <strong>{row.referenceCode}</strong>

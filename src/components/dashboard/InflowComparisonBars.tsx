@@ -76,7 +76,7 @@ export function InflowComparisonBars({
         String(row.current),
         row.previous === null ? "Unavailable" : String(row.previous),
       ])}
-      span="col-6"
+      span="col-12"
     >
       <div className="decision-chart__canvas decision-chart__canvas--md">
         <ResponsiveContainer width="100%" height="100%">
