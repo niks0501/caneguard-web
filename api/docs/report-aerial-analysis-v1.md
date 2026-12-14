@@ -29,8 +29,12 @@ that is already installed.
 When the check is off, the Aerial tab is hidden from Case Review. When the
 check is live, the Aerial tab opens the workbench directly (supporting file
 browse and drag-and-drop). The reviewer can switch between all uploaded aerial
-checks, inspect the overlay with an on-canvas split handle (disabled in Photo
-only mode), and compare Ground vs. Photo figures kept strictly separate.
+checks, inspect the photo and aligned class mask at `Fit`, `2×`, and `4×`
+display zoom (relative to Fit) with bounded panning and a viewport-fixed split
+handle (disabled in Photo only mode), and compare Ground vs. Photo figures kept
+strictly separate. Zoom and pan change the view only; percentages always reflect
+the stored whole-photo result and never recalculate from the visible crop or
+rerun inference.
 Uploads, removals, and restores are refused with `423` while another reviewer
 holds an active review claim on the case; viewing existing images and masks
 stays allowed. Upload and removal events appear in `case_history` while the
@@ -120,6 +124,34 @@ written into the GPS boundary area, damage area, `loss_rate_percent`,
 `affected_portion_percent`, severity, verification outcome, reports, exports,
 PDFs, the dashboard, the map or notifications. No combined or hectare figure is
 stored or returned.
+
+## Interpretation limits
+
+- **Two different denominators:** `canopy_coverage_percent` is the share of the
+  **whole photo** classified as canopy (`(normal + abnormal) / all mask pixels`).
+  `normal_canopy_percent` and `abnormal_canopy_percent` are shares of
+  **detected canopy only** and add to 100%, or return `null` with
+  `enough_canopy: false` when whole-photo canopy coverage is below the
+  configured floor (`caneguard.aerial.min_canopy_coverage_percent`, currently
+  `10%`).
+- **Class boundaries and background:** SegFormer-B1 V3 predicts only three
+  visual classes (`0` background, `1` normal-looking canopy, `2` visibly
+  abnormal canopy). It does not separately identify sugarcane, weeds, bare soil,
+  or unplanted rows. In abnormal-only view, unhighlighted pixels include both
+  normal-looking canopy and background; in both-class view, unhighlighted
+  background means only that the model did not mark canopy.
+- **Display zoom is not geographic measurement:** Magnifying the photo (`Fit`,
+  `2×`, `4×`) reveals image detail only. It does not increase model resolution
+  (inference resizes the oriented photo to `512 × 512`), establish ground scale,
+  measure metres or hectares, or recompute canopy shares for the visible crop.
+- **Framing, growth stage, and completeness:** Camera position, framing,
+  shadows, and crop growth stage change apparent coverage. Neither coverage nor
+  canopy shares establish whether a plantation is fully or partially planted,
+  agricultural disease severity, yield, or affected ground area.
+- **Vantage metadata unavailable:** Capture height (altitude) and camera viewing
+  angle (pitch) are not returned by this API and are never fabricated or
+  inferred from EXIF orientation. `created_at` records upload time, not camera
+  capture time.
 
 ## Accuracy
 

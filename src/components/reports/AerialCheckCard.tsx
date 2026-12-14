@@ -1,5 +1,23 @@
-import { useEffect, useRef, useState, type DragEvent, type PointerEvent } from "react";
-import { MoveHorizontal, Undo2, Upload } from "lucide-react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Minus,
+  MoveHorizontal,
+  Plus,
+  Undo2,
+  Upload,
+} from "lucide-react";
 import { ApiError } from "../../api/ApiError";
 import type { AerialAnalysis, DiseaseReport } from "../../domain/report.types";
 import {
@@ -20,6 +38,35 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const fileHint = "Use a JPG, PNG or WebP under 20 MB.";
 
 type Highlights = "off" | "abnormal" | "both";
+const ZOOM_STEPS = [1, 2, 4] as const;
+type ZoomLevel = (typeof ZOOM_STEPS)[number];
+type PanOffset = { x: number; y: number };
+
+function maxPanPercent(zoom: ZoomLevel): number {
+  return (zoom - 1) * 50;
+}
+
+function clampPan(pan: PanOffset, zoom: ZoomLevel): PanOffset {
+  const limit = maxPanPercent(zoom);
+  if (limit <= 0) return { x: 0, y: 0 };
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  return {
+    x: round2(Math.max(-limit, Math.min(limit, pan.x))),
+    y: round2(Math.max(-limit, Math.min(limit, pan.y))),
+  };
+}
+
+function panStepPercent(zoom: ZoomLevel): number {
+  return zoom === 4 ? 50 : 25;
+}
+
+function formatZoomLabel(zoom: ZoomLevel): string {
+  return zoom === 1 ? "Fit" : `${zoom}×`;
+}
+
+function formatZoomAnnouncement(zoom: ZoomLevel): string {
+  return zoom === 1 ? "Zoom: Fit (whole photo)" : `Zoom: ${zoom}× relative to Fit`;
+}
 
 type UndoTarget = { analysis: AerialAnalysis; removalId: string; removalSeq: number };
 type UndoState = { target: UndoTarget; notice: "failed" | "stale" | null };
@@ -164,15 +211,67 @@ function AerialResult({
 }) {
   const [highlights, setHighlights] = useState<Highlights>("abnormal");
   const [reveal, setReveal] = useState(100);
+  const [zoomIndex, setZoomIndex] = useState(0);
+  const [pan, setPan] = useState<PanOffset>({ x: 0, y: 0 });
+  const [isDraggingPan, setIsDraggingPan] = useState(false);
   const [photoError, setPhotoError] = useState(false);
   const [photoRetry, setPhotoRetry] = useState(0);
   const [maskDecodeError, setMaskDecodeError] = useState(false);
   const frameRef = useRef<HTMLDivElement>(null);
+  const dragModeRef = useRef<"reveal" | "pan" | null>(null);
+  const panOriginRef = useRef<{ clientX: number; clientY: number; panX: number; panY: number } | null>(null);
+  const zoom = ZOOM_STEPS[zoomIndex];
+  const zoomRef = useRef<ZoomLevel>(zoom);
   const mask = useAerialMask(analysis.maskUrl);
   const abnormal = analysis.abnormalCanopyPercent;
   const normal = analysis.normalCanopyPercent;
+  const hasShares = analysis.enoughCanopy && abnormal !== null && normal !== null;
   const highlightsOff = highlights === "off";
-  const showCurtain = !highlightsOff && Boolean(mask.data) && !maskDecodeError;
+  const maskUnavailable = mask.isError || maskDecodeError;
+  const showCurtain = !highlightsOff && Boolean(mask.data) && !photoError && !maskDecodeError;
+  const isZoomed = zoom > 1 && !photoError;
+  const maxPan = maxPanPercent(zoom);
+
+  useEffect(() => {
+    zoomRef.current = zoom;
+  }, [zoom]);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame || typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      setPan((current) => clampPan(current, zoomRef.current));
+    });
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, []);
+
+  const handleMaskDecodeError = useCallback(() => setMaskDecodeError(true), []);
+
+  const setZoomToIndex = (nextIndex: number) => {
+    const clampedIndex = Math.max(0, Math.min(ZOOM_STEPS.length - 1, nextIndex));
+    const currentZoom = ZOOM_STEPS[zoomIndex];
+    const nextZoom = ZOOM_STEPS[clampedIndex];
+    setZoomIndex(clampedIndex);
+    setPan((current) =>
+      nextZoom === 1
+        ? { x: 0, y: 0 }
+        : clampPan(
+            { x: current.x * (nextZoom / currentZoom), y: current.y * (nextZoom / currentZoom) },
+            nextZoom,
+          ),
+    );
+  };
+
+  const resetToFit = () => {
+    setZoomIndex(0);
+    setPan({ x: 0, y: 0 });
+  };
+
+  const panBy = (dx: number, dy: number) => {
+    if (!isZoomed) return;
+    setPan((current) => clampPan({ x: current.x + dx, y: current.y + dy }, zoom));
+  };
 
   const updateRevealFromClientX = (clientX: number) => {
     const rect = frameRef.current?.getBoundingClientRect();
@@ -181,29 +280,215 @@ function AerialResult({
     setReveal(Math.max(0, Math.min(100, next)));
   };
 
+  const endDrag = () => {
+    dragModeRef.current = null;
+    panOriginRef.current = null;
+    setIsDraggingPan(false);
+  };
+
   const handleStagePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (isZoomed) {
+      dragModeRef.current = "pan";
+      panOriginRef.current = {
+        clientX: event.clientX,
+        clientY: event.clientY,
+        panX: pan.x,
+        panY: pan.y,
+      };
+      setIsDraggingPan(true);
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      return;
+    }
     if (!showCurtain) return;
+    dragModeRef.current = "reveal";
     event.currentTarget.setPointerCapture?.(event.pointerId);
     updateRevealFromClientX(event.clientX);
   };
 
   const handleStagePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    if (!showCurtain || event.buttons === 0) return;
+    if (event.buttons === 0) {
+      if (dragModeRef.current !== null) endDrag();
+      return;
+    }
+    if (dragModeRef.current === "pan" && panOriginRef.current) {
+      const rect = frameRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return;
+      const dxPercent = ((event.clientX - panOriginRef.current.clientX) / rect.width) * 100;
+      const dyPercent = ((event.clientY - panOriginRef.current.clientY) / rect.height) * 100;
+      setPan(
+        clampPan(
+          {
+            x: panOriginRef.current.panX + dxPercent,
+            y: panOriginRef.current.panY + dyPercent,
+          },
+          zoom,
+        ),
+      );
+      return;
+    }
+    if (dragModeRef.current === "reveal" && showCurtain) {
+      updateRevealFromClientX(event.clientX);
+    }
+  };
+
+  const handleSplitPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (!showCurtain) return;
+    event.stopPropagation();
+    dragModeRef.current = "reveal";
+    panOriginRef.current = null;
+    setIsDraggingPan(false);
+    event.currentTarget.setPointerCapture?.(event.pointerId);
     updateRevealFromClientX(event.clientX);
   };
 
+  const handleSplitPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (dragModeRef.current !== "reveal" || !showCurtain) return;
+    if (event.buttons === 0) {
+      endDrag();
+      return;
+    }
+    event.stopPropagation();
+    updateRevealFromClientX(event.clientX);
+  };
+
+  const handleFrameKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!isZoomed) return;
+    const step = panStepPercent(zoom);
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      panBy(step, 0);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      panBy(-step, 0);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      panBy(0, step);
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      panBy(0, -step);
+    }
+  };
+
+  const mediaTransform =
+    zoom === 1 && pan.x === 0 && pan.y === 0
+      ? undefined
+      : `translate3d(${pan.x}%, ${pan.y}%, 0) scale(${zoom})`;
+  const mediaTransformStyle = mediaTransform ? { transform: mediaTransform } : undefined;
+  const frameModeClass = isZoomed
+    ? isDraggingPan
+      ? "aerial-check__frame--panning"
+      : "aerial-check__frame--pannable"
+    : showCurtain
+      ? "aerial-check__frame--interactive"
+      : "";
+  const panStep = panStepPercent(zoom);
+
   return (
     <div className="aerial-check__result">
+      <div className="aerial-check__toolbar">
+        <div className="aerial-check__zoom-controls" role="group" aria-label="Image zoom">
+          <Button
+            type="button"
+            variant="secondary"
+            className="aerial-check__tool-btn"
+            aria-label="Zoom out"
+            onClick={() => setZoomToIndex(zoomIndex - 1)}
+            disabled={photoError || zoomIndex === 0}
+          >
+            <Minus aria-hidden="true" size={16} />
+          </Button>
+          <span className="aerial-check__zoom-value" aria-hidden="true">
+            {formatZoomLabel(zoom)}
+          </span>
+          <span className="sr-only" aria-live="polite" aria-atomic="true">
+            {formatZoomAnnouncement(zoom)}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            className="aerial-check__tool-btn"
+            aria-label="Zoom in"
+            onClick={() => setZoomToIndex(zoomIndex + 1)}
+            disabled={photoError || zoomIndex === ZOOM_STEPS.length - 1}
+          >
+            <Plus aria-hidden="true" size={16} />
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            className="aerial-check__fit-btn"
+            onClick={resetToFit}
+            disabled={photoError || zoom === 1}
+          >
+            Fit
+          </Button>
+        </div>
+
+        {isZoomed ? (
+          <div className="aerial-check__pan-controls" role="group" aria-label="Pan enlarged photo">
+            <Button
+              type="button"
+              variant="secondary"
+              className="aerial-check__tool-btn"
+              aria-label="Pan left"
+              onClick={() => panBy(panStep, 0)}
+              disabled={pan.x >= maxPan}
+            >
+              <ArrowLeft aria-hidden="true" size={16} />
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="aerial-check__tool-btn"
+              aria-label="Pan up"
+              onClick={() => panBy(0, panStep)}
+              disabled={pan.y >= maxPan}
+            >
+              <ArrowUp aria-hidden="true" size={16} />
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="aerial-check__tool-btn"
+              aria-label="Pan down"
+              onClick={() => panBy(0, -panStep)}
+              disabled={pan.y <= -maxPan}
+            >
+              <ArrowDown aria-hidden="true" size={16} />
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="aerial-check__tool-btn"
+              aria-label="Pan right"
+              onClick={() => panBy(-panStep, 0)}
+              disabled={pan.x <= -maxPan}
+            >
+              <ArrowRight aria-hidden="true" size={16} />
+            </Button>
+          </div>
+        ) : null}
+
+        <span className="aerial-check__zoom-scope">
+          {isZoomed ? "Display zoom · percentages cover whole photo" : "Fit · whole photo"}
+        </span>
+      </div>
+
       <div className="aerial-check__stage">
         <div
           ref={frameRef}
-          className={`aerial-check__frame ${showCurtain ? "aerial-check__frame--interactive" : ""}`}
+          className={`aerial-check__frame ${frameModeClass}`.trim()}
           style={{
             aspectRatio: `${analysis.imageWidth} / ${analysis.imageHeight}`,
             width: `min(100%, calc(28rem * ${analysis.imageWidth / analysis.imageHeight}))`,
           }}
+          tabIndex={isZoomed ? 0 : undefined}
+          aria-label={isZoomed ? "Enlarged aerial photo. Use arrow keys or pan buttons to move." : undefined}
           onPointerDown={handleStagePointerDown}
           onPointerMove={handleStagePointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={handleFrameKeyDown}
         >
           {photoError ? (
             <div className="aerial-check__photo-error" role="alert">
@@ -220,41 +505,46 @@ function AerialResult({
               </Button>
             </div>
           ) : (
-            <img
-              key={photoRetry}
-              src={analysis.imageUrl}
-              alt="Aerial photo"
-              className="aerial-check__photo"
-              onError={() => setPhotoError(true)}
-            />
+            <div className="aerial-check__viewport" style={mediaTransformStyle}>
+              <img
+                key={photoRetry}
+                src={analysis.imageUrl}
+                alt="Aerial photo"
+                className="aerial-check__photo"
+                draggable={false}
+                onError={() => setPhotoError(true)}
+              />
+            </div>
           )}
           {mask.data && !photoError && !maskDecodeError ? (
             <div
               className="aerial-check__reveal"
               style={{ clipPath: `inset(0 ${100 - reveal}% 0 0)` }}
             >
-              <MaskOverlay
-                mask={mask.data}
-                highlights={highlights}
-                onDecodeError={() => setMaskDecodeError(true)}
-              />
+              <div className="aerial-check__viewport" style={mediaTransformStyle}>
+                <MaskOverlay
+                  mask={mask.data}
+                  highlights={highlights}
+                  onDecodeError={handleMaskDecodeError}
+                />
+              </div>
             </div>
           ) : null}
           {showCurtain ? (
-            <>
-              <div
-                className="aerial-check__divider"
-                style={{ left: `${reveal}%` }}
-                aria-hidden="true"
-              />
-              <span
-                className="aerial-check__handle"
-                style={{ left: `${reveal}%` }}
-                aria-hidden="true"
-              >
+            <div
+              className="aerial-check__split-handle"
+              style={{ left: `${reveal}%` }}
+              aria-hidden="true"
+              onPointerDown={handleSplitPointerDown}
+              onPointerMove={handleSplitPointerMove}
+              onPointerUp={endDrag}
+              onPointerCancel={endDrag}
+            >
+              <div className="aerial-check__divider" />
+              <span className="aerial-check__handle">
                 <MoveHorizontal size={16} />
               </span>
-            </>
+            </div>
           ) : null}
           {mask.isPending && !highlightsOff ? (
             <p className="aerial-check__stage-status" role="status">
@@ -264,7 +554,7 @@ function AerialResult({
         </div>
       </div>
 
-      {mask.isError || maskDecodeError ? (
+      {maskUnavailable ? (
         <p className="form-error" role="alert">Highlights could not be loaded.</p>
       ) : null}
 
@@ -283,62 +573,74 @@ function AerialResult({
                 {value === "off"
                   ? "Photo only"
                   : value === "abnormal"
-                    ? "Problem areas"
-                    : "Problem and healthy"}
+                    ? "Abnormal-looking"
+                    : "Both canopy classes"}
               </span>
             </label>
           ))}
         </fieldset>
-        <label className={`aerial-check__compare ${highlightsOff ? "is-disabled" : ""}`}>
+        <label className={`aerial-check__compare ${highlightsOff || maskUnavailable ? "is-disabled" : ""}`}>
           <span>Photo</span>
           <input
             type="range"
             min={0}
             max={100}
             value={reveal}
-            disabled={highlightsOff}
+            disabled={highlightsOff || maskUnavailable}
             onChange={(event) => setReveal(Number(event.currentTarget.value))}
             aria-label="Highlight reveal"
           />
-          <span>{highlights === "both" ? "Problem and healthy" : "Problem areas"}</span>
+          <span>{highlights === "both" ? "Both canopy classes" : "Abnormal-looking"}</span>
         </label>
       </div>
+      <p className="aerial-check__mode-note">
+        {highlights === "abnormal"
+          ? "Unhighlighted areas include both normal-looking canopy and background."
+          : highlights === "both"
+            ? "Unhighlighted background means only that the model did not mark canopy."
+            : "Showing the photo without AI highlights."}
+      </p>
 
-      {analysis.enoughCanopy && abnormal !== null && normal !== null ? (
+      <p className="aerial-check__coverage">
+        <span>Estimated canopy · % of whole photo:</span>{" "}
+        <strong>{Math.round(analysis.canopyCoveragePercent)}%</strong>
+      </p>
+
+      {hasShares ? (
         <>
           <p className="aerial-check__headline">
-            <strong>{Math.round(abnormal)}%</strong> of the visible cane looks abnormal <AiInferenceBadge />
+            <strong>{Math.round(abnormal)}%</strong> abnormal-looking within detected canopy <AiInferenceBadge />
           </p>
           <div
             className="aerial-check__bar"
             role="img"
-            aria-label={`Normal ${Math.round(normal)}%, abnormal ${Math.round(abnormal)}%`}
+            aria-label={`Within detected canopy: Normal-looking ${Math.round(normal)}%, Abnormal-looking ${Math.round(abnormal)}%`}
           >
             <span className="kpi-band-fill--2" style={{ width: `${normal}%` }} />
             <span className="kpi-band-fill--3" style={{ width: `${abnormal}%` }} />
           </div>
           <p className="aerial-check__legend">
-            <span><i className="kpi-band-fill--2" />Normal {Math.round(normal)}%</span>
-            <span><i className="kpi-band-fill--3" />Abnormal {Math.round(abnormal)}%</span>
+            <span><i className="kpi-band-fill--2" aria-hidden="true" />Normal-looking {Math.round(normal)}%</span>
+            <span><i className="kpi-band-fill--3" aria-hidden="true" />Abnormal-looking {Math.round(abnormal)}%</span>
           </p>
         </>
       ) : (
-        <p className="aerial-check__headline">Not enough cane visible to estimate</p>
+        <p className="aerial-check__headline">
+          Not enough detected canopy to split normal-looking and abnormal-looking shares
+        </p>
       )}
-      <p className="aerial-check__coverage">
-        Cane visible in photo: {Math.round(analysis.canopyCoveragePercent)}%
-      </p>
 
       <p className="aerial-check__meta">
         {isLatest ? <span className="aerial-check__tag">Latest</span> : <span className="aerial-check__tag">Earlier check</span>}
         <span>{analysis.uploadedBy.name}</span>
-        <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time>
+        <span>Uploaded <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time></span>
         <span>AI model: {analysis.modelVersion}</span>
         <span>{analysis.imageWidth} × {analysis.imageHeight} px</span>
         <Button type="button" variant="quiet" onClick={onRemove} disabled={removing || locked}>
           Remove
         </Button>
       </p>
+      <p className="aerial-check__vantage">Capture height and viewing angle unavailable.</p>
     </div>
   );
 }
@@ -382,8 +684,17 @@ function GroundVersusPhoto({ report, analysis }: { report: DiseaseReport; analys
       <section aria-labelledby="aerial-photo-heading">
         <h3 id="aerial-photo-heading">Seen in this photo</h3>
         <p className="aerial-check__badge">AI aerial estimate · experimental</p>
-        {analysis?.enoughCanopy && analysis.abnormalCanopyPercent !== null ? (
-          <p>{Math.round(analysis.abnormalCanopyPercent)}% of visible cane</p>
+        {analysis ? (
+          analysis.enoughCanopy && analysis.abnormalCanopyPercent !== null && analysis.normalCanopyPercent !== null ? (
+            <p>
+              {Math.round(analysis.abnormalCanopyPercent)}% abnormal-looking within detected canopy ·{" "}
+              {Math.round(analysis.canopyCoveragePercent)}% estimated canopy of whole photo
+            </p>
+          ) : (
+            <p>
+              Not enough detected canopy · {Math.round(analysis.canopyCoveragePercent)}% estimated canopy of whole photo
+            </p>
+          )
         ) : (
           <p>No estimate</p>
         )}
@@ -599,7 +910,7 @@ export function AerialCheckCard({
           </>
         }
       >
-        {pendingRemoval ? <p>Added {formatDateTime(pendingRemoval.createdAt)}</p> : null}
+        {pendingRemoval ? <p>Uploaded {formatDateTime(pendingRemoval.createdAt)}</p> : null}
       </Modal>
 
       <GroundVersusPhoto report={report} analysis={activeAnalysis} />
@@ -630,11 +941,11 @@ export function AerialCheckCard({
                     aria-pressed={selected}
                     onClick={() => setSelectedUuid(analysis.uuid)}
                   >
-                    <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time>
+                    <span>Uploaded <time dateTime={analysis.createdAt}>{formatDateTime(analysis.createdAt)}</time></span>
                     <span>
-                      {analysis.enoughCanopy && analysis.abnormalCanopyPercent !== null
-                        ? ` · ${Math.round(analysis.abnormalCanopyPercent)}% of visible cane abnormal`
-                        : " · Not enough cane visible"}
+                      {analysis.enoughCanopy && analysis.abnormalCanopyPercent !== null && analysis.normalCanopyPercent !== null
+                        ? ` · ${Math.round(analysis.abnormalCanopyPercent)}% abnormal-looking within canopy (${Math.round(analysis.canopyCoveragePercent)}% whole-photo canopy)`
+                        : ` · Not enough detected canopy (${Math.round(analysis.canopyCoveragePercent)}% whole-photo canopy)`}
                     </span>
                   </button>
                   <Button
