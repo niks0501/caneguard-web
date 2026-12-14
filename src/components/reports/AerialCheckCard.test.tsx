@@ -156,31 +156,51 @@ describe("AerialCheckCard", () => {
     expect(screen.getByText(/offline/i)).toBeInTheDocument();
   });
 
-  // Intent: shares read as percent of visible cane and never as area or loss.
-  it("shows the result sentence, share legend and coverage", () => {
+  // Intent: shares read as percent of detected canopy and whole-photo coverage sits above the split bar.
+  it("shows whole-photo coverage above detected-canopy shares, metadata, and unavailable vantage notice", () => {
     setup();
     render(<AerialCheckCard report={report([analysis()])} />);
 
-    expect(screen.getByText("18%")).toBeInTheDocument();
-    expect(screen.getByText(/of the visible cane looks abnormal/)).toBeInTheDocument();
-    expect(screen.getByText("Normal 82%")).toBeInTheDocument();
-    expect(screen.getByText("Abnormal 18%")).toBeInTheDocument();
-    expect(screen.getByText("Cane visible in photo: 71%")).toBeInTheDocument();
+    const coverage = screen.getByText(/Estimated canopy · % of whole photo:/i).closest("p")!;
+    const bar = screen.getByRole("img", {
+      name: "Within detected canopy: Normal-looking 82%, Abnormal-looking 18%",
+    });
+    expect(coverage).toHaveTextContent("71%");
+    expect(coverage.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    const headline = screen.getByText("18%").closest("p")!;
+    expect(headline).toHaveTextContent(/18%\s+abnormal-looking within detected canopy/i);
+    expect(screen.getByText("Normal-looking 82%")).toBeInTheDocument();
+    expect(screen.getByText("Abnormal-looking 18%")).toBeInTheDocument();
     expect(screen.getByText("AI model: aerial-v3")).toBeInTheDocument();
+    expect(screen.getByText("400 × 300 px")).toBeInTheDocument();
+    expect(screen.getByText(/^Uploaded\b/)).toBeInTheDocument();
+    expect(screen.queryByText(/Captured/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText("Capture height and viewing angle unavailable.")).toHaveLength(1);
     expect(screen.getAllByText("From AI model")).toHaveLength(2);
   });
 
-  // Intent: below the coverage floor no share is shown.
-  it("hides the shares when too little cane is visible", () => {
+  // Intent: below the coverage floor or with null shares, coverage stays visible and no zero shares appear, even if coverage rounds to 10%.
+  it.each([
+    { enoughCanopy: false, normalCanopyPercent: null, abnormalCanopyPercent: null, canopyCoveragePercent: 4, expectedCoverage: "4%" },
+    { enoughCanopy: false, normalCanopyPercent: null, abnormalCanopyPercent: null, canopyCoveragePercent: 9.6, expectedCoverage: "10%" },
+    { enoughCanopy: true, normalCanopyPercent: null, abnormalCanopyPercent: null, canopyCoveragePercent: 12, expectedCoverage: "12%" },
+  ])("shows coverage only and never substitutes zero shares when server withholds split (%#)", (overrides) => {
     setup();
-    render(
-      <AerialCheckCard
-        report={report([analysis({ enoughCanopy: false, normalCanopyPercent: null, abnormalCanopyPercent: null, canopyCoveragePercent: 4 })])}
-      />,
-    );
+    render(<AerialCheckCard report={report([analysis(overrides)])} />);
 
-    expect(screen.getByText("Not enough cane visible to estimate")).toBeInTheDocument();
-    expect(screen.queryByText(/of the visible cane looks abnormal/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Estimated canopy · % of whole photo:/i).closest("p")).toHaveTextContent(
+      overrides.expectedCoverage,
+    );
+    expect(
+      screen.getByText("Not enough detected canopy to split normal-looking and abnormal-looking shares"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Within detected canopy/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Normal-looking/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/\b0%\b/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Seen in this photo" }).parentElement).toHaveTextContent(
+      `Not enough detected canopy · ${overrides.expectedCoverage} estimated canopy of whole photo`,
+    );
   });
 
   // Intent: ground GPS figures and photo shares sit in separate, labelled columns, never merged.
@@ -192,7 +212,7 @@ describe("AerialCheckCard", () => {
       "Boundary 7: 0.61 ha · 0.16 ha affected · 26% affected",
     );
     expect(screen.getByRole("heading", { name: "Seen in this photo" }).parentElement).toHaveTextContent(
-      "18% of visible cane",
+      "18% abnormal-looking within detected canopy · 71% estimated canopy of whole photo",
     );
     expect(screen.getByText("Phone GPS · office")).toBeInTheDocument();
     expect(screen.getByText("AI aerial estimate · experimental")).toBeInTheDocument();
@@ -554,23 +574,29 @@ describe("AerialCheckCard", () => {
     expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
   });
 
-  // Intent: the aerial check opens on problem areas only, disables the compare slider in Photo only mode, and updates slider labels cleanly.
-  it("defaults to problem areas, disables the slider in Photo only, and keeps slider name mode-neutral", async () => {
+  // Intent: the aerial check opens on abnormal-looking highlights, disables the compare slider in Photo only mode, and explains unhighlighted pixels.
+  it("defaults to Abnormal-looking, disables reveal in Photo only, and clarifies unhighlighted pixels per mode", async () => {
     setup();
     render(<AerialCheckCard report={report([analysis()])} />);
-    expect(screen.getByRole("radio", { name: "Problem areas" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Abnormal-looking" })).toBeChecked();
     expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeEnabled();
+    expect(
+      screen.getByText("Unhighlighted areas include both normal-looking canopy and background."),
+    ).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("radio", { name: "Photo only" }));
     expect(screen.getByRole("radio", { name: "Photo only" })).toBeChecked();
     expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeDisabled();
 
-    await userEvent.click(screen.getByRole("radio", { name: "Problem and healthy" }));
-    expect(screen.getByRole("radio", { name: "Problem and healthy" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Both canopy classes" }));
+    expect(screen.getByRole("radio", { name: "Both canopy classes" })).toBeChecked();
     expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeEnabled();
+    expect(
+      screen.getByText("Unhighlighted background means only that the model did not mark canopy."),
+    ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("radio", { name: "Problem areas" }));
-    expect(screen.getByRole("radio", { name: "Problem areas" })).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "Abnormal-looking" }));
+    expect(screen.getByRole("radio", { name: "Abnormal-looking" })).toBeChecked();
     expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeEnabled();
   });
 
@@ -590,11 +616,12 @@ describe("AerialCheckCard", () => {
     expect(mutate).toHaveBeenCalledWith(file, expect.any(Object));
   });
 
-  // Intent: reviewers can click any earlier aerial check to inspect its photo and shares without deleting newer checks (D-06).
-  it("lets reviewers switch to an earlier aerial check and return to latest", async () => {
+  // Intent: reviewers can click any earlier aerial check to inspect its photo and shares without deleting newer checks (D-06), resetting zoom to Fit.
+  it("lets reviewers switch to an earlier aerial check, resets zoom, and returns to latest", async () => {
     setup();
     const older = analysis({
       uuid: "a0",
+      imageUrl: "http://api.test/older-image",
       abnormalCanopyPercent: 34,
       normalCanopyPercent: 66,
       canopyCoveragePercent: 64,
@@ -603,17 +630,22 @@ describe("AerialCheckCard", () => {
     render(<AerialCheckCard report={report([analysis(), older])} />);
 
     expect(screen.getByText("18%")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /34% of visible cane abnormal/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("Zoom: 2× relative to Fit")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /34% abnormal-looking within canopy/i }));
     expect(screen.getByText("34%")).toBeInTheDocument();
+    expect(screen.getByAltText("Aerial photo")).toHaveAttribute("src", "http://api.test/older-image");
     expect(screen.getByText("Maria Santos")).toBeInTheDocument();
     expect(screen.getByText("Viewing an earlier check.")).toBeInTheDocument();
+    expect(screen.getByText("Zoom: Fit (whole photo)")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Back to latest" }));
     expect(screen.getByText("18%")).toBeInTheDocument();
   });
 
-  // Intent: a case claimed by another reviewer keeps aerial checks readable while blocking uploads and removals (D-02).
-  it("enforces read-only mode when locked by another reviewer's claim", () => {
+  // Intent: a case claimed by another reviewer keeps aerial checks readable and zoomable while blocking uploads and removals (D-02).
+  it("enforces read-only mode when locked by another reviewer's claim while keeping inspection controls usable", async () => {
     setup();
     render(<AerialCheckCard report={report([analysis(), analysis({ uuid: "a0" })])} locked />);
 
@@ -622,7 +654,9 @@ describe("AerialCheckCard", () => {
     for (const btn of screen.getAllByRole("button", { name: "Remove" })) {
       expect(btn).toBeDisabled();
     }
-    expect(screen.getByRole("radio", { name: "Problem areas" })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: "Abnormal-looking" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("Zoom: 2× relative to Fit")).toBeInTheDocument();
   });
 
   // Intent: busy-lock 429 and rate-limit 429 report distinct, accurate recovery messages (D-03).
@@ -645,14 +679,196 @@ describe("AerialCheckCard", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/Upload limit reached/i);
   });
 
-  // Intent: failed aerial photo loads show an in-card Retry photo control (D-07).
-  it("offers photo retry when the aerial image fails to load", async () => {
+  // Intent: failed aerial photo loads disable zoom controls and keep Retry photo accessible (D-07).
+  it("offers photo retry and disables zoom when the aerial image fails to load", async () => {
     setup();
     render(<AerialCheckCard report={report([analysis()])} />);
 
     fireEvent.error(screen.getByAltText("Aerial photo"));
     expect(screen.getByRole("alert")).toHaveTextContent("Aerial photo could not be loaded.");
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Retry photo" }));
     expect(screen.getByAltText("Aerial photo")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toBeEnabled();
+  });
+
+  // Intent: display zoom (Fit, 2x, 4x) and bounded pan keep whole-photo percentages fixed, retain position across highlight modes, and apply one transform to photo and mask.
+  it("steps Fit, 2x, and 4x with bounded pan, keeps percentages fixed, and retains viewport across highlight modes", async () => {
+    const user = userEvent.setup({ delay: null });
+    setup();
+    vi.mocked(useAerialMask).mockReturnValue({
+      data: new Blob(["mask"], { type: "image/png" }),
+      isError: false,
+      isPending: false,
+    } as never);
+    const originalCreateImageBitmap = globalThis.createImageBitmap;
+    const decodeSpy = vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() });
+    Object.defineProperty(globalThis, "createImageBitmap", { value: decodeSpy, configurable: true });
+    try {
+      const { container } = render(<AerialCheckCard report={report([analysis()])} />);
+
+      const zoomOut = screen.getByRole("button", { name: "Zoom out" });
+      const zoomIn = screen.getByRole("button", { name: "Zoom in" });
+      const fitBtn = screen.getByRole("button", { name: "Fit" });
+
+      expect(zoomOut).toBeDisabled();
+      expect(fitBtn).toBeDisabled();
+      expect(zoomIn).toBeEnabled();
+      expect(screen.getByText("Zoom: Fit (whole photo)")).toBeInTheDocument();
+      expect(screen.queryByRole("group", { name: "Pan enlarged photo" })).not.toBeInTheDocument();
+
+      // Zoom to 2x
+      await user.click(zoomIn);
+      expect(screen.getByText("Zoom: 2× relative to Fit")).toBeInTheDocument();
+      expect(zoomOut).toBeEnabled();
+      expect(fitBtn).toBeEnabled();
+      expect(zoomIn).toBeEnabled();
+
+      const panLeft = screen.getByRole("button", { name: "Pan left" });
+      const panRight = screen.getByRole("button", { name: "Pan right" });
+      const panUp = screen.getByRole("button", { name: "Pan up" });
+      const panDown = screen.getByRole("button", { name: "Pan down" });
+
+      // Pan to left edge limit (2 steps of 25% = 50% at 2x)
+      await user.click(panLeft);
+      await user.click(panLeft);
+      expect(panLeft).toBeDisabled();
+      expect(panRight).toBeEnabled();
+      await user.click(panUp);
+
+      const viewports = container.querySelectorAll<HTMLElement>(".aerial-check__viewport");
+      expect(viewports).toHaveLength(2);
+      expect(viewports[0].style.transform).toBe("translate3d(50%, 25%, 0) scale(2)");
+      expect(viewports[1].style.transform).toBe(viewports[0].style.transform);
+
+      // Switch highlight modes and adjust reveal: transform stays preserved and percentages remain unchanged
+      await user.click(screen.getByRole("radio", { name: "Both canopy classes" }));
+      fireEvent.change(screen.getByRole("slider", { name: "Highlight reveal" }), { target: { value: "40" } });
+      expect(container.querySelector<HTMLElement>(".aerial-check__reveal")?.style.clipPath).toBe("inset(0 60% 0 0)");
+      expect(container.querySelector<HTMLElement>(".aerial-check__viewport")?.style.transform).toBe(
+        "translate3d(50%, 25%, 0) scale(2)",
+      );
+      expect(screen.getByText(/Estimated canopy · % of whole photo:/i).closest("p")).toHaveTextContent("71%");
+      expect(screen.getByText("Normal-looking 82%")).toBeInTheDocument();
+      expect(screen.getByText("Abnormal-looking 18%")).toBeInTheDocument();
+
+      // Zoom to 4x and verify upper limit disables Zoom in
+      await user.click(zoomIn);
+      expect(screen.getByText("Zoom: 4× relative to Fit")).toBeInTheDocument();
+      expect(zoomIn).toBeDisabled();
+      expect(panDown).toBeEnabled();
+
+      // Fit resets zoom and recenters
+      await user.click(fitBtn);
+      expect(screen.getByText("Zoom: Fit (whole photo)")).toBeInTheDocument();
+      expect(fitBtn).toBeDisabled();
+      expect(zoomOut).toBeDisabled();
+      expect(screen.queryByRole("group", { name: "Pan enlarged photo" })).not.toBeInTheDocument();
+      expect(container.querySelector<HTMLElement>(".aerial-check__viewport")?.style.transform).toBe("");
+      expect(decodeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        value: originalCreateImageBitmap,
+        configurable: true,
+      });
+    }
+  });
+
+  // Intent: when zoomed, dragging the frame pans while dragging the split handle adjusts reveal; at Fit dragging the frame adjusts reveal.
+  it("routes pointer drag to compare at Fit, pan on zoomed image, and compare on zoomed split handle", async () => {
+    const user = userEvent.setup({ delay: null });
+    setup();
+    vi.mocked(useAerialMask).mockReturnValue({
+      data: new Blob(["mask"], { type: "image/png" }),
+      isError: false,
+      isPending: false,
+    } as never);
+    const originalCreateImageBitmap = globalThis.createImageBitmap;
+    Object.defineProperty(globalThis, "createImageBitmap", {
+      value: vi.fn().mockResolvedValue({ width: 2, height: 2, close: vi.fn() }),
+      configurable: true,
+    });
+    try {
+      const { container } = render(<AerialCheckCard report={report([analysis()])} />);
+      const frame = container.querySelector<HTMLElement>(".aerial-check__frame")!;
+      vi.spyOn(frame, "getBoundingClientRect").mockReturnValue({
+        left: 0,
+        top: 0,
+        width: 400,
+        height: 300,
+        right: 400,
+        bottom: 300,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+
+      // At Fit: dragging frame compares
+      fireEvent.pointerDown(frame, { pointerId: 1, clientX: 200, clientY: 150, buttons: 1 });
+      expect(screen.getByRole("slider", { name: "Highlight reveal" })).toHaveValue("50");
+
+      // Zoom to 2x: dragging frame pans without changing reveal
+      await user.click(screen.getByRole("button", { name: "Zoom in" }));
+      fireEvent.pointerDown(frame, { pointerId: 2, clientX: 200, clientY: 150, buttons: 1 });
+      fireEvent.pointerMove(frame, { pointerId: 2, clientX: 280, clientY: 120, buttons: 1 });
+      fireEvent.pointerUp(frame, { pointerId: 2 });
+      expect(screen.getByRole("slider", { name: "Highlight reveal" })).toHaveValue("50");
+      expect(container.querySelector<HTMLElement>(".aerial-check__viewport")?.style.transform).toBe(
+        "translate3d(20%, -10%, 0) scale(2)",
+      );
+
+      // Dragging the split handle while zoomed updates reveal without altering pan
+      const handle = container.querySelector<HTMLElement>(".aerial-check__split-handle")!;
+      fireEvent.pointerDown(handle, { pointerId: 3, clientX: 100, clientY: 150, buttons: 1 });
+      fireEvent.pointerMove(handle, { pointerId: 3, clientX: 120, clientY: 150, buttons: 1 });
+      fireEvent.pointerUp(handle, { pointerId: 3 });
+      expect(screen.getByRole("slider", { name: "Highlight reveal" })).toHaveValue("30");
+      expect(container.querySelector<HTMLElement>(".aerial-check__viewport")?.style.transform).toBe(
+        "translate3d(20%, -10%, 0) scale(2)",
+      );
+    } finally {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        value: originalCreateImageBitmap,
+        configurable: true,
+      });
+    }
+  });
+
+  // Intent: a missing or undecodable mask shows an explicit notice while keeping the photo zoomable.
+  it("keeps photo inspection usable when the mask fails to load or cannot be decoded", async () => {
+    const user = userEvent.setup({ delay: null });
+    setup();
+    vi.mocked(useAerialMask).mockReturnValue({ data: undefined, isError: true, isPending: false } as never);
+    render(<AerialCheckCard report={report([analysis()])} />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Highlights could not be loaded.");
+    expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeDisabled();
+    expect(screen.getByAltText("Aerial photo")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(screen.getByText("Zoom: 2× relative to Fit")).toBeInTheDocument();
+  });
+
+  // Intent: undecodable mask blobs trigger the error notice and leave the photo zoomable without re-decoding across zoom changes.
+  it("reports undecodable masks and reuses decoded masks across zoom changes", async () => {
+    const user = userEvent.setup({ delay: null });
+    setup();
+    const maskBlob = new Blob(["bad-png"], { type: "image/png" });
+    vi.mocked(useAerialMask).mockReturnValue({ data: maskBlob, isError: false, isPending: false } as never);
+    const originalCreateImageBitmap = globalThis.createImageBitmap;
+    const decodeSpy = vi.fn().mockRejectedValue(new Error("corrupt mask"));
+    Object.defineProperty(globalThis, "createImageBitmap", { value: decodeSpy, configurable: true });
+    try {
+      render(<AerialCheckCard report={report([analysis()])} />);
+      expect(await screen.findByRole("alert")).toHaveTextContent("Highlights could not be loaded.");
+      expect(screen.getByRole("slider", { name: "Highlight reveal" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Zoom in" }));
+      expect(screen.getByText("Zoom: 2× relative to Fit")).toBeInTheDocument();
+      expect(decodeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(globalThis, "createImageBitmap", {
+        value: originalCreateImageBitmap,
+        configurable: true,
+      });
+    }
   });
 });

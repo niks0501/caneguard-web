@@ -250,6 +250,55 @@ class ReportAerialAnalysisTest extends TestCase
             ->assertJsonPath('data.canopy_coverage_percent', 4);
     }
 
+    public function test_floor_boundary_and_case_history_preserve_denominators_and_payload_shape(): void
+    {
+        $this->enable();
+        $reviewer = User::factory()->reviewer()->create();
+        $report = Report::factory()->create();
+        $this->actingAs($reviewer, 'web');
+
+        // Below floor (even at 9.9%, which rounds to 10%): shares stay null and history explains insufficient canopy.
+        $this->fakeSegmenter(['canopy_coverage_percent' => 9.9]);
+        $below = $this->postJson("/api/v1/reports/{$report->uuid}/aerial-analyses", ['image' => $this->photo()])
+            ->assertCreated()
+            ->assertJsonPath('data.enough_canopy', false)
+            ->assertJsonPath('data.normal_canopy_percent', null)
+            ->assertJsonPath('data.abnormal_canopy_percent', null)
+            ->assertJsonPath('data.canopy_coverage_percent', 9.9)
+            ->assertJsonMissingPath('data.capture_height')
+            ->assertJsonMissingPath('data.viewing_angle')
+            ->assertJsonMissingPath('data.altitude')
+            ->assertJsonMissingPath('data.severity');
+        $belowUuid = $below->json('data.uuid');
+
+        // Exactly at the configured 10% floor: shares are returned without altering response shape.
+        $this->fakeSegmenter(['canopy_coverage_percent' => 10.0, 'normal_canopy_percent' => 82.0, 'abnormal_canopy_percent' => 18.0]);
+        $atFloorUuid = $this->postJson("/api/v1/reports/{$report->uuid}/aerial-analyses", ['image' => $this->photo()])
+            ->assertCreated()
+            ->assertJsonPath('data.enough_canopy', true)
+            ->assertJsonPath('data.normal_canopy_percent', 82)
+            ->assertJsonPath('data.abnormal_canopy_percent', 18)
+            ->assertJsonPath('data.canopy_coverage_percent', 10)
+            ->json('data.uuid');
+
+        $entries = $this->getJson("/api/v1/reports/{$report->uuid}")
+            ->assertOk()
+            ->json('data.case_history.entries');
+        $byId = collect($entries)->keyBy('id');
+
+        $belowFields = collect($byId->get("aerial-upload-{$belowUuid}")['fields'])->pluck('value', 'label');
+        $this->assertSame(
+            'Not enough detected canopy to split shares (10% estimated canopy of whole photo)',
+            $belowFields->get('AI result'),
+        );
+
+        $atFloorFields = collect($byId->get("aerial-upload-{$atFloorUuid}")['fields'])->pluck('value', 'label');
+        $this->assertSame(
+            '18% abnormal-looking within detected canopy (10% estimated canopy of whole photo)',
+            $atFloorFields->get('AI result'),
+        );
+    }
+
     public function test_field_reporter_and_mobile_token_are_refused(): void
     {
         $this->enable();
@@ -413,6 +462,11 @@ class ReportAerialAnalysisTest extends TestCase
         $aerialEntries = array_values(array_filter($entries, fn (array $e): bool => $e['type'] === 'aerial'));
         $this->assertCount(2, $aerialEntries);
         $this->assertSame(["aerial-remove-{$uuid}", "aerial-upload-{$uuid}"], array_column($aerialEntries, 'id'));
+        $uploadFields = collect($aerialEntries[1]['fields'])->pluck('value', 'label');
+        $this->assertSame(
+            '18% abnormal-looking within detected canopy (71% estimated canopy of whole photo)',
+            $uploadFields->get('AI result'),
+        );
 
         DB::table('feature_switches')->where('name', 'aerial_analysis')->update(['enabled' => false]);
         $entriesWhenOff = $this->getJson("/api/v1/reports/{$report->uuid}")

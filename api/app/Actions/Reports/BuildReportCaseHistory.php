@@ -261,8 +261,8 @@ final class BuildReportCaseHistory
 
                 $enough = $analysis->canopy_coverage_percent >= $floor;
                 $summary = $enough
-                    ? round($analysis->abnormal_canopy_percent).'% of visible cane abnormal ('.round($analysis->canopy_coverage_percent).'% cane visible)'
-                    : 'Not enough cane visible ('.round($analysis->canopy_coverage_percent).'% cane visible)';
+                    ? round($analysis->abnormal_canopy_percent).'% abnormal-looking within detected canopy ('.round($analysis->canopy_coverage_percent).'% estimated canopy of whole photo)'
+                    : 'Not enough detected canopy to split shares ('.round($analysis->canopy_coverage_percent).'% estimated canopy of whole photo)';
 
                 $entries[] = $this->entry(
                     'aerial-upload-'.$analysis->uuid,
