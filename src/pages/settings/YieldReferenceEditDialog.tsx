@@ -255,7 +255,7 @@ export function YieldReferenceEditDialog({
           </label>
         </div>
         <label className="settings-field">
-          <span>Sample note (optional, for example &ldquo;1 farmer&rdquo;)</span>
+          <span>Sample note (optional, for example &ldquo;1 planter&rdquo;)</span>
           <input value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} />
         </label>
 

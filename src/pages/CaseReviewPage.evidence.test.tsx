@@ -233,7 +233,7 @@ describe("CaseReviewPage", () => {
     expect(screen.queryByText("Checklist consistency")).not.toBeInTheDocument();
     // The quick facts and farmer panel keep the submitted name available.
     expect(screen.getAllByText("Juan Dela Cruz")).toHaveLength(2);
-    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    await user.click(screen.getByRole("tab", { name: /Details & Planter/ }));
     const locationField = screen.getByText("Location").closest(".detail-field");
     expect(locationField).toHaveTextContent("Brgy. Balaytigui, Nasugbu, Batangas");
     expect(screen.getByRole("link", { name: "Open in Google Maps" })).toHaveAttribute(
@@ -243,7 +243,7 @@ describe("CaseReviewPage", () => {
     expect(screen.queryByText("14.126, 120.6039")).not.toBeInTheDocument();
     expect(screen.queryByText("GPS")).not.toBeInTheDocument();
     expect(screen.queryByText("4.25 m")).not.toBeInTheDocument();
-    const caseDetails = screen.getByRole("region", { name: "Details and farmer" });
+    const caseDetails = screen.getByRole("region", { name: "Details and planter" });
     expect(within(caseDetails).getByText("PSR 86")).toBeVisible();
     expect(within(caseDetails).getByText("6 months")).toBeVisible();
     expect(within(caseDetails).getByText("12.5 ha")).toBeVisible();
@@ -350,8 +350,8 @@ describe("CaseReviewPage", () => {
     renderPage();
 
     expect(screen.getByText(/Location unconfirmed/)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
-    const details = screen.getByRole("region", { name: "Details and farmer" });
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
+    const details = screen.getByRole("region", { name: "Details and planter" });
     expect(within(details).getByText(/Location not available — offline no map/)).toBeVisible();
     expect(screen.queryByText("GPS")).not.toBeInTheDocument();
     expect(within(details).getAllByText("Not measured")).toHaveLength(2);
@@ -377,8 +377,8 @@ describe("CaseReviewPage", () => {
     vi.mocked(useReport).mockReturnValue(queryResult({ data: separated }));
 
     const { unmount } = renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
-    const details = screen.getByRole("region", { name: "Details and farmer" });
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
+    const details = screen.getByRole("region", { name: "Details and planter" });
     expect(screen.getByText("Total plot area")).toBeInTheDocument();
     expect(screen.getByText("1.2 ha")).toBeInTheDocument();
     expect(screen.getByText("Affected ground area")).toBeInTheDocument();
@@ -405,8 +405,8 @@ describe("CaseReviewPage", () => {
     );
     vi.mocked(useReport).mockReturnValue(queryResult({ data: confirmedZero }));
     const { unmount: unmountZero } = renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
-    const zeroDetails = screen.getByRole("region", { name: "Details and farmer" });
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
+    const zeroDetails = screen.getByRole("region", { name: "Details and planter" });
     expect(within(zeroDetails).getByText("0 ha")).toBeVisible();
     expect(within(zeroDetails).getByText("0%")).toBeVisible();
     unmountZero();
@@ -429,7 +429,7 @@ describe("CaseReviewPage", () => {
     );
     vi.mocked(useReport).mockReturnValue(queryResult({ data: tinyPatch }));
     renderPage();
-    fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
     expect(screen.getByText("0.004 ha")).toBeVisible();
     expect(screen.queryByText("0.00 ha")).not.toBeInTheDocument();
   });

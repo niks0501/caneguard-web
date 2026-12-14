@@ -167,8 +167,8 @@ class PersistReport
                 $report,
                 Report::FARMER_LINK_REJECTED,
                 $refused->reasonCode,
-                'The report was saved, but the farmer could not be linked: '.$refused->getMessage()
-                    .' The office can link a farmer later.',
+                'The report was saved, but the Farmer account could not be linked: '.$refused->getMessage()
+                    .' The office can link a Farmer account later.',
             );
         }
     }

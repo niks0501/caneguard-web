@@ -164,7 +164,7 @@ describe("ReportDocumentBuilder", () => {
       expect(within(more).queryByLabelText(label)).not.toBeInTheDocument();
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }
-    for (const label of ["Verification", "Field validation", "Staff condition", "Operational queue", "Include farmer/farm identifier appendix"]) {
+    for (const label of ["Verification", "Field validation", "Staff condition", "Operational queue", "Include planter/farm identifier appendix"]) {
       expect(within(more).getByLabelText(label)).toBeInTheDocument();
     }
   });
@@ -184,8 +184,8 @@ describe("ReportDocumentBuilder", () => {
     renderBuilder();
 
     expect(screen.queryByRole("note")).not.toBeInTheDocument();
-    await user.click(screen.getByLabelText("Include farmer/farm identifier appendix"));
-    expect(screen.getByRole("note")).toHaveTextContent(/Farmer and farm references are included/);
+    await user.click(screen.getByLabelText("Include planter/farm identifier appendix"));
+    expect(screen.getByRole("note")).toHaveTextContent(/Planter and farm references are included/);
   });
 });
 
@@ -199,7 +199,7 @@ describe("ReportDocumentBuilder weekly RSSI export", () => {
 
     expect(screen.getByRole("region", { name: "Weekly RSSI export" })).toBeInTheDocument();
     expect(screen.getByText(/reviewed and validated RSSI cases/i)).toBeInTheDocument();
-    expect(screen.queryByText("Include farmer/farm identifier appendix")).not.toBeInTheDocument();
+    expect(screen.queryByText("Include planter/farm identifier appendix")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Download PDF" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Download RSSI CSV" })).toBeEnabled());
   });

@@ -56,7 +56,7 @@ class ReportDocumentTest extends TestCase
             ->assertSee('Operational summary')
             ->assertSee('Submitted reports')
             ->assertSee('Estimated affected area')
-            ->assertSee('Reports with farmer/farm information')
+            ->assertSee('Reports with planter/farm information')
             ->assertSee('Reports requiring field validation')
             ->assertSee('Open submitted reports')
             ->assertSee('Closed submitted reports')
@@ -66,7 +66,7 @@ class ReportDocumentTest extends TestCase
             ->assertSee('Follow-up Due')
             ->assertSee('Upcoming Visits')
             ->assertSee('By Possible Condition')
-            ->assertSee('not an estimate of total affected farmers in Nasugbu')
+            ->assertSee('not an estimate of total affected planters in Nasugbu')
             ->assertSee('Supplementary trend and review information')
             ->assertDontSee('Expert consultation')
             ->assertDontSee('accuracy')
@@ -145,7 +145,7 @@ class ReportDocumentTest extends TestCase
         ]));
 
         $response->assertOk()
-            ->assertSee('Farmer and farm references are included')
+            ->assertSee('Planter and farm references are included')
             ->assertSee('Farmer reference')
             ->assertSee('Case register appendix');
     }

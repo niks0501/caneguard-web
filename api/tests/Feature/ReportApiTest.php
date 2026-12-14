@@ -344,6 +344,14 @@ class ReportApiTest extends TestCase
             'reason' => 'Corrected from the field sheet.',
             'created_at' => '2026-09-20 10:00:00.000',
         ]);
+        $report->audits()->create([
+            'actor_id' => $reviewer->getKey(),
+            'field' => 'farmer_or_farm_owner_name',
+            'original_value' => 'J. Dela Cruz',
+            'corrected_value' => 'Juan Dela Cruz',
+            'reason' => 'Corrected from the field sheet.',
+            'created_at' => '2026-09-20 10:05:00.000',
+        ]);
         ReportReviewEvent::query()->create([
             'report_id' => $report->getKey(),
             'actor_id' => $reviewer->getKey(),
@@ -361,6 +369,8 @@ class ReportApiTest extends TestCase
             ->assertJsonPath('data.case_history.sources.corrections', true)
             ->assertJsonFragment(['type' => 'review'])
             ->assertJsonFragment(['type' => 'correction'])
+            // The panel's planter wording covers corrections stored under the column name.
+            ->assertJsonFragment(['label' => 'Field', 'value' => 'Planter or farm reference'])
             ->assertJsonPath('data.first_reviewed_at', null);
     }
 

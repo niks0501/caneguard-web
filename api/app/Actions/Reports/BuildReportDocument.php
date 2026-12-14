@@ -77,7 +77,7 @@ final class BuildReportDocument
             'operational_queues' => $this->operationalQueues($query),
             'appendix_enabled' => (bool) ($input['appendix'] ?? false),
             'appendix_warning' => (bool) ($input['appendix'] ?? false)
-                ? 'Farmer and farm references are included in this document.'
+                ? 'Planter and farm references are included in this document.'
                 : null,
             'appendix' => $reports,
             'appendix_capped' => count($reports) >= 1000,

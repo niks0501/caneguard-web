@@ -205,8 +205,8 @@ describe("Report Evidence Review protected contract", () => {
     expect(within(evidence).getByText(/Dark whip-like growths/i)).toBeInTheDocument();
     expect(within(evidence).getByText(/Balaytigui/)).toBeInTheDocument();
     const user = userEvent.setup({ delay: null });
-    await user.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
-    const details = screen.getByRole("region", { name: "Details and farmer" });
+    await user.click(screen.getByRole("tab", { name: /Details & Planter/ }));
+    const details = screen.getByRole("region", { name: "Details and planter" });
     expect(within(details).getByText(/PSR 86/)).toBeVisible();
     expect(within(details).getByText(/6 months/)).toBeVisible();
     expect(within(details).getByText(/Class A/)).toBeVisible();

@@ -74,7 +74,7 @@ async function readBlobErrorCode(error: unknown) {
  * Downloads of the weekly RSSI report that office staff email to the SRA by
  * hand. The scope is fixed on purpose: reviewed and validated RSSI cases in the
  * selected period, with suspected cases kept out of the validated totals, no
- * farmer or farm names, and no infestation percentage because no calculation for
+ * planter or farm names, and no infestation percentage because no calculation for
  * one is confirmed.
  */
 export function WeeklyRssiExport({
@@ -126,7 +126,7 @@ export function WeeklyRssiExport({
     <section className="report-builder__rssi" aria-label="Weekly RSSI export">
       <p className="report-builder__scope">
         <strong>Scope:</strong> reviewed and validated RSSI cases for {periodLabel(period)}, submitted in this
-        period. Suspected RSSI cases are listed separately and never added to the validated totals. Farmer and
+        period. Suspected RSSI cases are listed separately and never added to the validated totals. Planter and
         farm names are not included.
       </p>
       <p className="report-builder__scope">

@@ -193,7 +193,7 @@ class WeeklyRssiExportTest extends TestCase
 
         $this->assertContains(['Validated cases', '1'], $rows);
         $this->assertContains(['Suspected cases, excluded from validated totals', '1'], $rows);
-        $this->assertContains(['Farmer and farm names', 'Not included'], $rows);
+        $this->assertContains(['Planter and farm names', 'Not included'], $rows);
         $this->assertContains(['Infestation percentage', 'Not reported: CaneGuard has no confirmed calculation method for it.'], $rows);
         $this->assertContains(ExportWeeklyRssiCsv::HEADERS, $rows);
         foreach (ExportWeeklyRssiCsv::HEADERS as $header) {

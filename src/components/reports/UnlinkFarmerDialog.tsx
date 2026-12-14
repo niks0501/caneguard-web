@@ -36,7 +36,7 @@ export function UnlinkFarmerDialog({ farmer, onClose, onUnlinked, reportId, refe
       setReason("");
       onUnlinked(farmer);
     } catch (failure) {
-      setError(farmerLinkErrorMessage(failure, "The farmer could not be unlinked. Try again."));
+      setError(farmerLinkErrorMessage(failure, "The Farmer account could not be unlinked. Try again."));
     }
   };
 
@@ -45,7 +45,7 @@ export function UnlinkFarmerDialog({ farmer, onClose, onUnlinked, reportId, refe
       id="unlink-farmer"
       open={farmer !== null}
       onClose={close}
-      title={farmer ? `Unlink ${farmer.name}?` : "Unlink farmer"}
+      title={farmer ? `Unlink ${farmer.name}?` : "Unlink Farmer account"}
       description={`They will stop receiving updates for ${referenceCode}, and updates already sent will no longer show in their notifications.`}
       disabled={unlink.isPending}
       isDirty={trimmed.length > 0}
@@ -53,7 +53,7 @@ export function UnlinkFarmerDialog({ farmer, onClose, onUnlinked, reportId, refe
         <>
           <Button type="button" variant="secondary" disabled={unlink.isPending} onClick={() => { if (confirmDiscardUnsavedChanges(trimmed.length > 0)) close(); }}>Keep link</Button>
           <Button type="button" variant="danger" disabled={unlink.isPending || !trimmed} onClick={() => void submit()}>
-            {unlink.isPending ? "Unlinking..." : "Unlink farmer"}
+            {unlink.isPending ? "Unlinking..." : "Unlink Farmer account"}
           </Button>
         </>
       )}

@@ -21,7 +21,7 @@ export type HarvestUnit = "tonnes" | "truckloads";
 export const harvestSourceLabels: Record<HarvestSource, string> = {
   weight_ticket: "weight tickets",
   mill_record: "mill record",
-  farmer_reported: "farmer's report",
+  farmer_reported: "planter's report",
 };
 
 /** What one confirmed field actually yielded in one crop year (September to August). */
@@ -56,7 +56,7 @@ export interface CaneField {
   lineageRootId: number;
   fieldSurveyId: number;
   plotHectares: number | null;
-  /** What the farmer told the inspector the plot usually fills. Stated, never weighed. */
+  /** What the planter told the inspector the plot usually fills. Stated, never weighed. */
   farmerReported: {
     truckloads: number;
     /** Null when the phone's reference version cannot be found: the count stands, the tonnes are withheld. */

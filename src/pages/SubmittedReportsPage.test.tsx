@@ -155,6 +155,14 @@ describe("SubmittedReportsPage", () => {
     ).toHaveTextContent("Open");
   });
 
+  // Captain's account_link_wording choice: the account filter names the Farmer account, not the planter.
+  it("names the unlinked filter after the Farmer account", () => {
+    renderPage("/reports?farmer_link=none");
+
+    expect(screen.getByText("32 cases still need a Farmer account linked")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /No Farmer account linked/ })).toBeInTheDocument();
+  });
+
   it("opens an operational queue as a filtered report workspace", () => {
     renderPage("/reports?queue=needs_review");
 
@@ -182,7 +190,7 @@ describe("SubmittedReportsPage", () => {
     // The export step states the scope, the whole-match rule and the identifiers.
     const dialog = await screen.findByRole("dialog", { name: "Download the case CSV?" });
     expect(within(dialog).getByText(/Every matching case is included, not just the visible page/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/includes farmer and farm references/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/includes planter and farm references/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Barangay: Mabini/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Review status: Needs review/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Download Case CSV" }));

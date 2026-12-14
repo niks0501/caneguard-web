@@ -68,7 +68,7 @@ describe("WeeklyRssiExport", () => {
 
     expect(screen.getByText(/reviewed and validated RSSI cases for week 2026-W40/i)).toBeInTheDocument();
     expect(screen.getByText(/suspected RSSI cases are listed separately/i)).toBeInTheDocument();
-    expect(screen.getByText(/Farmer and farm names are not included/i)).toBeInTheDocument();
+    expect(screen.getByText(/Planter and farm names are not included/i)).toBeInTheDocument();
     expect(screen.getByText(/Infestation percentage is not reported/i)).toBeInTheDocument();
   });
 

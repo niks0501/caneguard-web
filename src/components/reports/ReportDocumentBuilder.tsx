@@ -343,7 +343,7 @@ export function ReportDocumentBuilder({
           <label><span>Field validation</span><select value={state.filters.field_validation_state} onChange={(event) => updateFilter("field_validation_state", event.target.value)}><option value="">All states</option>{fieldValidationFilterOptions.map((value) => <option key={value} value={value}>{fieldValidationStateLabels[value]}</option>)}</select></label>
           <label><span>Staff condition</span><select value={state.filters.authority_classified_condition} onChange={(event) => updateFilter("authority_classified_condition", event.target.value)}><option value="">All classifications</option>{Object.entries(activeAuthorityClassifiedConditionLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label><span>Operational queue</span><select value={state.filters.queue} onChange={(event) => updateFilter("queue", event.target.value)}><option value="">All queues</option><option value="needs_review">Needs review</option><option value="needs_visit">Needs visit</option><option value="follow_up_due">Follow-up due</option><option value="upcoming">Upcoming visits</option><option value="unverified_no_active_work">Unverified, no active work</option></select></label>
-          <label className="report-builder__check"><input type="checkbox" checked={state.appendix} onChange={(event) => update("appendix", event.target.checked)} /><span>Include farmer/farm identifier appendix</span></label>
+          <label className="report-builder__check"><input type="checkbox" checked={state.appendix} onChange={(event) => update("appendix", event.target.checked)} /><span>Include planter/farm identifier appendix</span></label>
         </div>
       </details>
 
@@ -358,7 +358,7 @@ export function ReportDocumentBuilder({
           <Button type="button" variant="secondary" onClick={resetToWorkScope}>Reset to the current work scope</Button>
         ) : null}
       </div>
-      {state.appendix ? <p className="report-builder__warning" role="note">Farmer and farm references are included when the appendix is enabled.</p> : null}
+      {state.appendix ? <p className="report-builder__warning" role="note">Planter and farm references are included when the appendix is enabled.</p> : null}
 
       <div className="report-builder__actions">
         <Button type="button" variant="secondary" icon={<Printer aria-hidden="true" />} disabled={!previewUrl} onClick={printPreview}>Print</Button>

@@ -20,7 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
  * signals RSSI stays a suspected case in its own section, so a suspected count
  * can never inflate a validated total.
  *
- * Farmer and farm names never enter this dataset, and no infestation percentage
+ * Planter and farm names never enter this dataset, and no infestation percentage
  * is produced: CaneGuard has no confirmed calculation method for one.
  */
 final class BuildWeeklyRssiReport
@@ -87,7 +87,7 @@ final class BuildWeeklyRssiReport
             'method' => [
                 'confirmation' => 'A case is validated only when office staff classified it as RSSI and its verification outcome is verified. Suspected cases are listed separately and are never added to validated totals.',
                 'boundary' => 'Cases received inside the selected Asia/Manila period, on their receipt date. Duplicate-linked reports and records staff classified as another condition are excluded.',
-                'privacy' => 'No farmer or farm names are included in this export.',
+                'privacy' => 'No planter or farm names are included in this export.',
             ],
             'reference_set' => ['version' => $reference->version],
             'omitted_metrics' => [
@@ -157,7 +157,7 @@ final class BuildWeeklyRssiReport
             'method' => [
                 'confirmation' => 'A case is validated only when office staff classified it as RSSI and its verification outcome is verified. Suspected cases are listed separately and are never added to validated totals.',
                 'boundary' => 'Cases received inside the selected Asia/Manila period, on their receipt date. Duplicate-linked reports and records staff classified as another condition are excluded.',
-                'privacy' => 'No farmer or farm names are included in this export.',
+                'privacy' => 'No planter or farm names are included in this export.',
             ],
             'reference_set' => ['version' => $reference->version],
             'omitted_metrics' => [

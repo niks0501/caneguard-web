@@ -849,7 +849,7 @@ function CaseReviewContent() {
     const provenance = detailProvenanceFor(report, field);
     const label = detailRequestFieldLabels[field];
     if (provenance?.kind === "unknown" && !current) {
-      return { label, short, value: <span>Farmer doesn't know · {formatDateTime(provenance.at)}</span> };
+      return { label, short, value: <span>Planter doesn't know · {formatDateTime(provenance.at)}</span> };
     }
     if (!current) return { label, short, value: null };
     const note = provenance?.kind === "added" ? `Added by reporter · ${formatDateTime(provenance.at)}`
@@ -1008,14 +1008,14 @@ function CaseReviewContent() {
           </div>
           <div className="case-quick-facts" aria-label="Case facts">
             <div><span>Place</span><strong>{humanLocationFor(report)}</strong><Link to={routes.fieldMapForCase(report.uuid, caseFieldMaps.primaryBoundaryId)} state={caseReturnState}>Map</Link></div>
-            <div><span>Farmer</span><strong>{report.farmerOrFarmOwnerName || "Not provided"}</strong></div>
+            <div><span>Planter</span><strong>{report.farmerOrFarmOwnerName || "Not provided"}</strong></div>
             <div><span>Crop</span><strong>{report.sugarcaneVariety || "Not provided"}</strong></div>
             <div><span>Damage</span><strong>{damageFields.find((field) => field.short === "affected portion")?.value ?? "Not provided"}</strong></div>
           </div>
         </section>
   );
   const detailsPanel = (
-    <section className="review-card review-evidence" aria-label="Details and farmer">
+    <section className="review-card review-evidence" aria-label="Details and planter">
           <LinkedDuplicatesPanel items={report.canonicalLinkage?.linkedDuplicates ?? []} onRemoved={() => void reportQuery.refetch()} />
           <div className="review-evidence__facts">
             <FactGroup title="Place" fields={placeFields}>
@@ -1163,7 +1163,7 @@ function CaseReviewContent() {
                         aria-pressed={historyFilter === "farmer_link"}
                         onClick={() => setHistoryFilter("farmer_link")}
                       >
-                        Farmer link ({historyCounts.farmer_link})
+                        Farmer account link ({historyCounts.farmer_link})
                       </button>
                     ) : null}
                     {report.aerialAnalyses !== undefined || historyCounts.aerial > 0 ? (
@@ -1242,7 +1242,7 @@ function CaseReviewContent() {
   </>);
   const evidenceTabs: EvidenceTab[] = [
     { id: "photo", label: "Evidence", icon: <ImageIcon aria-hidden="true" />, count: report.imageStatus === "available" ? 1 : 0, panel: photoPanel },
-    { id: "details", label: "Details & Farmer", icon: <ClipboardList aria-hidden="true" />, count: 0, panel: detailsPanel },
+    { id: "details", label: "Details & Planter", icon: <ClipboardList aria-hidden="true" />, count: 0, panel: detailsPanel },
     ...((report.fieldValidationRounds?.length || report.fieldValidationAssignment?.completion) ? [{ id: "visits", label: "Visits", icon: <ClipboardList aria-hidden="true" />, count: report.fieldValidationRounds?.length ?? 1, panel: visitsPanel }] : []),
     ...(report.aerialAnalyses !== undefined
       ? [{
@@ -1582,7 +1582,7 @@ function CaseReviewContent() {
               onChange={(barangay) => updateMetadataDraft("barangay", barangay)}
             />
             <label className="select-filter" htmlFor="correction-farmer">
-              <span>Farmer or farm owner</span>
+              <span>Planter or farm reference</span>
               <input
                 id="correction-farmer"
                 value={metadataDraft?.farmerOrFarmOwnerName ?? ""}

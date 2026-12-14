@@ -27,7 +27,7 @@ function contactName(report: DiseaseReport): string {
 
 /**
  * Searchable case picker for duplicate linking. The link target is chosen by
- * selecting a case from the register (reference code, farmer/farm, barangay,
+ * selecting a case from the register (reference code, planter/farm, barangay,
  * or reporter name); the UUID never appears as the primary label.
  */
 export function ReportPicker({
@@ -94,7 +94,7 @@ export function ReportPicker({
           autoComplete="off"
           disabled={disabled}
           value={search}
-          placeholder="Type a reference code, farmer, barangay, or reporter…"
+          placeholder="Type a reference code, planter, barangay, or reporter…"
           onChange={(event) => {
             setSearch(event.target.value);
             setListOpen(true);

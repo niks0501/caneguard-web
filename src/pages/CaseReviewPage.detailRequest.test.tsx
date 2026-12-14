@@ -78,7 +78,7 @@ function renderPage(reportData = baseReport) {
       </Routes>
     </MemoryRouter>,
   );
-  fireEvent.click(screen.getByRole("tab", { name: /Details & Farmer/ }));
+  fireEvent.click(screen.getByRole("tab", { name: /Details & Planter/ }));
   return result;
 }
 
@@ -165,7 +165,7 @@ describe("Detail requests in the Crop group", () => {
     };
     renderPage({ ...baseReport, cropAge: "7 months", sugarcaneVariety: undefined, caneClass: "Class A", detailRequests: [answered] });
     expect(within(crop()).getByText(/Added by reporter · .*9:02 AM/)).toBeInTheDocument();
-    expect(within(crop()).getByText(/Farmer doesn't know · .*9:02 AM/)).toBeInTheDocument();
+    expect(within(crop()).getByText(/Planter doesn't know · .*9:02 AM/)).toBeInTheDocument();
     expect(within(crop()).getByText("Kept office correction")).toBeInTheDocument();
   });
 

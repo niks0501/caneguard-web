@@ -29,7 +29,7 @@ class MobileFarmerLookupRequest extends ApiFormRequest
     {
         if (mb_strlen((string) $this->input('q')) < LookupInspectorFarmers::MIN_QUERY_LENGTH) {
             throw new HttpResponseException(response()->json([
-                'message' => 'Type at least '.LookupInspectorFarmers::MIN_QUERY_LENGTH.' characters of the farmer\'s name.',
+                'message' => 'Type at least '.LookupInspectorFarmers::MIN_QUERY_LENGTH.' characters of the Farmer account name.',
                 'code' => 'QUERY_TOO_SHORT',
             ], 422));
         }

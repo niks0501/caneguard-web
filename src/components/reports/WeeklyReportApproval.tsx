@@ -139,7 +139,7 @@ export function WeeklyReportApproval({ week }: { week: string }) {
         <>
           <div className="report-builder__actions">
             <label>Class view <select value={disease} onChange={(event) => setDisease(event.target.value)}>{diseases.map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label>
-            {versions.data?.meta.appendix_allowed ? <label><input type="checkbox" checked={appendix} onChange={(event) => setAppendix(event.target.checked)} /> Include restricted farmer/farm appendix on preparation and view</label> : null}
+            {versions.data?.meta.appendix_allowed ? <label><input type="checkbox" checked={appendix} onChange={(event) => setAppendix(event.target.checked)} /> Include restricted planter/farm appendix on preparation and view</label> : null}
             {(!latest.appendix_enabled || versions.data?.meta.appendix_allowed) && online ? <a href={`${path}/pdf`}>{latest.approved_at ? "Download approved A4 PDF" : "Download draft A4 PDF"}</a> : null}
           </div>
           {latest.document_sha256 ? <p>Approved document SHA-256: <span className="machine-text">{latest.document_sha256}</span></p> : null}

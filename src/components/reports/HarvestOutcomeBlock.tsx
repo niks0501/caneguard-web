@@ -41,10 +41,10 @@ export function HarvestOutcomeBlock({ reportId, caneValue }: { reportId: string;
     <div className="harvest-outcome" aria-label="Harvest">
       {stated.map(({ field, index, truckloads, tonnes, conversion }) => (
         <p key={field.lineageRootId} className="cane-value__s harvest-outcome__stated">
-          Farmer says about {truckloads} truckload{truckloads === 1 ? "" : "s"}
+          Planter says about {truckloads} truckload{truckloads === 1 ? "" : "s"}
           {tonnes !== null ? ` (≈ ${formatTonnes(tonnes)}${conversion === "approximate" ? ", approximate" : ""})` : " (tonnes unavailable)"}
           {fields.length > 1 ? ` · field ${index + 1}` : ""}
-          <span className="sr-only">. This is the farmer&rsquo;s own figure, not a weighed harvest.</span>
+          <span className="sr-only">. This is the planter&rsquo;s own figure, not a weighed harvest.</span>
         </p>
       ))}
       {harvests.map((harvest) => (

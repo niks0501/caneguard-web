@@ -674,14 +674,14 @@ describe("CaseReviewPage", () => {
     expect(within(moreActions).queryByRole("button", { name: /duplicate/i })).not.toBeInTheDocument();
     expect(within(moreActions).queryByText(/duplicate/i)).not.toBeInTheDocument();
 
-    expect(screen.queryByLabelText("Farmer or farm owner")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Planter or farm reference")).not.toBeInTheDocument();
     await user.click(within(moreActions).getByRole("button", { name: "Correct case information" }));
     expect(screen.queryByRole("list", { name: "Case actions" })).not.toBeInTheDocument();
     const metaModal = screen.getByRole("dialog", { name: "Correct case information" });
-    expect(within(metaModal).getByLabelText("Farmer or farm owner")).toBeInTheDocument();
+    expect(within(metaModal).getByLabelText("Planter or farm reference")).toBeInTheDocument();
     await user.click(within(metaModal).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("dialog", { name: "Correct case information" })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText("Farmer or farm owner")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Planter or farm reference")).not.toBeInTheDocument();
   });
 
   it("closes a case only through the confirmed No further action choice", async () => {

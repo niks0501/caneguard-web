@@ -98,7 +98,7 @@ function CasePane({
         />
       </div>
       <dl className="duplicate-compare__facts">
-        <Row label="Farmer" same={sameText(subject.farmer, against?.farmer ?? null)}>
+        <Row label="Planter" same={sameText(subject.farmer, against?.farmer ?? null)}>
           {subject.farmer ?? "Not provided"}
         </Row>
         <Row label="Barangay" same={sameText(subject.barangay, against?.barangay ?? null)}>{subject.barangay}</Row>

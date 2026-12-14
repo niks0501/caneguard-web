@@ -29,8 +29,8 @@ function renderPanel(id?: string) {
 }
 
 async function openLinkDialog(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(await screen.findByRole("button", { name: /link (a|another) farmer/i }));
-  return screen.findByRole("dialog", { name: "Link a farmer" });
+  await user.click(await screen.findByRole("button", { name: /link (a|another) Farmer account/i }));
+  return screen.findByRole("dialog", { name: "Link a Farmer account" });
 }
 
 describe("FarmerOnCasePanel", () => {
@@ -40,9 +40,9 @@ describe("FarmerOnCasePanel", () => {
   it("shows the typed name and an explicit empty state", async () => {
     renderPanel();
 
-    expect(await screen.findByRole("heading", { name: "Farmer on this case" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Planter & Farmer account" })).toBeInTheDocument();
     expect(screen.getByText("Roberto Mendoza")).toBeInTheDocument();
-    expect(screen.getByText("No farmer linked")).toBeInTheDocument();
+    expect(screen.getByText("No Farmer account linked")).toBeInTheDocument();
   });
 
   it("ranks suggestions, requires a confirm step, warns on a barangay mismatch and then links", async () => {
@@ -61,18 +61,18 @@ describe("FarmerOnCasePanel", () => {
     const confirm = await screen.findByRole("dialog", { name: "Confirm link" });
     expect(confirm).toHaveTextContent("They will receive advisory and review notifications for this case.");
     expect(within(confirm).getByRole("status")).toHaveTextContent(/home barangay is Bucana, not Balaytigui/);
-    expect(screen.queryByRole("list", { name: "Linked farmers" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Linked Farmer accounts" })).not.toBeInTheDocument();
 
     await user.click(within(confirm).getByRole("button", { name: "Back" }));
     await user.click(within(await screen.findByRole("list", { name: "Possible matches" })).getAllByRole("button")[0]);
-    await user.click(within(await screen.findByRole("dialog", { name: "Confirm link" })).getByRole("button", { name: "Link farmer" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Confirm link" })).getByRole("button", { name: "Link Farmer account" }));
 
-    const list = await screen.findByRole("list", { name: "Linked farmers" });
+    const list = await screen.findByRole("list", { name: "Linked Farmer accounts" });
     expect(within(list).getByText("Roberto Mendoza")).toBeInTheDocument();
     expect(within(list).getByText("Balaytigui · r***@example.test")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Roberto Mendoza was linked.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Link another farmer" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Link another Farmer account" })).toHaveFocus();
   });
 
   it("asks for three letters before searching and never offers a linked farmer again", async () => {
@@ -92,9 +92,9 @@ describe("FarmerOnCasePanel", () => {
   it("returns focus to the Link button after Escape closes the dialog", async () => {
     const user = userEvent.setup();
     renderPanel();
-    const trigger = await screen.findByRole("button", { name: "Link another farmer" });
+    const trigger = await screen.findByRole("button", { name: "Link another Farmer account" });
     await user.click(trigger);
-    await screen.findByRole("dialog", { name: "Link a farmer" });
+    await screen.findByRole("dialog", { name: "Link a Farmer account" });
 
     await user.keyboard("{Escape}");
 
@@ -108,21 +108,21 @@ describe("FarmerOnCasePanel", () => {
 
     await user.click(await screen.findByRole("button", { name: "Unlink Roberto Mendoza" }));
     const dialog = await screen.findByRole("dialog", { name: "Unlink Roberto Mendoza?" });
-    const submit = within(dialog).getByRole("button", { name: "Unlink farmer" });
+    const submit = within(dialog).getByRole("button", { name: "Unlink Farmer account" });
     expect(submit).toBeDisabled();
     expect(within(dialog).getByRole("textbox", { name: /Reason/ })).toHaveFocus();
 
     await user.type(within(dialog).getByRole("textbox", { name: /Reason/ }), "Wrong person");
     await user.click(submit);
 
-    await waitFor(() => expect(screen.getByText("No farmer linked")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("No Farmer account linked")).toBeInTheDocument());
     const toast = screen.getByRole("status");
     expect(toast).toHaveTextContent("Roberto Mendoza was unlinked.");
-    expect(screen.getByRole("button", { name: "Link a farmer" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Link a Farmer account" })).toHaveFocus();
 
     await user.click(within(toast).getByRole("button", { name: "Undo" }));
 
-    expect(await screen.findByRole("list", { name: "Linked farmers" })).toHaveTextContent("Roberto Mendoza");
+    expect(await screen.findByRole("list", { name: "Linked Farmer accounts" })).toHaveTextContent("Roberto Mendoza");
     expect(await screen.findByText("Roberto Mendoza is linked again.")).toBeInTheDocument();
   });
 
@@ -132,7 +132,7 @@ describe("FarmerOnCasePanel", () => {
     renderPanel();
     await user.click(await screen.findByRole("button", { name: "Unlink Roberto Mendoza" }));
     await user.type(await screen.findByRole("textbox", { name: /Reason/ }), "Mistake");
-    await user.click(screen.getByRole("button", { name: "Unlink farmer" }));
+    await user.click(screen.getByRole("button", { name: "Unlink Farmer account" }));
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
 
     await act(async () => { await vi.advanceTimersByTimeAsync(9_000); });

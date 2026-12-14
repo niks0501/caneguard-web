@@ -17,7 +17,7 @@ import { confirmDiscardUnsavedChanges } from "../ui/confirmDiscard";
 const sourceOptions: Record<HarvestSource, string> = {
   weight_ticket: "Weight tickets",
   mill_record: "Mill record",
-  farmer_reported: "Farmer's report (not weighed)",
+  farmer_reported: "Planter's report (not weighed)",
 };
 
 const manilaToday = () =>
