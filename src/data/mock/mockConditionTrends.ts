@@ -10,7 +10,7 @@ import { activeAuthorityClassifiedConditions } from "../../domain/report.metadat
 /** Mirrors `BuildConditionBarangayTrends::RISING_RATIO` / `RISING_MIN_CASES` / `TOP_BARANGAYS`. */
 export const MOCK_RISING_RULE = { ratio: 2, minCases: 3 } as const;
 const MOCK_TOP_BARANGAYS = 5;
-const AI_CONDITIONS = ["healthy", "mosaic", "rust", "smut"] as const;
+export const AI_CONDITIONS = ["healthy", "mosaic", "rust", "smut", "rssi"] as const;
 
 export function isRisingTrend(current: number, previous: number): boolean {
   return current >= MOCK_RISING_RULE.minCases && current >= MOCK_RISING_RULE.ratio * previous;

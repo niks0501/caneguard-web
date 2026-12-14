@@ -409,8 +409,10 @@ export function DashboardPage() {
               <>
                 <span className="sr-only">Loading trends and analysis…</span>
                 <div className="dashboard-grid" aria-hidden="true">
-                  <div className="col-6"><Skeleton label="Loading inflow comparison" /></div>
-                  <div className="col-6"><Skeleton label="Loading concern comparison" /></div>
+                  <div className="col-12"><Skeleton label="Loading inflow comparison" /></div>
+                  <div className="col-6"><Skeleton label="Loading reported concerns" /></div>
+                  <div className="col-6"><Skeleton label="Loading AI-suggested conditions" /></div>
+                  <div className="col-12"><Skeleton label="Loading case verification outcomes" /></div>
                   <div className="col-12"><Skeleton label="Loading barangay validation" /></div>
                 </div>
               </>
@@ -418,7 +420,7 @@ export function DashboardPage() {
               <div className="dashboard-grid">
                 <Suspense
                   fallback={
-                    <div className="col-6" aria-hidden="true">
+                    <div className="col-12" aria-hidden="true">
                       <Skeleton label="Loading inflow comparison" />
                     </div>
                   }
@@ -431,8 +433,8 @@ export function DashboardPage() {
                 </Suspense>
                 <Suspense
                   fallback={
-                    <div className="col-6" aria-hidden="true">
-                      <Skeleton label="Loading concern comparison" />
+                    <div className="col-12" aria-hidden="true">
+                      <Skeleton label="Loading reported concerns, AI-suggested conditions and case verification outcomes" />
                     </div>
                   }
                 >
@@ -440,6 +442,15 @@ export function DashboardPage() {
                     analytics={scopedAnalytics}
                     scopeLabel={scopeLabel}
                   />
+                </Suspense>
+                <Suspense
+                  fallback={
+                    <div aria-hidden="true">
+                      <Skeleton label="Loading assessments and suggestions by submission date" />
+                    </div>
+                  }
+                >
+                  <ConditionTrends analytics={scopedAnalytics} scopeLabel={scopeLabel} />
                 </Suspense>
                 <Suspense
                   fallback={
@@ -485,17 +496,6 @@ export function DashboardPage() {
               </div>
             )}
           </section>
-          {scopedAnalytics ? (
-            <Suspense
-              fallback={
-                <div aria-hidden="true">
-                  <Skeleton label="Loading condition trends" />
-                </div>
-              }
-            >
-              <ConditionTrends analytics={scopedAnalytics} scopeLabel={scopeLabel} />
-            </Suspense>
-          ) : null}
           {scopedAnalytics && isAdmin ? (
             <Suspense
               fallback={

@@ -1,20 +1,29 @@
-/**
- * Copy contract for the three decision charts and the map (overhaul §3.4).
- *
- * Minimum copy: a title, and at most one short hint where a claim is needed
- * to keep the four vocabularies apart (submitted / reported concern / AI
- * classification / verified case). Long explanations, period-boundary
- * timezone prose and "what to do" takeaways are deliberately absent — the
- * marks, printed values and legends carry the reading.
- */
+export const sourceCopy = {
+  reported: {
+    title: "Reported concerns",
+    label: "Reported concern",
+    help: "Concern entered when the report was submitted.",
+  },
+  ai: {
+    title: "AI-suggested conditions",
+    label: "AI suggestion",
+    help: "AI suggestion for review, not a diagnosis.",
+  },
+  staff: {
+    label: "SRA staff assessment",
+    help: "SRA staff judgment, not a laboratory result.",
+  },
+  verification: {
+    title: "Case verification outcomes",
+    label: "Case verification",
+    help: "Staff decision about the case, not confirmation of the AI suggestion.",
+  },
+  empty: "No submitted reports in this period.",
+} as const;
 
 export const dashboardChartCopy = {
   inflow: {
     title: "Reports over time",
-  },
-  concernVsCondition: {
-    title: "Reported concern vs AI Possible Condition",
-    verificationStrip: "Staff verification so far",
   },
   barangayValidation: {
     title: "Barangay comparison",
@@ -65,19 +74,18 @@ export const throughputCopy = {
 export const trendsCopy = {
   heading: "Condition trends",
   staff: {
-    title: "Staff classification over time",
-    empty: "No staff-classified reports in this period.",
+    title: "SRA staff assessments by submission date",
+    remainder: "Missing or unrecognized staff assessment",
   },
   ai: {
-    title: "Possible Condition (AI) over time",
-    empty: "No reports in this period.",
+    title: "AI suggestions by submission date",
+    remainder: "Missing or unrecognized AI result",
   },
   barangays: {
     title: "Top barangays",
     empty: "No reports with a barangay in this period.",
   },
   rising: "Rising",
-  unclassified: "Not classified",
 } as const;
 
 /** The plain rising rule, printed once from the API payload's thresholds. */

@@ -17,7 +17,7 @@ import {
   legacyLifecycleForReviewStatus,
 } from "../api/mappers/lifecycle.mapper";
 import { filterMockOperationalQueue, isCanonicalWorkReport } from "./mockOperationalQueues";
-import { buildMockTrends } from "./mockConditionTrends";
+import { AI_CONDITIONS, buildMockTrends } from "./mockConditionTrends";
 import { mockReports } from "./mockReports";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -320,8 +320,7 @@ export class MockDashboardRepository implements DashboardRepository {
       share: reports.length > 0 ? Number((concernCounts[concern] / reports.length).toFixed(4)) : 0,
     }));
 
-    const declaredConditions = ["healthy", "mosaic", "rust"];
-    const possibleCondition = declaredConditions.map((condition) => ({
+    const possibleCondition = AI_CONDITIONS.map((condition) => ({
       condition,
       count: reports.filter((report) => report.predictedDisease === condition).length,
     }));
@@ -418,7 +417,7 @@ export class MockDashboardRepository implements DashboardRepository {
       ),
       reportedConcern,
       possibleCondition,
-      noAiScan: 0,
+      noAiScan: reports.filter((report) => report.predictedDisease === null).length,
       verificationOutcome,
       validationByBarangay,
       barangayScope,

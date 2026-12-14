@@ -11,7 +11,7 @@ import { quietGroup, quietTrends } from "./trendsFixture";
 const labels = ["2026-09-01", "2026-09-02", "2026-09-03"];
 
 function withTrends(overrides: Partial<ReportAnalytics>): ReportAnalytics {
-  return { ...quietTrends, ...overrides } as ReportAnalytics;
+  return { ...quietTrends, totalSubmitted: 0, series: [], period: { granularity: "day" }, ...overrides } as ReportAnalytics;
 }
 
 const rustRising = {
@@ -25,16 +25,27 @@ const rustRising = {
     { label: labels[2], count: 3 },
   ],
 };
-const smutSteady = { ...rustRising, condition: "smut", total: 2, previousTotal: 2, rising: false };
+const smutSteady = {
+  condition: "smut", total: 2, previousTotal: 2, rising: false,
+  series: labels.map((label, index) => ({ label, count: [1, 1, 0][index] })),
+};
 
 describe("ConditionTrends", () => {
   const analytics = withTrends({
+    totalSubmitted: 6,
+    series: labels.map((label, index) => ({ label, count: [2, 1, 3][index] })),
     seriesByCondition: {
       staffClassification: {
         ...quietGroup(["mosaic", "rssi"], labels),
         conditions: [rustRising, smutSteady],
       },
-      possibleCondition: quietGroup(["healthy", "mosaic", "rust", "smut"], labels),
+      possibleCondition: {
+        ...quietGroup(["healthy", "mosaic", "rust", "smut", "rssi"], labels),
+        unclassified: {
+          condition: "unclassified", total: 6, previousTotal: 4, rising: false,
+          series: labels.map((label, index) => ({ label, count: [2, 1, 3][index] })),
+        },
+      },
     },
     seriesByBarangay: {
       topN: 5,
@@ -47,7 +58,7 @@ describe("ConditionTrends", () => {
 
   it("marks only the condition the API flags as rising, in text", () => {
     render(<ConditionTrends analytics={analytics} scopeLabel="1 Sep – 3 Sep 2026" />);
-    const staff = screen.getByRole("img", { name: /Staff classification over time/ });
+    const staff = screen.getByRole("group", { name: /SRA staff assessments by submission date/ });
     const rust = within(staff).getByText("Sugarcane Rust").closest("li") as HTMLElement;
     const smut = within(staff).getByText("Sugarcane Smut").closest("li") as HTMLElement;
     expect(within(rust).getByText("Rising")).toBeInTheDocument();
@@ -65,8 +76,8 @@ describe("ConditionTrends", () => {
     );
     const headings = screen.getAllByRole("heading", { level: 3 }).map((node) => node.textContent);
     expect(headings.slice(0, 2)).toEqual([
-      "Staff classification over time",
-      "Possible Condition (AI) over time",
+      "SRA staff assessments by submission date",
+      "AI suggestions by submission date",
     ]);
   });
 
@@ -81,9 +92,24 @@ describe("ConditionTrends", () => {
     expect(within(aga).queryByText("Rising")).toBeNull();
   });
 
-  it("says so when nothing is classified, and when there are no barangays", () => {
+  it("keeps a remainder-only AI window and exposes each source’s daily counts and change", () => {
+    render(<ConditionTrends analytics={analytics} scopeLabel="1 Sep – 3 Sep 2026" />);
+    expect(screen.queryByText("No submitted reports in this period.")).toBeNull();
+    const ai = screen.getByRole("group", { name: /AI suggestions by submission date/ });
+    const remainder = within(ai).getByText("Missing or unrecognized AI result").closest("li")!;
+    expect(within(remainder).getByText("6")).toBeVisible();
+    expect(within(remainder).getByText("was 4")).toBeVisible();
+    const staff = screen.getByRole("table", { name: /SRA staff assessments by submission date/ });
+    expect(within(staff).getByRole("rowheader", { name: "Missing or unrecognized staff assessment" })).toBeInTheDocument();
+    expect(within(staff).getByRole("columnheader", { name: "2026-09-02" })).toBeInTheDocument();
+    expect(within(staff).getByRole("row", { name: "Sugarcane Rust 4 1 +3 Rising 1 0 3" })).toBeInTheDocument();
+    const results = screen.getByRole("table", { name: /AI suggestions by submission date/ });
+    expect(within(results).getByRole("row", { name: "Missing or unrecognized AI result 6 4 +2 No 2 1 3" })).toBeInTheDocument();
+  });
+
+  it("reserves the empty message for a window without submissions", () => {
     render(<ConditionTrends analytics={withTrends({})} scopeLabel="1 Sep – 3 Sep 2026" />);
-    expect(screen.getByText("No staff-classified reports in this period.")).toBeInTheDocument();
+    expect(screen.getAllByText("No submitted reports in this period.")).toHaveLength(2);
     expect(screen.getByText("No reports with a barangay in this period.")).toBeInTheDocument();
   });
 
