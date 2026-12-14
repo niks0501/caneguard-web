@@ -195,6 +195,18 @@ function rawCaseHistory(report: DiseaseReport): CaseHistoryEntry[] {
 
   if (report.reviewEvents?.length) {
     for (const event of report.reviewEvents) {
+      if (event.actionTaken === "farmer_linked" || event.actionTaken === "farmer_unlinked") {
+        entries.push({
+          id: `farmer-link-${event.id}`,
+          type: "farmer_link",
+          typeLabel: "Farmer account link",
+          timestamp: event.createdAt,
+          actor: event.actor?.name ?? "Authorized reviewer",
+          fields: [{ label: "Action", value: event.actionTaken === "farmer_linked" ? "Linked" : "Unlinked" }],
+          notes: event.notes,
+        });
+        continue;
+      }
       const fields: Array<{ label: string; value: React.ReactNode }> = [];
       if (event.caseState) {
         fields.push({ label: "Case state", value: caseStateLabels[event.caseState] ?? event.caseState });

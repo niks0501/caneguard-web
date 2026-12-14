@@ -591,7 +591,7 @@ export interface FarmerSearchInput {
 export interface ReportReviewEvent {
   id: number;
   actor?: { uuid: string; name: string } | null;
-  actionTaken?: ActionTaken | null;
+  actionTaken?: ActionTaken | "farmer_linked" | "farmer_unlinked" | null;
   authorityClassifiedCondition?: AuthorityClassifiedCondition | null;
   verificationOutcome?: VerificationOutcome | null;
   notes?: string | null;
