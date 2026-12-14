@@ -155,7 +155,7 @@ describe("SubmittedReportsPage", () => {
     ).toHaveTextContent("Open");
   });
 
-  // Captain's account_link_wording choice: the account filter names the Farmer account, not the planter.
+  // Account links say Farmer account, not planter: the account belongs to the Farmer role.
   it("names the unlinked filter after the Farmer account", () => {
     renderPage("/reports?farmer_link=none");
 
