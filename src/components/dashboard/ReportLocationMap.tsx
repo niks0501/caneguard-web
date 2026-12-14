@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { QueryClientContext, useQueries } from "@tanstack/react-query";
 import { Link } from "react-router";
 import {
@@ -20,7 +20,7 @@ import { env } from "../../config/env";
 import type { BarangayValidationRow } from "../../domain/dashboard.types";
 import type { FieldValidationMapFeature } from "../../domain/fieldValidation.types";
 import type { DiseaseReport } from "../../domain/report.types";
-import type { WorkflowStatus } from "../../domain/workflowStatus";
+import { workflowStatusLabels, type WorkflowStatus } from "../../domain/workflowStatus";
 import { reportQueryOptions } from "../../hooks/reportQueries";
 import { useFieldValidationMap } from "../../hooks/useFieldValidation";
 import { useMapPaint } from "../../theme/mapTheme";
@@ -36,6 +36,15 @@ import {
 import { barangayReportsPath } from "./barangayLink";
 import { NASUGBU_BARANGAY_POINTS, NASUGBU_MAP_CENTER } from "./nasugbuBarangays";
 import { registerMissingMapImage } from "./registerMissingMapImage";
+import {
+  reportCountFillExpression,
+  reportCountLegendEntries,
+  reportCountStrokeColorExpression,
+  reportCountStrokeWidthExpression,
+  reportCountTextColorExpression,
+  reportCountTextHaloColorExpression,
+  reportCountTextHaloWidthExpression,
+} from "./reportCountScale";
 import { mapTilerStyleUrl } from "../fieldValidation/localBasemap";
 
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -166,18 +175,18 @@ const INTERACTIVE_LAYER_IDS = [
   "dashboard-gps-point",
 ];
 
-/** The dot whose summary popup is open, with the counts it carries. */
+/** The dot whose summary popup is open, pinned to the filter scope that opened it. */
 type SelectedDot =
   | {
       layer: "barangay";
+      scopeKey: string;
       longitude: number;
       latitude: number;
       barangay: string;
-      submitted: number;
-      open: number;
     }
   | {
       layer: "gps";
+      scopeKey: string;
       longitude: number;
       latitude: number;
       groupKey: string;
@@ -187,12 +196,6 @@ function readString(properties: unknown, key: string): string {
   if (!properties || typeof properties !== "object") return "";
   const value = (properties as Record<string, unknown>)[key];
   return typeof value === "string" ? value : "";
-}
-
-function readNumber(properties: unknown, key: string): number {
-  if (!properties || typeof properties !== "object") return 0;
-  const value = (properties as Record<string, unknown>)[key];
-  return typeof value === "number" ? value : 0;
 }
 
 /** Mount the map only when scrolled into view (overhaul §6). */
@@ -249,6 +252,10 @@ export function ReportLocationMap({
   workflowStatus?: WorkflowStatus;
 }) {
   const copy = dashboardChartCopy.locationMap;
+  const legendId = useId();
+  const legendHeadingId = useId();
+  const legendEntries = reportCountLegendEntries();
+  const scopeKey = `${from}|${to}|${barangay ?? ""}|${workflowStatus ?? ""}`;
   // The basemap and its marks follow the appearance choice: the dark set swaps
   // in the provider's dark streets style and the ink, halo and label roles
   // that stay legible over it.
@@ -272,6 +279,7 @@ export function ReportLocationMap({
   }, [layer]);
 
   const counted = rows.filter((row) => row.submitted > 0 || row.open > 0);
+  const submittedRows = rows.filter((row) => row.submitted > 0);
   const sortedCounted = [...counted].sort(
     (a, b) => b.submitted + b.open - (a.submitted + a.open) || a.barangay.localeCompare(b.barangay),
   );
@@ -281,36 +289,47 @@ export function ReportLocationMap({
   const remainderBarangays = hasRemainder ? sortedCounted.slice(TOP_BARANGAY_LIMIT) : [];
   const remainderSubmitted = remainderBarangays.reduce((sum, r) => sum + r.submitted, 0);
   const remainderOpen = remainderBarangays.reduce((sum, r) => sum + r.open, 0);
-  const countFor = (barangay: string) =>
-    counted.find((row) => row.barangay === barangay);
-  const circles = NASUGBU_BARANGAY_POINTS.filter((point) =>
-    countFor(point.barangay),
-  ).map((point) => ({
-    type: "Feature" as const,
-    properties: {
-      barangay: point.barangay,
-      submitted: countFor(point.barangay)?.submitted ?? 0,
-      open: countFor(point.barangay)?.open ?? 0,
-    },
-    geometry: {
-      type: "Point" as const,
-      coordinates: [point.longitude, point.latitude],
-    },
-  }));
+  const submittedByBarangay = new globalThis.Map(submittedRows.map((row) => [row.barangay, row]));
+  // Barangay circles encode positive filtered submissions only, never open validation.
+  const circles = NASUGBU_BARANGAY_POINTS.flatMap((point) => {
+    const row = submittedByBarangay.get(point.barangay);
+    if (!row) return [];
+    return [{
+      type: "Feature" as const,
+      properties: {
+        barangay: point.barangay,
+        submitted: row.submitted,
+        open: row.open,
+      },
+      geometry: {
+        type: "Point" as const,
+        coordinates: [point.longitude, point.latitude],
+      },
+    }];
+  });
   const maxSubmitted = Math.max(1, ...circles.map((circle) => circle.properties.submitted));
   // Strictly above 1: when every barangay holds a single report the interpolate
   // stops would otherwise repeat 1 and the whole circle layer is rejected as an
   // invalid expression ("strictly ascending order"), leaving a blank canvas.
   const maxRadiusStop = Math.max(2, Math.sqrt(maxSubmitted));
 
-  const gpsGroups = [...new Set((gps.data?.features ?? []).map(locationGroupKey))];
+  // Ignore previous-query placeholder results while new filters are loading so
+  // old markers, counts and shades never masquerade as the newly filtered slice.
+  const gpsLoading = gps.isPending || Boolean(gps.isPlaceholderData);
+  const currentGpsData = !gpsLoading && !gps.isError ? gps.data : undefined;
+  const gpsRawFeatures = currentGpsData?.features ?? [];
+  const gpsGroups = [...new Set(gpsRawFeatures.map(locationGroupKey))];
+  const gpsGroupCountByKey = new globalThis.Map<string, number>();
   const gpsFeatures = gpsGroups.map((key) => {
-    const feature = locationGroupMembers(gps.data?.features ?? [], key)[0];
+    const members = locationGroupMembers(gpsRawFeatures, key);
+    const feature = members[0];
+    const count = feature.properties.locationGroupSize ?? members.length;
+    gpsGroupCountByKey.set(key, count);
     return {
       type: "Feature" as const,
       properties: {
         groupKey: key,
-        count: feature.properties.locationGroupSize ?? 1,
+        count,
       },
       geometry: {
         ...feature.geometry,
@@ -318,9 +337,19 @@ export function ReportLocationMap({
       },
     };
   });
-  const selectedReports = selected?.layer === "gps"
-    ? locationGroupMembers(gps.data?.features ?? [], selected.groupKey)
+  const activeSelected = selected?.scopeKey === scopeKey ? selected : null;
+  const selectedBarangayCircle = activeSelected?.layer === "barangay"
+    ? circles.find((circle) => circle.properties.barangay === activeSelected.barangay)
+    : undefined;
+  const selectedReports = activeSelected?.layer === "gps"
+    ? locationGroupMembers(gpsRawFeatures, activeSelected.groupKey)
     : [];
+  const gpsScopeLabel = workflowStatus
+    ? workflowStatusLabels[workflowStatus]
+    : copy.gpsDefaultScope;
+  const showLegend = inView && Boolean(mapTilerStyle) && (
+    layer === "barangay" ? circles.length > 0 : gpsFeatures.length > 0
+  );
 
   const showCursor = (pointer: boolean) => (event: MapLayerMouseEvent) => {
     event.target.getCanvas().style.cursor = pointer ? "pointer" : "";
@@ -340,6 +369,7 @@ export function ReportLocationMap({
     if (feature.layer?.id === "dashboard-gps-point") {
       setSelected({
         layer: "gps",
+        scopeKey,
         longitude: event.lngLat.lng,
         latitude: event.lngLat.lat,
         groupKey: readString(properties, "groupKey"),
@@ -348,11 +378,10 @@ export function ReportLocationMap({
     }
     setSelected({
       layer: "barangay",
+      scopeKey,
       longitude: event.lngLat.lng,
       latitude: event.lngLat.lat,
       barangay: readString(properties, "barangay"),
-      submitted: readNumber(properties, "submitted"),
-      open: readNumber(properties, "open"),
     });
   };
 
@@ -387,10 +416,45 @@ export function ReportLocationMap({
             {copy.gpsLayer}
           </button>
         </div>
+        {showLegend ? (
+          <div
+            id={legendId}
+            className="decision-map__legend"
+            role="group"
+            aria-labelledby={legendHeadingId}
+          >
+            <p id={legendHeadingId} className="decision-map__legend-heading">
+              <span>
+                {layer === "barangay"
+                  ? copy.barangayLegendTitle
+                  : `${copy.gpsLegendTitle} · ${gpsScopeLabel}`}
+              </span>
+              {layer === "gps" && currentGpsData?.metadata.truncated ? (
+                <span className="decision-map__legend-sample">
+                  {copy.gpsSampleNotice}
+                </span>
+              ) : null}
+            </p>
+            <ul className="decision-chart__legend decision-map__legend-list">
+              {legendEntries.map((entry) => (
+                <li key={entry.id}>
+                  <span
+                    className={entry.swatchClassName}
+                    data-series-band={entry.kpiBand}
+                    data-count-band={entry.id}
+                    aria-hidden="true"
+                  />
+                  <span>{entry.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         <div
           ref={frameRef}
           className="decision-map"
           aria-label={`Map of field-report locations: ${layer === "barangay" ? copy.barangayLayer : copy.gpsLayer}`}
+          aria-describedby={showLegend ? legendId : undefined}
         >
           {!inView ? (
             <Skeleton label="Map loads when scrolled into view" />
@@ -401,9 +465,11 @@ export function ReportLocationMap({
           ) : circles.length === 0 && layer === "barangay" ? (
             <div className="decision-map__unavailable" role="status">
               <strong>
-                {counted.length > 0
+                {submittedRows.length > 0
                   ? "These barangays have no map point yet. Use the list below."
-                  : "No located reports in this period."}
+                  : counted.length > 0
+                    ? "No submitted reports in this period. Use the list below."
+                    : "No located reports in this period."}
               </strong>
             </div>
           ) : (
@@ -436,9 +502,10 @@ export function ReportLocationMap({
                   <Layer
                     id="dashboard-barangay-circle"
                     type="circle"
+                    filter={[">", ["get", "submitted"], 0]}
                     paint={{
-                      "circle-color": paint.ink,
-                      "circle-opacity": 0.75,
+                      "circle-color": reportCountFillExpression("submitted", paint),
+                      "circle-opacity": 1,
                       "circle-radius": [
                         "interpolate",
                         ["linear"],
@@ -448,13 +515,14 @@ export function ReportLocationMap({
                         maxRadiusStop,
                         30,
                       ],
-                      "circle-stroke-color": paint.halo,
-                      "circle-stroke-width": 2,
+                      "circle-stroke-color": reportCountStrokeColorExpression("submitted", paint),
+                      "circle-stroke-width": reportCountStrokeWidthExpression("submitted"),
                     }}
                   />
                   <Layer
                     id="dashboard-barangay-label"
                     type="symbol"
+                    filter={[">", ["get", "submitted"], 0]}
                     layout={{
                       "text-field": [
                         "concat",
@@ -472,7 +540,12 @@ export function ReportLocationMap({
                       "text-offset": [0, 1.2],
                       "text-allow-overlap": false,
                     }}
-                    paint={{ "text-color": paint.label }}
+                    paint={{
+                      "text-color": paint.label,
+                      "text-halo-color": paint.halo,
+                      "text-halo-width": 1.5,
+                      "text-halo-blur": 0,
+                    }}
                   />
                 </Source>
               ) : (
@@ -485,25 +558,40 @@ export function ReportLocationMap({
                   <Layer
                     id="dashboard-gps-point"
                     type="circle"
+                    filter={[">", ["get", "count"], 0]}
                     paint={{
-                      "circle-color": paint.ink,
-                      "circle-opacity": 0.85,
+                      "circle-color": reportCountFillExpression("count", paint),
+                      "circle-opacity": 1,
                       "circle-radius": ["case", [">", ["get", "count"], 1], 14, 6],
-                      "circle-stroke-color": paint.halo,
-                      "circle-stroke-width": 2,
+                      "circle-stroke-color": reportCountStrokeColorExpression("count", paint),
+                      "circle-stroke-width": reportCountStrokeWidthExpression("count"),
                     }}
                   />
-                  <Layer id="dashboard-gps-count" type="symbol" filter={[">", ["get", "count"], 1]} layout={{
-                    "text-field": ["get", "count"],
-                    "text-size": 12,
-                    "text-allow-overlap": true,
-                  }} paint={{ "text-color": paint.onPin }} />
+                  <Layer
+                    id="dashboard-gps-count"
+                    type="symbol"
+                    filter={[">", ["get", "count"], 1]}
+                    layout={{
+                      "text-field": ["get", "count"],
+                      "text-size": 12,
+                      "text-allow-overlap": true,
+                    }}
+                    paint={{
+                      "text-color": reportCountTextColorExpression("count", paint),
+                      "text-halo-color": reportCountTextHaloColorExpression("count", paint),
+                      "text-halo-width": reportCountTextHaloWidthExpression("count"),
+                      "text-halo-blur": 0,
+                    }}
+                  />
                 </Source>
               )}
-              {selected && (selected.layer === "barangay" || selectedReports.length > 0) ? (
+              {activeSelected && (
+                (activeSelected.layer === "barangay" && selectedBarangayCircle) ||
+                (activeSelected.layer === "gps" && selectedReports.length > 0)
+              ) ? (
                 <Popup
-                  longitude={selected.longitude}
-                  latitude={selected.latitude}
+                  longitude={activeSelected.longitude}
+                  latitude={activeSelected.latitude}
                   anchor="top"
                   closeOnClick={false}
                   onClose={() => setSelected(null)}
@@ -513,24 +601,24 @@ export function ReportLocationMap({
                     className="decision-map__popup-body"
                     role="group"
                     aria-label={
-                      selected.layer === "barangay"
-                        ? `${selected.barangay} report summary`
+                      activeSelected.layer === "barangay"
+                        ? `${selectedBarangayCircle!.properties.barangay} report summary`
                         : "Reports at this location"
                     }
                   >
-                    {selected.layer === "barangay" ? (
+                    {activeSelected.layer === "barangay" && selectedBarangayCircle ? (
                       <>
                         <strong className="decision-map__popup-title">
-                          {selected.barangay}
+                          {selectedBarangayCircle.properties.barangay}
                         </strong>
                         <p className="decision-map__popup-counts">
-                          {reportCount(selected.submitted, "submitted")} ·{" "}
-                          {reportCount(selected.open, "in open validation")}
+                          {reportCount(selectedBarangayCircle.properties.submitted, "submitted")} ·{" "}
+                          {reportCount(selectedBarangayCircle.properties.open, "in open validation")}
                         </p>
                         <Link
                           className="decision-map__popup-link"
-                          to={barangayReportsPath(selected.barangay, from, to)}
-                          aria-label={`Open ${selected.barangay} reports register`}
+                          to={barangayReportsPath(selectedBarangayCircle.properties.barangay, from, to)}
+                          aria-label={`Open ${selectedBarangayCircle.properties.barangay} reports register`}
                         >
                           Open barangay reports →
                         </Link>
@@ -540,7 +628,7 @@ export function ReportLocationMap({
                         <strong className="decision-map__popup-title">
                           {reportCount(selectedReports.length)} at this point
                         </strong>
-                        {gps.data?.metadata.truncated ? <p>Within the returned map slice.</p> : null}
+                        {currentGpsData?.metadata.truncated ? <p>Within the returned map slice.</p> : null}
                         <GpsPopupReportList reports={selectedReports} />
                       </>
                     )}
@@ -550,7 +638,7 @@ export function ReportLocationMap({
             </Map>
           )}
         </div>
-        {layer === "gps" && inView && gps.isPending ? (
+        {layer === "gps" && inView && gpsLoading ? (
           <p className="decision-chart-card__hint" role="status">
             Loading GPS points…
           </p>
@@ -560,32 +648,39 @@ export function ReportLocationMap({
             GPS points could not be loaded.
           </p>
         ) : null}
-        {layer === "gps" && inView && gps.data ? (
+        {layer === "gps" && inView && currentGpsData ? (
           <p className="decision-chart-card__hint">
-            {reportCount(gps.data.metadata.returnedCount)} shown at {gpsGroups.length} location{gpsGroups.length === 1 ? "" : "s"} (limit {GPS_LIMIT})
-            {gps.data.metadata.truncated ? "; a sample only" : ""}.
+            {reportCount(currentGpsData.metadata.returnedCount)} shown at {gpsGroups.length} location{gpsGroups.length === 1 ? "" : "s"} (limit {GPS_LIMIT})
+            {currentGpsData.metadata.truncated ? "; a sample only" : ""}.
           </p>
         ) : null}
-        {layer === "gps" && inView && gps.data && gps.data.features.length > 0 ? (
+        {layer === "gps" && inView && currentGpsData && currentGpsData.features.length > 0 ? (
           <details className="decision-chart__barangay-remainder">
             <summary>Reports shown on the GPS map</summary>
             <ul className="location-group-reports">
-              {gps.data.features.map(({ properties }) => (
-                <li key={properties.uuid}>
-                  <div className="gps-report-row__links">
-                    <Link to={routes.reportDetail(properties.uuid)} state={dashboardReturnState}>{properties.referenceCode}</Link>
-                    <Link
-                      className="decision-map__popup-link"
-                      to={routes.fieldMapForCase(properties.uuid)}
-                      state={dashboardReturnState}
-                    >
-                      View Field Map
-                    </Link>
-                  </div>
-                  <QueueStatusCell row={properties} showIcon />
-                  <time>{formatValidationDate(properties.observedAt)}</time>
-                </li>
-              ))}
+              {currentGpsData.features.map((feature) => {
+                const { properties } = feature;
+                const locationCount = gpsGroupCountByKey.get(locationGroupKey(feature)) ?? 1;
+                return (
+                  <li key={properties.uuid}>
+                    <div className="gps-report-row__links">
+                      <Link to={routes.reportDetail(properties.uuid)} state={dashboardReturnState}>{properties.referenceCode}</Link>
+                      <Link
+                        className="decision-map__popup-link"
+                        to={routes.fieldMapForCase(properties.uuid)}
+                        state={dashboardReturnState}
+                      >
+                        View Field Map
+                      </Link>
+                      <span className="gps-report-row__location-count">
+                        {reportCount(locationCount, "at this location")}
+                      </span>
+                    </div>
+                    <QueueStatusCell row={properties} showIcon />
+                    <time>{formatValidationDate(properties.observedAt)}</time>
+                  </li>
+                );
+              })}
             </ul>
           </details>
         ) : null}

@@ -1,4 +1,5 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useContext, useEffect, useMemo, useState } from "react";
+import { QueryClientContext } from "@tanstack/react-query";
 import { FileStack, RefreshCw } from "lucide-react";
 import { Link, useSearchParams } from "react-router";
 import { ZodError } from "zod";
@@ -34,6 +35,7 @@ import { Button } from "../components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "../components/ui/States";
 import { useAnalytics } from "../hooks/useAnalytics";
 import { dashboardSummaryOptions, useDashboard } from "../hooks/useDashboard";
+import { fieldValidationKeys } from "../hooks/fieldValidationQueries";
 
 const MAX_ANALYTICS_RANGE_DAYS = 366;
 
@@ -151,9 +153,16 @@ export function DashboardPage() {
   const asOf = formatAsOfTime(scopedAnalytics
     ? Math.min(dashboard.dataUpdatedAt, analytics.dataUpdatedAt)
     : dashboard.dataUpdatedAt);
+  const queryClient = useContext(QueryClientContext);
   const refreshDashboard = () => {
     void dashboard.refetch();
     if (!rangeTooLong) void analytics.refetch();
+    if (queryClient) {
+      void queryClient.refetchQueries({
+        queryKey: fieldValidationKeys.all,
+        type: "active",
+      });
+    }
   };
   const scopeLabel = `${formatWindow(scope.from, scope.to)}${scope.comparison ? " · month to date" : ""}`;
   const resetFilters = () => {

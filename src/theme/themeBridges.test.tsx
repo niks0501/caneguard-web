@@ -22,6 +22,8 @@ const PAPER_TOKENS: Record<string, string> = {
   "--color-primary": "#2d6b40",
   "--color-primary-dark": "#1e452a",
   "--color-accent-dark": "#b8ad73",
+  "--kpi-band-1": "#749926",
+  "--kpi-band-2": "#1e452a",
 };
 
 const DARK_TOKENS: Record<string, string> = {
@@ -31,6 +33,8 @@ const DARK_TOKENS: Record<string, string> = {
   "--color-primary": "#b9dcc0",
   "--color-primary-dark": "#b9dcc0",
   "--color-accent-dark": "#b8ad73",
+  "--kpi-band-1": "#5f7f5b",
+  "--kpi-band-2": "#cfe0c6",
 };
 
 function seedTokens(tokens: Record<string, string>) {
@@ -52,6 +56,8 @@ function PaintProbe() {
       <dd data-testid="pin-ink">{paint.ink}</dd>
       <dd data-testid="pin-note">{paint.note}</dd>
       <dd data-testid="pin-glyph">{paint.onPin}</dd>
+      <dd data-testid="report-count-band-1">{paint.reportCountBand1}</dd>
+      <dd data-testid="report-count-band-2">{paint.reportCountBand2}</dd>
     </dl>
   );
 }
@@ -94,6 +100,12 @@ describe("map paint bridge", () => {
     expect(screen.getByTestId("pin-ink")).toHaveTextContent(
       PAPER_TOKENS["--color-text"],
     );
+    expect(screen.getByTestId("report-count-band-1")).toHaveTextContent(
+      PAPER_TOKENS["--kpi-band-1"],
+    );
+    expect(screen.getByTestId("report-count-band-2")).toHaveTextContent(
+      PAPER_TOKENS["--kpi-band-2"],
+    );
 
     act(() => {
       setTheme("dark");
@@ -110,6 +122,12 @@ describe("map paint bridge", () => {
     // against the pale ink in dark exactly as it did against ink on paper.
     expect(screen.getByTestId("pin-glyph")).toHaveTextContent(
       DARK_TOKENS["--color-surface"],
+    );
+    expect(screen.getByTestId("report-count-band-1")).toHaveTextContent(
+      DARK_TOKENS["--kpi-band-1"],
+    );
+    expect(screen.getByTestId("report-count-band-2")).toHaveTextContent(
+      DARK_TOKENS["--kpi-band-2"],
     );
   });
 });

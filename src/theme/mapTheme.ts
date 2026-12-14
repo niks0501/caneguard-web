@@ -38,6 +38,9 @@ export interface MapPaint {
   boundaryWaitingLine: string;
   /** A field map no case uses; drawn with a dashed outline. */
   boundaryUnlinked: string;
+  /** Dashboard map report-count bands: green band 1 (outline / 2–5 fill) and band 2 (6+ fill). */
+  reportCountBand1: string;
+  reportCountBand2: string;
 }
 
 type PaintToken =
@@ -48,6 +51,8 @@ type PaintToken =
   | "--color-primary-dark"
   | "--color-accent-dark"
   | "--color-secondary-text"
+  | "--kpi-band-1"
+  | "--kpi-band-2"
   | "--kpi-band-3"
   | "--kpi-band-4";
 
@@ -59,6 +64,8 @@ const FALLBACKS: Record<PaintToken, string> = {
   "--color-primary-dark": "#1e452a",
   "--color-accent-dark": "#b8ad73",
   "--color-secondary-text": "#4a5650",
+  "--kpi-band-1": "#749926",
+  "--kpi-band-2": "#1e452a",
   "--kpi-band-3": "#ae8a1b",
   "--kpi-band-4": "#45370b",
 };
@@ -88,13 +95,15 @@ export function readMapPaint(): MapPaint {
     boundaryWaiting: readToken("--kpi-band-3"),
     boundaryWaitingLine: readToken("--kpi-band-4"),
     boundaryUnlinked: readToken("--color-secondary-text"),
+    reportCountBand1: readToken("--kpi-band-1"),
+    reportCountBand2: readToken("--kpi-band-2"),
   };
 }
 
 export function useMapPaint(): MapPaint {
   // The hook call is what repaints: it subscribes this map to the appearance
-  // choice, and the token reads below are cheap (nine computed-style reads) and
-  // only run on a render that already had to happen.
+  // choice, and the computed-style reads below only run on a render that
+  // already had to happen.
   useTheme();
   return readMapPaint();
 }

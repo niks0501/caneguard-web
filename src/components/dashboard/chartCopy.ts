@@ -23,6 +23,10 @@ export const dashboardChartCopy = {
     title: "Field-report locations — Nasugbu",
     barangayLayer: "Barangay circles",
     gpsLayer: "GPS points",
+    barangayLegendTitle: "Reports submitted per barangay",
+    gpsLegendTitle: "Reports shown per location · observation date",
+    gpsDefaultScope: "Open cases",
+    gpsSampleNotice: "Sample only",
   },
 } as const;
 
