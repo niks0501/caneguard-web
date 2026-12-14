@@ -1126,6 +1126,7 @@ class Report extends Model
             'observed_at' => 'immutable_datetime',
             'submitted_at' => 'immutable_datetime',
             'reviewed_at' => 'immutable_datetime',
+            'priority_at' => 'immutable_datetime',
             'first_reviewed_at' => 'immutable_datetime',
             'scheduled_revisit' => 'boolean',
             'advisory_selected_at' => 'immutable_datetime',

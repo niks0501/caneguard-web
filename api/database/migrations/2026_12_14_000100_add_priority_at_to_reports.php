@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('reports', function (Blueprint $table): void {
-            $table->timestamp('priority_at')->nullable();
+            $table->dateTime('priority_at', precision: 3)->nullable();
         });
     }
 
