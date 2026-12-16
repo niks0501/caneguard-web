@@ -38,9 +38,13 @@ export interface MapPaint {
   boundaryWaitingLine: string;
   /** A field map no case uses; drawn with a dashed outline. */
   boundaryUnlinked: string;
-  /** Dashboard map report-count bands: green band 1 (outline / 2–5 fill) and band 2 (6+ fill). */
-  reportCountBand1: string;
-  reportCountBand2: string;
+  /** Trends map report-concentration gradient: yellow (low) through amber (mid) to orange (high). */
+  reportCountLow: string;
+  reportCountMid: string;
+  reportCountHigh: string;
+  reportCountLowStroke: string;
+  reportCountTextLow: string;
+  reportCountTextHigh: string;
 }
 
 type PaintToken =
@@ -51,10 +55,14 @@ type PaintToken =
   | "--color-primary-dark"
   | "--color-accent-dark"
   | "--color-secondary-text"
-  | "--kpi-band-1"
-  | "--kpi-band-2"
   | "--kpi-band-3"
-  | "--kpi-band-4";
+  | "--kpi-band-4"
+  | "--map-report-count-low"
+  | "--map-report-count-mid"
+  | "--map-report-count-high"
+  | "--map-report-count-low-stroke"
+  | "--map-report-count-text-low"
+  | "--map-report-count-text-high";
 
 const FALLBACKS: Record<PaintToken, string> = {
   "--color-text": "#1d2720",
@@ -64,10 +72,14 @@ const FALLBACKS: Record<PaintToken, string> = {
   "--color-primary-dark": "#1e452a",
   "--color-accent-dark": "#b8ad73",
   "--color-secondary-text": "#4a5650",
-  "--kpi-band-1": "#749926",
-  "--kpi-band-2": "#1e452a",
   "--kpi-band-3": "#ae8a1b",
   "--kpi-band-4": "#45370b",
+  "--map-report-count-low": "#fde047",
+  "--map-report-count-mid": "#f59e0b",
+  "--map-report-count-high": "#c2410c",
+  "--map-report-count-low-stroke": "#b45309",
+  "--map-report-count-text-low": "#1d2720",
+  "--map-report-count-text-high": "#ffffff",
 };
 
 function readToken(name: PaintToken): string {
@@ -95,8 +107,12 @@ export function readMapPaint(): MapPaint {
     boundaryWaiting: readToken("--kpi-band-3"),
     boundaryWaitingLine: readToken("--kpi-band-4"),
     boundaryUnlinked: readToken("--color-secondary-text"),
-    reportCountBand1: readToken("--kpi-band-1"),
-    reportCountBand2: readToken("--kpi-band-2"),
+    reportCountLow: readToken("--map-report-count-low"),
+    reportCountMid: readToken("--map-report-count-mid"),
+    reportCountHigh: readToken("--map-report-count-high"),
+    reportCountLowStroke: readToken("--map-report-count-low-stroke"),
+    reportCountTextLow: readToken("--map-report-count-text-low"),
+    reportCountTextHigh: readToken("--map-report-count-text-high"),
   };
 }
 

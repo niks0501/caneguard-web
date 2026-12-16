@@ -27,6 +27,8 @@ const mapState = vi.hoisted(() => ({
   layers: [] as Array<{ id: string; filter?: unknown; paint?: Record<string, unknown>; layout?: Record<string, unknown> }>,
   /** Recorded MapLibre map click event replayed by the canvas stand-in. */
   mapClickEvent: undefined as unknown,
+  /** Recorded MapLibre map hover event replayed by the canvas stand-in. */
+  mapHoverEvent: undefined as unknown,
   missingImageListener: undefined as ((event: { id: string }) => void) | undefined,
   addImage: vi.fn(),
 }));
@@ -58,10 +60,14 @@ vi.mock("react-map-gl/maplibre", () => {
   const Boundary = ({
     children,
     onClick,
+    onMouseMove,
+    onMouseLeave,
     onLoad,
   }: {
     children?: ReactNode;
     onClick?: (event: unknown) => void;
+    onMouseMove?: (event: unknown) => void;
+    onMouseLeave?: (event: unknown) => void;
     onLoad?: (event: {
       target: {
         on: (name: string, callback: (event: { id: string }) => void) => void;
@@ -85,14 +91,30 @@ vi.mock("react-map-gl/maplibre", () => {
       "div",
       { "data-testid": "map-canvas" },
       children,
-      // MapLibre clicks land on the canvas, not on a DOM node per dot, so the
-      // stand-in exposes a trigger that replays a recorded map click event.
+      // MapLibre clicks and hovers land on the canvas, not on a DOM node per dot,
+      // so the stand-in exposes triggers that replay recorded map events.
       onClick
         ? createElement("button", {
             type: "button",
             "data-testid": "map-click",
             "aria-label": "Simulate a click on the map canvas",
             onClick: () => onClick(mapState.mapClickEvent),
+          })
+        : null,
+      onMouseMove
+        ? createElement("button", {
+            type: "button",
+            "data-testid": "map-hover",
+            "aria-label": "Simulate hovering a feature on the map canvas",
+            onClick: () => onMouseMove(mapState.mapHoverEvent),
+          })
+        : null,
+      onMouseLeave
+        ? createElement("button", {
+            type: "button",
+            "data-testid": "map-leave",
+            "aria-label": "Simulate leaving the map canvas",
+            onClick: () => onMouseLeave({ target: { getCanvas: () => ({ style: { cursor: "" } }) } }),
           })
         : null,
     );
@@ -285,6 +307,7 @@ beforeEach(() => {
   mapState.sourceFeatures = {};
   mapState.layers.length = 0;
   mapState.mapClickEvent = undefined;
+  mapState.mapHoverEvent = undefined;
   mapState.missingImageListener = undefined;
   mapState.addImage.mockClear();
   vi.mocked(useFieldValidationMap).mockReturnValue({
@@ -920,43 +943,38 @@ describe("ReportLocationMap report-count gradient and legend", () => {
     expect(circleLayer?.filter).toEqual([">", ["get", "submitted"], 0]);
     expect(circleLayer?.paint?.["circle-opacity"]).toBe(1);
     expect(circleLayer?.paint?.["circle-color"]).toEqual([
-      "step",
+      "interpolate",
+      ["linear"],
       ["get", "submitted"],
-      "#ffffff",
-      2,
-      "#749926",
-      6,
-      "#1e452a",
+      1,
+      "#fde047",
+      4.5,
+      "#f59e0b",
+      8,
+      "#c2410c",
     ]);
     expect(circleLayer?.paint?.["circle-stroke-color"]).toEqual([
       "step",
       ["get", "submitted"],
-      "#749926",
+      "#b45309",
       2,
       "#ffffff",
     ]);
-    expect(circleLayer?.paint?.["circle-stroke-width"]).toEqual([
-      "step",
-      ["get", "submitted"],
-      3,
-      2,
-      2,
-    ]);
+    expect(circleLayer?.paint?.["circle-stroke-width"]).toBe(2);
 
     const labelLayer = mapState.layers.find((entry) => entry.id === "dashboard-barangay-label");
     expect(labelLayer?.paint?.["text-halo-color"]).toBe("#ffffff");
     expect(labelLayer?.paint?.["text-halo-width"]).toBe(1.5);
 
-    // Accessible wrapping legend sits between layer toggle and map canvas.
+    // Accessible low-to-high yellow-to-orange gradient legend sits between layer toggle and map canvas.
     const legend = screen.getByRole("group", { name: "Reports submitted per barangay" });
     const toggle = screen.getByRole("group", { name: "Map layer" });
     const mapFrame = screen.getByLabelText("Map of field-report locations: Barangay circles");
     expect(toggle.compareDocumentPosition(legend) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(legend.compareDocumentPosition(mapFrame) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mapFrame).toHaveAttribute("aria-describedby", legend.id);
-    expect(within(legend).getByText("1 report")).toBeInTheDocument();
-    expect(within(legend).getByText("2–5 reports")).toBeInTheDocument();
-    expect(within(legend).getByText("6+ reports")).toBeInTheDocument();
+    expect(within(legend).getByText("Low (1 report)")).toBeInTheDocument();
+    expect(within(legend).getByText("High (8 reports)")).toBeInTheDocument();
   });
 
   it("hides the report-count legend when the map is empty, unmapped-only, or tiles are unavailable", () => {
@@ -970,7 +988,7 @@ describe("ReportLocationMap report-count gradient and legend", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Low (1 report)")).not.toBeInTheDocument();
     expect(screen.getByText("No located reports in this period.")).toBeInTheDocument();
 
     rerender(
@@ -992,7 +1010,7 @@ describe("ReportLocationMap report-count gradient and legend", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Low (1 report)")).not.toBeInTheDocument();
     expect(screen.getByText("These barangays have no map point yet. Use the list below.")).toBeInTheDocument();
 
     mapState.mapTilerKey = "";
@@ -1006,7 +1024,7 @@ describe("ReportLocationMap report-count gradient and legend", () => {
         />
       </MemoryRouter>,
     );
-    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Low (1 report)")).not.toBeInTheDocument();
     expect(screen.getByText("Map tiles are not configured.")).toBeInTheDocument();
   });
 
@@ -1097,33 +1115,31 @@ describe("ReportLocationMap report-count gradient and legend", () => {
     const pointLayer = mapState.layers.find((entry) => entry.id === "dashboard-gps-point");
     expect(pointLayer?.paint?.["circle-opacity"]).toBe(1);
     expect(pointLayer?.paint?.["circle-color"]).toEqual([
-      "step",
+      "interpolate",
+      ["linear"],
       ["get", "count"],
-      "#ffffff",
-      2,
-      "#749926",
+      1,
+      "#fde047",
+      3.5,
+      "#f59e0b",
       6,
-      "#1e452a",
+      "#c2410c",
     ]);
     const countLayer = mapState.layers.find((entry) => entry.id === "dashboard-gps-count");
     expect(countLayer?.paint?.["text-halo-color"]).toEqual([
       "step",
       ["get", "count"],
-      "#ffffff",
+      "#fde047",
       6,
-      "#1e452a",
+      "#c2410c",
     ]);
-    expect(countLayer?.paint?.["text-halo-width"]).toEqual([
-      "step",
-      ["get", "count"],
-      1.25,
-      6,
-      1,
-    ]);
+    expect(countLayer?.paint?.["text-halo-width"]).toBe(1);
 
     const legend = screen.getByRole("group", {
       name: /Reports shown per location · observation date · Field Validation/,
     });
+    expect(within(legend).getByText("Low (1 report)")).toBeInTheDocument();
+    expect(within(legend).getByText("High (6+ reports)")).toBeInTheDocument();
     expect(within(legend).getByText("Sample only")).toBeInTheDocument();
     expect(screen.getByText("9 reports shown at 3 locations (limit 100); a sample only.")).toBeInTheDocument();
 
@@ -1197,7 +1213,124 @@ describe("ReportLocationMap report-count gradient and legend", () => {
     await user.click(screen.getByRole("button", { name: "GPS points" }));
     expect(screen.getByText("Loading GPS points…")).toBeInTheDocument();
     expect(mapState.sourceFeatures["dashboard-gps-points"]).toEqual([]);
-    expect(screen.queryByText("1 report")).not.toBeInTheDocument();
+    expect(screen.queryByText("Low (1 report)")).not.toBeInTheDocument();
     expect(screen.queryByText("Reports shown on the GPS map")).not.toBeInTheDocument();
+  });
+
+  it("shows exact report counts on hover for barangay circles and GPS points, and clears on leave or click", async () => {
+    const base = gpsData();
+    const singleton = {
+      ...base.features[0],
+      id: "singleton-hover",
+      geometry: { type: "Point" as const, coordinates: [120.6141, 14.1461] as [number, number] },
+      properties: {
+        ...base.features[0].properties,
+        uuid: "30000000-0000-4000-8000-000000000001",
+        referenceCode: "CG-2026-0951",
+        barangay: "Bucana",
+      },
+    };
+    const cluster = Array.from({ length: 4 }, (_, idx) => ({
+      ...base.features[0],
+      id: `cluster-hover-${idx + 1}`,
+      geometry: { type: "Point" as const, coordinates: [120.6039, 14.126] as [number, number] },
+      properties: {
+        ...base.features[0].properties,
+        uuid: `30000000-0000-4000-8000-00000000001${idx + 1}`,
+        referenceCode: `CG-2026-096${idx + 1}`,
+        barangay: "Balaytigui",
+        locationGroupKey: "balaytigui-cluster",
+        locationGroupSize: 4,
+        locationGroupCoordinates: [120.6039, 14.126] as [number, number],
+      },
+    }));
+    vi.mocked(useFieldValidationMap).mockReturnValue({
+      data: {
+        type: "FeatureCollection",
+        features: [singleton, ...cluster],
+        metadata: {
+          totalCount: 5,
+          locatedCount: 5,
+          unlocatedCount: 0,
+          limit: 100,
+          returnedCount: 5,
+          truncated: false,
+        },
+      },
+      isPending: false,
+      isPlaceholderData: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useFieldValidationMap>);
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <ReportLocationMap
+          rows={[
+            ...rows,
+            {
+              barangay: "Wawa",
+              submitted: 1,
+              open: 0,
+              pastTargetDate: 0,
+              scheduled: 0,
+              unscheduled: 0,
+            },
+          ]}
+          scopeLabel="1–24 Sep 2026"
+          from="2026-09-01"
+          to="2026-09-24"
+        />
+      </MemoryRouter>,
+    );
+
+    // Hover a high-count barangay circle -> exact count tooltip appears.
+    mapState.mapHoverEvent = {
+      features: [{ layer: { id: "dashboard-barangay-circle" }, properties: { barangay: "Balaytigui", submitted: 8 } }],
+      lngLat: { lng: 120.6039, lat: 14.126 },
+    };
+    await user.click(screen.getByTestId("map-hover"));
+    const balaytiguiTooltip = screen.getByRole("tooltip");
+    expect(balaytiguiTooltip).toHaveTextContent("Balaytigui");
+    expect(balaytiguiTooltip).toHaveTextContent("8 reports");
+
+    // Moving directly onto a 1-report barangay circle updates to singular exact count.
+    mapState.mapHoverEvent = {
+      features: [{ layer: { id: "dashboard-barangay-circle" }, properties: { barangay: "Wawa", submitted: 1 } }],
+      lngLat: { lng: 120.619, lat: 14.072 },
+    };
+    await user.click(screen.getByTestId("map-hover"));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Wawa");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("1 report");
+
+    // Clicking the hovered dot replaces the hover tooltip with the interactive summary popup.
+    mapState.mapClickEvent = {
+      features: [{ layer: { id: "dashboard-barangay-circle" }, properties: { barangay: "Wawa", submitted: 1 } }],
+      lngLat: { lng: 120.619, lat: 14.072 },
+    };
+    await user.click(screen.getByTestId("map-click"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Wawa report summary" })).toBeInTheDocument();
+
+    // Switch to GPS layer -> hover a 4-report cluster and a 1-report singleton, then leave.
+    await user.click(screen.getByRole("button", { name: "GPS points" }));
+    mapState.mapHoverEvent = {
+      features: [{ layer: { id: "dashboard-gps-point" }, properties: { groupKey: "balaytigui-cluster", count: 4 } }],
+      lngLat: { lng: 120.6039, lat: 14.126 },
+    };
+    await user.click(screen.getByTestId("map-hover"));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Balaytigui");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("4 reports");
+
+    mapState.mapHoverEvent = {
+      features: [{ layer: { id: "dashboard-gps-point" }, properties: { groupKey: "30000000-0000-4000-8000-000000000001", count: 1 } }],
+      lngLat: { lng: 120.6141, lat: 14.1461 },
+    };
+    await user.click(screen.getByTestId("map-hover"));
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Bucana");
+    expect(screen.getByRole("tooltip")).toHaveTextContent("1 report");
+
+    await user.click(screen.getByTestId("map-leave"));
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 });

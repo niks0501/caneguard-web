@@ -1,79 +1,37 @@
 import type { ExpressionSpecification } from "maplibre-gl";
 import type { MapPaint } from "../../theme/mapTheme";
-import { kpiBandFillClass, type KpiBand } from "./kpiBandEncoding";
 
 /**
- * Fixed three-step report-count encoding for the Home -> Trends map.
+ * Yellow-to-orange report-concentration gradient for the Home -> Trends map.
  *
- * The breaks (1, 2–5, 6+) follow the GPS popup detail boundary (singletons,
- * shared locations that lazily load report details up to 5, and larger
- * link-only groups) and are reused on barangay circles so both layers share
- * one stable key across filter changes. They are display bands, never clinical
- * severity or SRA intervention thresholds.
- *
- * Every marker paints opaque fills from the existing `--kpi-band-1`,
- * `--kpi-band-2` and `--color-surface` tokens so underlying streets cannot
- * alter the perceived shade. In Dark mode, label ink on band 1 reaches 3.71:1,
- * so shared-marker numerals in band 2–5 are backed by a solid surface halo.
+ * Counts map continuously from low (yellow) through amber to high (orange)
+ * using MapLibre's linear sRGB interpolation so both Barangay circles and GPS
+ * points convey report concentration at a glance. The scale always anchors low
+ * at 1 report and keeps a floor of 6 reports for the high stop so small slices
+ * never falsely paint 1–2 reports at maximum intensity, while scaling up when
+ * a view holds higher counts so busy areas stay visually distinct.
  */
 
-export type ReportCountBandId = "single" | "moderate" | "high";
+export const REPORT_COUNT_MIN = 1;
+export const REPORT_COUNT_MIN_HIGH = 6;
+export const REPORT_COUNT_STROKE_WIDTH = 2;
+export const REPORT_COUNT_TEXT_HALO_WIDTH = 1;
 
-export const REPORT_COUNT_BAND_BREAKS = {
-  moderateMin: 2,
-  highMin: 6,
-} as const;
-
-export interface ReportCountBandSpec {
-  readonly id: ReportCountBandId;
+export interface ReportCountScaleBounds {
   readonly min: number;
-  readonly max: number | null;
-  readonly label: string;
-  readonly style: "outline" | "solid";
-  readonly kpiBand: Extract<KpiBand, 1 | 2>;
-  readonly strokeWidth: number;
+  readonly mid: number;
+  readonly high: number;
+  readonly highTextThreshold: number;
 }
 
-export const REPORT_COUNT_BANDS: readonly ReportCountBandSpec[] = [
-  {
-    id: "single",
-    min: 1,
-    max: 1,
-    label: "1 report",
-    style: "outline",
-    kpiBand: 1,
-    strokeWidth: 3,
-  },
-  {
-    id: "moderate",
-    min: REPORT_COUNT_BAND_BREAKS.moderateMin,
-    max: REPORT_COUNT_BAND_BREAKS.highMin - 1,
-    label: "2–5 reports",
-    style: "solid",
-    kpiBand: 1,
-    strokeWidth: 2,
-  },
-  {
-    id: "high",
-    min: REPORT_COUNT_BAND_BREAKS.highMin,
-    max: null,
-    label: "6+ reports",
-    style: "solid",
-    kpiBand: 2,
-    strokeWidth: 2,
-  },
-] as const;
-
-export interface ReportCountLegendEntry {
-  readonly id: ReportCountBandId;
-  readonly label: string;
-  readonly style: "outline" | "solid";
-  readonly kpiBand: Extract<KpiBand, 1 | 2>;
-  readonly swatchClassName: string;
+export interface ReportCountLegend {
+  readonly min: number;
+  readonly high: number;
+  readonly lowLabel: string;
+  readonly highLabel: string;
 }
 
 export interface ReportCountPaintStyle {
-  readonly band: ReportCountBandSpec;
   readonly fill: string;
   readonly strokeColor: string;
   readonly strokeWidth: number;
@@ -82,80 +40,139 @@ export interface ReportCountPaintStyle {
   readonly textHaloWidth: number;
 }
 
-/** Resolve a positive report count to its fixed band; zero and non-positive counts have no fill. */
-export function reportCountBandFor(count: number): ReportCountBandSpec | null {
+export function reportCountScaleBounds(
+  maxCount = REPORT_COUNT_MIN_HIGH,
+): ReportCountScaleBounds {
+  const safeMax = Number.isFinite(maxCount)
+    ? Math.floor(maxCount)
+    : REPORT_COUNT_MIN_HIGH;
+  const high = Math.max(REPORT_COUNT_MIN_HIGH, safeMax);
+  const mid = (REPORT_COUNT_MIN + high) / 2;
+  const highTextThreshold = Math.min(
+    high,
+    Math.ceil(REPORT_COUNT_MIN + (high - REPORT_COUNT_MIN) * 0.85),
+  );
+  return {
+    min: REPORT_COUNT_MIN,
+    mid,
+    high,
+    highTextThreshold,
+  };
+}
+
+function parseHexRgb(hex: string): [number, number, number] | null {
+  const clean = hex.trim().replace(/^#/, "");
+  const expanded =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((ch) => ch + ch)
+          .join("")
+      : clean;
+  if (!/^[0-9a-fA-F]{6}$/.test(expanded)) return null;
+  const value = Number.parseInt(expanded, 16);
+  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
+}
+
+function formatHexRgb(r: number, g: number, b: number): string {
+  const clamp = (channel: number) =>
+    Math.max(0, Math.min(255, Math.round(channel)))
+      .toString(16)
+      .padStart(2, "0");
+  return `#${clamp(r)}${clamp(g)}${clamp(b)}`;
+}
+
+function interpolateHex(startHex: string, endHex: string, ratio: number): string {
+  const start = parseHexRgb(startHex);
+  const end = parseHexRgb(endHex);
+  if (!start || !end) return ratio < 0.5 ? startHex : endHex;
+  const t = Math.max(0, Math.min(1, ratio));
+  return formatHexRgb(
+    start[0] + (end[0] - start[0]) * t,
+    start[1] + (end[1] - start[1]) * t,
+    start[2] + (end[2] - start[2]) * t,
+  );
+}
+
+/** Resolve the exact yellow-to-orange fill color for a count, or null when count <= 0. */
+export function reportCountFillColor(
+  count: number,
+  paint: MapPaint,
+  maxCount = REPORT_COUNT_MIN_HIGH,
+): string | null {
   if (!Number.isFinite(count) || count <= 0) return null;
-  if (count < REPORT_COUNT_BAND_BREAKS.moderateMin) return REPORT_COUNT_BANDS[0];
-  if (count < REPORT_COUNT_BAND_BREAKS.highMin) return REPORT_COUNT_BANDS[1];
-  return REPORT_COUNT_BANDS[2];
+  const { min, mid, high } = reportCountScaleBounds(maxCount);
+  if (count <= min) return paint.reportCountLow;
+  if (count >= high) return paint.reportCountHigh;
+  if (count <= mid) {
+    return interpolateHex(
+      paint.reportCountLow,
+      paint.reportCountMid,
+      (count - min) / (mid - min),
+    );
+  }
+  return interpolateHex(
+    paint.reportCountMid,
+    paint.reportCountHigh,
+    (count - mid) / (high - mid),
+  );
 }
 
 /** Resolve exact paint values for one count in the active theme, or null when count <= 0. */
 export function resolveReportCountStyle(
   count: number,
   paint: MapPaint,
+  maxCount = REPORT_COUNT_MIN_HIGH,
 ): ReportCountPaintStyle | null {
-  const band = reportCountBandFor(count);
-  if (!band) return null;
-  if (band.id === "single") {
-    return {
-      band,
-      fill: paint.halo,
-      strokeColor: paint.reportCountBand1,
-      strokeWidth: band.strokeWidth,
-      textColor: paint.label,
-      textHaloColor: paint.halo,
-      textHaloWidth: 1.5,
-    };
-  }
-  if (band.id === "moderate") {
-    return {
-      band,
-      fill: paint.reportCountBand1,
-      strokeColor: paint.halo,
-      strokeWidth: band.strokeWidth,
-      textColor: paint.label,
-      textHaloColor: paint.halo,
-      textHaloWidth: 1.25,
-    };
-  }
+  const fill = reportCountFillColor(count, paint, maxCount);
+  if (!fill) return null;
+  const { highTextThreshold } = reportCountScaleBounds(maxCount);
+  const isHighText = count >= highTextThreshold;
   return {
-    band,
-    fill: paint.reportCountBand2,
-    strokeColor: paint.halo,
-    strokeWidth: band.strokeWidth,
-    textColor: paint.onPin,
-    textHaloColor: paint.reportCountBand2,
-    textHaloWidth: 1,
+    fill,
+    strokeColor: count < 2 ? paint.reportCountLowStroke : paint.halo,
+    strokeWidth: REPORT_COUNT_STROKE_WIDTH,
+    textColor: isHighText ? paint.reportCountTextHigh : paint.reportCountTextLow,
+    textHaloColor: isHighText ? paint.reportCountHigh : paint.reportCountLow,
+    textHaloWidth: REPORT_COUNT_TEXT_HALO_WIDTH,
   };
 }
 
-/** Legend entries derived directly from the shared band table so text and swatches stay in sync. */
-export function reportCountLegendEntries(): readonly ReportCountLegendEntry[] {
-  return REPORT_COUNT_BANDS.map((band) => ({
-    id: band.id,
-    label: band.label,
-    style: band.style,
-    kpiBand: band.kpiBand,
-    swatchClassName:
-      band.style === "outline"
-        ? "decision-chart__swatch decision-map__legend-swatch decision-map__legend-swatch--outline"
-        : `decision-chart__swatch decision-map__legend-swatch ${kpiBandFillClass(band.kpiBand)}`,
-  }));
+/** Legend endpoints derived directly from the active scale bounds. */
+export function reportCountLegend(
+  maxCount = REPORT_COUNT_MIN_HIGH,
+): ReportCountLegend {
+  const safeMax = Number.isFinite(maxCount)
+    ? Math.floor(maxCount)
+    : REPORT_COUNT_MIN_HIGH;
+  const { min, high } = reportCountScaleBounds(maxCount);
+  return {
+    min,
+    high,
+    lowLabel: "Low (1 report)",
+    highLabel:
+      safeMax > REPORT_COUNT_MIN_HIGH
+        ? `High (${high} reports)`
+        : `High (${REPORT_COUNT_MIN_HIGH}+ reports)`,
+  };
 }
 
 export function reportCountFillExpression(
   countProperty: string,
   paint: MapPaint,
+  maxCount = REPORT_COUNT_MIN_HIGH,
 ): ExpressionSpecification {
+  const { min, mid, high } = reportCountScaleBounds(maxCount);
   return [
-    "step",
+    "interpolate",
+    ["linear"],
     ["get", countProperty],
-    paint.halo,
-    REPORT_COUNT_BAND_BREAKS.moderateMin,
-    paint.reportCountBand1,
-    REPORT_COUNT_BAND_BREAKS.highMin,
-    paint.reportCountBand2,
+    min,
+    paint.reportCountLow,
+    mid,
+    paint.reportCountMid,
+    high,
+    paint.reportCountHigh,
   ] as ExpressionSpecification;
 }
 
@@ -166,58 +183,38 @@ export function reportCountStrokeColorExpression(
   return [
     "step",
     ["get", countProperty],
-    paint.reportCountBand1,
-    REPORT_COUNT_BAND_BREAKS.moderateMin,
+    paint.reportCountLowStroke,
+    2,
     paint.halo,
-  ] as ExpressionSpecification;
-}
-
-export function reportCountStrokeWidthExpression(
-  countProperty: string,
-): ExpressionSpecification {
-  return [
-    "step",
-    ["get", countProperty],
-    REPORT_COUNT_BANDS[0].strokeWidth,
-    REPORT_COUNT_BAND_BREAKS.moderateMin,
-    REPORT_COUNT_BANDS[1].strokeWidth,
   ] as ExpressionSpecification;
 }
 
 export function reportCountTextColorExpression(
   countProperty: string,
   paint: MapPaint,
+  maxCount = REPORT_COUNT_MIN_HIGH,
 ): ExpressionSpecification {
+  const { highTextThreshold } = reportCountScaleBounds(maxCount);
   return [
     "step",
     ["get", countProperty],
-    paint.label,
-    REPORT_COUNT_BAND_BREAKS.highMin,
-    paint.onPin,
+    paint.reportCountTextLow,
+    highTextThreshold,
+    paint.reportCountTextHigh,
   ] as ExpressionSpecification;
 }
 
 export function reportCountTextHaloColorExpression(
   countProperty: string,
   paint: MapPaint,
+  maxCount = REPORT_COUNT_MIN_HIGH,
 ): ExpressionSpecification {
+  const { highTextThreshold } = reportCountScaleBounds(maxCount);
   return [
     "step",
     ["get", countProperty],
-    paint.halo,
-    REPORT_COUNT_BAND_BREAKS.highMin,
-    paint.reportCountBand2,
-  ] as ExpressionSpecification;
-}
-
-export function reportCountTextHaloWidthExpression(
-  countProperty: string,
-): ExpressionSpecification {
-  return [
-    "step",
-    ["get", countProperty],
-    1.25,
-    REPORT_COUNT_BAND_BREAKS.highMin,
-    1,
+    paint.reportCountLow,
+    highTextThreshold,
+    paint.reportCountHigh,
   ] as ExpressionSpecification;
 }

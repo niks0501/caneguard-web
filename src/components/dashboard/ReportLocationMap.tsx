@@ -37,13 +37,13 @@ import { barangayReportsPath } from "./barangayLink";
 import { NASUGBU_BARANGAY_POINTS, NASUGBU_MAP_CENTER } from "./nasugbuBarangays";
 import { registerMissingMapImage } from "./registerMissingMapImage";
 import {
+  REPORT_COUNT_STROKE_WIDTH,
+  REPORT_COUNT_TEXT_HALO_WIDTH,
   reportCountFillExpression,
-  reportCountLegendEntries,
+  reportCountLegend,
   reportCountStrokeColorExpression,
-  reportCountStrokeWidthExpression,
   reportCountTextColorExpression,
   reportCountTextHaloColorExpression,
-  reportCountTextHaloWidthExpression,
 } from "./reportCountScale";
 import { mapTilerStyleUrl } from "../fieldValidation/localBasemap";
 
@@ -175,8 +175,8 @@ const INTERACTIVE_LAYER_IDS = [
   "dashboard-gps-point",
 ];
 
-/** The dot whose summary popup is open, pinned to the filter scope that opened it. */
-type SelectedDot =
+/** The dot whose summary popup or hover tooltip is active, pinned to its filter scope. */
+type DotTarget =
   | {
       layer: "barangay";
       scopeKey: string;
@@ -191,6 +191,19 @@ type SelectedDot =
       latitude: number;
       groupKey: string;
     };
+
+function isSameDot(first: DotTarget | null, second: DotTarget | null): boolean {
+  if (!first || !second || first.layer !== second.layer || first.scopeKey !== second.scopeKey) {
+    return false;
+  }
+  if (first.layer === "barangay" && second.layer === "barangay") {
+    return first.barangay === second.barangay;
+  }
+  if (first.layer === "gps" && second.layer === "gps") {
+    return first.groupKey === second.groupKey;
+  }
+  return false;
+}
 
 function readString(properties: unknown, key: string): string {
   if (!properties || typeof properties !== "object") return "";
@@ -254,7 +267,6 @@ export function ReportLocationMap({
   const copy = dashboardChartCopy.locationMap;
   const legendId = useId();
   const legendHeadingId = useId();
-  const legendEntries = reportCountLegendEntries();
   const scopeKey = `${from}|${to}|${barangay ?? ""}|${workflowStatus ?? ""}`;
   // The basemap and its marks follow the appearance choice: the dark set swaps
   // in the provider's dark streets style and the ink, halo and label roles
@@ -267,7 +279,8 @@ export function ReportLocationMap({
   const [layer, setLayer] = useState<MapLayer>(
     () => readDashboardPreferences().mapLayer,
   );
-  const [selected, setSelected] = useState<SelectedDot | null>(null);
+  const [selected, setSelected] = useState<DotTarget | null>(null);
+  const [hovered, setHovered] = useState<DotTarget | null>(null);
   const [frameRef, inView] = useInView();
   const gps = useFieldValidationMap(
     { dateFrom: from, dateTo: to, limit: GPS_LIMIT, barangay, workflowStatus },
@@ -337,13 +350,37 @@ export function ReportLocationMap({
       },
     };
   });
+  const maxGpsCount = Math.max(1, ...gpsFeatures.map((feature) => feature.properties.count));
+  const legend = reportCountLegend(layer === "barangay" ? maxSubmitted : maxGpsCount);
   const activeSelected = selected?.scopeKey === scopeKey ? selected : null;
+  const activeHovered = hovered?.scopeKey === scopeKey ? hovered : null;
   const selectedBarangayCircle = activeSelected?.layer === "barangay"
     ? circles.find((circle) => circle.properties.barangay === activeSelected.barangay)
     : undefined;
   const selectedReports = activeSelected?.layer === "gps"
     ? locationGroupMembers(gpsRawFeatures, activeSelected.groupKey)
     : [];
+  const hoveredBarangayCircle = activeHovered?.layer === "barangay"
+    ? circles.find((circle) => circle.properties.barangay === activeHovered.barangay)
+    : undefined;
+  const hoveredGpsCount = activeHovered?.layer === "gps"
+    ? gpsGroupCountByKey.get(activeHovered.groupKey)
+    : undefined;
+  const hoveredGpsMembers = activeHovered?.layer === "gps"
+    ? locationGroupMembers(gpsRawFeatures, activeHovered.groupKey)
+    : [];
+  const hoveredGpsBarangays = new Set(
+    hoveredGpsMembers.map((member) => member.properties.barangay).filter(Boolean),
+  );
+  const hoveredGpsLabel = hoveredGpsBarangays.size === 1
+    ? [...hoveredGpsBarangays][0]
+    : null;
+  const showHoverTooltip = Boolean(
+    activeHovered &&
+    !isSameDot(activeHovered, activeSelected) &&
+    ((activeHovered.layer === "barangay" && hoveredBarangayCircle) ||
+      (activeHovered.layer === "gps" && hoveredGpsCount !== undefined && hoveredGpsCount > 0)),
+  );
   const gpsScopeLabel = workflowStatus
     ? workflowStatusLabels[workflowStatus]
     : copy.gpsDefaultScope;
@@ -351,8 +388,59 @@ export function ReportLocationMap({
     layer === "barangay" ? circles.length > 0 : gpsFeatures.length > 0
   );
 
-  const showCursor = (pointer: boolean) => (event: MapLayerMouseEvent) => {
-    event.target.getCanvas().style.cursor = pointer ? "pointer" : "";
+  const readDotTarget = (event: MapLayerMouseEvent): DotTarget | null => {
+    const feature = event.features?.find(
+      (candidate) => candidate.layer?.id === "dashboard-gps-point",
+    ) ?? event.features?.[0];
+    if (!feature) return null;
+    const properties: unknown = feature.properties;
+    if (feature.layer?.id === "dashboard-gps-point") {
+      const groupKey = readString(properties, "groupKey");
+      if (!groupKey) return null;
+      const plotted = gpsFeatures.find((candidate) => candidate.properties.groupKey === groupKey);
+      const coordinates = plotted?.geometry.coordinates;
+      return {
+        layer: "gps",
+        scopeKey,
+        longitude: Array.isArray(coordinates) ? Number(coordinates[0]) : event.lngLat.lng,
+        latitude: Array.isArray(coordinates) ? Number(coordinates[1]) : event.lngLat.lat,
+        groupKey,
+      };
+    }
+    if (feature.layer?.id === "dashboard-barangay-circle") {
+      const targetBarangay = readString(properties, "barangay");
+      if (!targetBarangay) return null;
+      const circle = circles.find((candidate) => candidate.properties.barangay === targetBarangay);
+      const coordinates = circle?.geometry.coordinates;
+      return {
+        layer: "barangay",
+        scopeKey,
+        longitude: Array.isArray(coordinates) ? Number(coordinates[0]) : event.lngLat.lng,
+        latitude: Array.isArray(coordinates) ? Number(coordinates[1]) : event.lngLat.lat,
+        barangay: targetBarangay,
+      };
+    }
+    return null;
+  };
+
+  const handleDotHover = (event: MapLayerMouseEvent) => {
+    const target = readDotTarget(event);
+    const canvas = event.target?.getCanvas?.();
+    if (canvas) {
+      canvas.style.cursor = target ? "pointer" : "";
+    }
+    setHovered((current) => {
+      if (!target) return current === null ? current : null;
+      return isSameDot(current, target) ? current : target;
+    });
+  };
+
+  const handleDotLeave = (event: MapLayerMouseEvent) => {
+    const canvas = event.target?.getCanvas?.();
+    if (canvas) {
+      canvas.style.cursor = "";
+    }
+    setHovered(null);
   };
 
   /**
@@ -365,6 +453,7 @@ export function ReportLocationMap({
       (candidate) => candidate.layer?.id === "dashboard-gps-point",
     ) ?? event.features?.[0];
     if (!feature) return;
+    setHovered(null);
     const properties: unknown = feature.properties;
     if (feature.layer?.id === "dashboard-gps-point") {
       setSelected({
@@ -400,6 +489,7 @@ export function ReportLocationMap({
             onClick={() => {
               setLayer("barangay");
               setSelected(null);
+              setHovered(null);
             }}
           >
             {copy.barangayLayer}
@@ -411,6 +501,7 @@ export function ReportLocationMap({
             onClick={() => {
               setLayer("gps");
               setSelected(null);
+              setHovered(null);
             }}
           >
             {copy.gpsLayer}
@@ -435,19 +526,15 @@ export function ReportLocationMap({
                 </span>
               ) : null}
             </p>
-            <ul className="decision-chart__legend decision-map__legend-list">
-              {legendEntries.map((entry) => (
-                <li key={entry.id}>
-                  <span
-                    className={entry.swatchClassName}
-                    data-series-band={entry.kpiBand}
-                    data-count-band={entry.id}
-                    aria-hidden="true"
-                  />
-                  <span>{entry.label}</span>
-                </li>
-              ))}
-            </ul>
+            <div
+              className="decision-map__legend-scale"
+              data-scale-min={legend.min}
+              data-scale-max={legend.high}
+            >
+              <span className="decision-map__legend-label">{legend.lowLabel}</span>
+              <span className="decision-map__legend-gradient" aria-hidden="true" />
+              <span className="decision-map__legend-label">{legend.highLabel}</span>
+            </div>
           </div>
         ) : null}
         <div
@@ -484,8 +571,9 @@ export function ReportLocationMap({
                   registerMissingMapImage(event.target, missingImage.id);
                 });
               }}
-              onMouseEnter={showCursor(true)}
-              onMouseLeave={showCursor(false)}
+              onMouseEnter={handleDotHover}
+              onMouseMove={handleDotHover}
+              onMouseLeave={handleDotLeave}
             >
               <NavigationControl position="top-right" showCompass={false} />
               {/* Each layer swap remounts its own <Source>: a mounted
@@ -504,7 +592,7 @@ export function ReportLocationMap({
                     type="circle"
                     filter={[">", ["get", "submitted"], 0]}
                     paint={{
-                      "circle-color": reportCountFillExpression("submitted", paint),
+                      "circle-color": reportCountFillExpression("submitted", paint, maxSubmitted),
                       "circle-opacity": 1,
                       "circle-radius": [
                         "interpolate",
@@ -516,7 +604,7 @@ export function ReportLocationMap({
                         30,
                       ],
                       "circle-stroke-color": reportCountStrokeColorExpression("submitted", paint),
-                      "circle-stroke-width": reportCountStrokeWidthExpression("submitted"),
+                      "circle-stroke-width": REPORT_COUNT_STROKE_WIDTH,
                     }}
                   />
                   <Layer
@@ -560,11 +648,11 @@ export function ReportLocationMap({
                     type="circle"
                     filter={[">", ["get", "count"], 0]}
                     paint={{
-                      "circle-color": reportCountFillExpression("count", paint),
+                      "circle-color": reportCountFillExpression("count", paint, maxGpsCount),
                       "circle-opacity": 1,
                       "circle-radius": ["case", [">", ["get", "count"], 1], 14, 6],
                       "circle-stroke-color": reportCountStrokeColorExpression("count", paint),
-                      "circle-stroke-width": reportCountStrokeWidthExpression("count"),
+                      "circle-stroke-width": REPORT_COUNT_STROKE_WIDTH,
                     }}
                   />
                   <Layer
@@ -577,14 +665,49 @@ export function ReportLocationMap({
                       "text-allow-overlap": true,
                     }}
                     paint={{
-                      "text-color": reportCountTextColorExpression("count", paint),
-                      "text-halo-color": reportCountTextHaloColorExpression("count", paint),
-                      "text-halo-width": reportCountTextHaloWidthExpression("count"),
+                      "text-color": reportCountTextColorExpression("count", paint, maxGpsCount),
+                      "text-halo-color": reportCountTextHaloColorExpression("count", paint, maxGpsCount),
+                      "text-halo-width": REPORT_COUNT_TEXT_HALO_WIDTH,
                       "text-halo-blur": 0,
                     }}
                   />
                 </Source>
               )}
+              {showHoverTooltip && activeHovered ? (
+                <Popup
+                  longitude={activeHovered.longitude}
+                  latitude={activeHovered.latitude}
+                  anchor="bottom"
+                  offset={14}
+                  closeButton={false}
+                  closeOnClick={false}
+                  className="decision-map__tooltip"
+                >
+                  <div className="decision-map__tooltip-body" role="tooltip">
+                    {activeHovered.layer === "barangay" && hoveredBarangayCircle ? (
+                      <>
+                        <strong className="decision-map__tooltip-title">
+                          {hoveredBarangayCircle.properties.barangay}
+                        </strong>
+                        <span className="decision-map__tooltip-count">
+                          {reportCount(hoveredBarangayCircle.properties.submitted)}
+                        </span>
+                      </>
+                    ) : hoveredGpsCount !== undefined ? (
+                      <>
+                        {hoveredGpsLabel ? (
+                          <strong className="decision-map__tooltip-title">
+                            {hoveredGpsLabel}
+                          </strong>
+                        ) : null}
+                        <span className="decision-map__tooltip-count">
+                          {reportCount(hoveredGpsCount)}
+                        </span>
+                      </>
+                    ) : null}
+                  </div>
+                </Popup>
+              ) : null}
               {activeSelected && (
                 (activeSelected.layer === "barangay" && selectedBarangayCircle) ||
                 (activeSelected.layer === "gps" && selectedReports.length > 0)
