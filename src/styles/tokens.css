@@ -109,6 +109,14 @@
   --kpi-band-stroke: 1px;
   --kpi-band-separator: 2px;
 
+  /* Trends map report-concentration gradient: yellow (low) to orange (high). */
+  --map-report-count-low: #fde047;
+  --map-report-count-mid: #f59e0b;
+  --map-report-count-high: #c2410c;
+  --map-report-count-low-stroke: #b45309;
+  --map-report-count-text-low: #1d2720;
+  --map-report-count-text-high: #ffffff;
+
   /* Timeline event category badge colors */
   --badge-review-bg: #e0f2fe;
   --badge-review-text: #0369a1;
@@ -312,6 +320,13 @@
     --kpi-band-2: #cfe0c6;
     --kpi-band-3: #8a7337;
     --kpi-band-4: #f0dca4;
+
+    --map-report-count-low: #fef08a;
+    --map-report-count-mid: #f59e0b;
+    --map-report-count-high: #f97316;
+    --map-report-count-low-stroke: #20241f;
+    --map-report-count-text-low: #20241f;
+    --map-report-count-text-high: #20241f;
 
     --badge-review-bg: #16304a;
     --badge-review-text: #9fd0f5;

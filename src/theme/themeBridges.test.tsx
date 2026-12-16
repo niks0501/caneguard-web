@@ -22,8 +22,12 @@ const PAPER_TOKENS: Record<string, string> = {
   "--color-primary": "#2d6b40",
   "--color-primary-dark": "#1e452a",
   "--color-accent-dark": "#b8ad73",
-  "--kpi-band-1": "#749926",
-  "--kpi-band-2": "#1e452a",
+  "--map-report-count-low": "#fde047",
+  "--map-report-count-mid": "#f59e0b",
+  "--map-report-count-high": "#c2410c",
+  "--map-report-count-low-stroke": "#b45309",
+  "--map-report-count-text-low": "#1d2720",
+  "--map-report-count-text-high": "#ffffff",
 };
 
 const DARK_TOKENS: Record<string, string> = {
@@ -33,8 +37,12 @@ const DARK_TOKENS: Record<string, string> = {
   "--color-primary": "#b9dcc0",
   "--color-primary-dark": "#b9dcc0",
   "--color-accent-dark": "#b8ad73",
-  "--kpi-band-1": "#5f7f5b",
-  "--kpi-band-2": "#cfe0c6",
+  "--map-report-count-low": "#fef08a",
+  "--map-report-count-mid": "#f59e0b",
+  "--map-report-count-high": "#f97316",
+  "--map-report-count-low-stroke": "#20241f",
+  "--map-report-count-text-low": "#20241f",
+  "--map-report-count-text-high": "#20241f",
 };
 
 function seedTokens(tokens: Record<string, string>) {
@@ -56,8 +64,10 @@ function PaintProbe() {
       <dd data-testid="pin-ink">{paint.ink}</dd>
       <dd data-testid="pin-note">{paint.note}</dd>
       <dd data-testid="pin-glyph">{paint.onPin}</dd>
-      <dd data-testid="report-count-band-1">{paint.reportCountBand1}</dd>
-      <dd data-testid="report-count-band-2">{paint.reportCountBand2}</dd>
+      <dd data-testid="report-count-low">{paint.reportCountLow}</dd>
+      <dd data-testid="report-count-mid">{paint.reportCountMid}</dd>
+      <dd data-testid="report-count-high">{paint.reportCountHigh}</dd>
+      <dd data-testid="report-count-low-stroke">{paint.reportCountLowStroke}</dd>
     </dl>
   );
 }
@@ -100,11 +110,17 @@ describe("map paint bridge", () => {
     expect(screen.getByTestId("pin-ink")).toHaveTextContent(
       PAPER_TOKENS["--color-text"],
     );
-    expect(screen.getByTestId("report-count-band-1")).toHaveTextContent(
-      PAPER_TOKENS["--kpi-band-1"],
+    expect(screen.getByTestId("report-count-low")).toHaveTextContent(
+      PAPER_TOKENS["--map-report-count-low"],
     );
-    expect(screen.getByTestId("report-count-band-2")).toHaveTextContent(
-      PAPER_TOKENS["--kpi-band-2"],
+    expect(screen.getByTestId("report-count-mid")).toHaveTextContent(
+      PAPER_TOKENS["--map-report-count-mid"],
+    );
+    expect(screen.getByTestId("report-count-high")).toHaveTextContent(
+      PAPER_TOKENS["--map-report-count-high"],
+    );
+    expect(screen.getByTestId("report-count-low-stroke")).toHaveTextContent(
+      PAPER_TOKENS["--map-report-count-low-stroke"],
     );
 
     act(() => {
@@ -123,11 +139,17 @@ describe("map paint bridge", () => {
     expect(screen.getByTestId("pin-glyph")).toHaveTextContent(
       DARK_TOKENS["--color-surface"],
     );
-    expect(screen.getByTestId("report-count-band-1")).toHaveTextContent(
-      DARK_TOKENS["--kpi-band-1"],
+    expect(screen.getByTestId("report-count-low")).toHaveTextContent(
+      DARK_TOKENS["--map-report-count-low"],
     );
-    expect(screen.getByTestId("report-count-band-2")).toHaveTextContent(
-      DARK_TOKENS["--kpi-band-2"],
+    expect(screen.getByTestId("report-count-mid")).toHaveTextContent(
+      DARK_TOKENS["--map-report-count-mid"],
+    );
+    expect(screen.getByTestId("report-count-high")).toHaveTextContent(
+      DARK_TOKENS["--map-report-count-high"],
+    );
+    expect(screen.getByTestId("report-count-low-stroke")).toHaveTextContent(
+      DARK_TOKENS["--map-report-count-low-stroke"],
     );
   });
 });

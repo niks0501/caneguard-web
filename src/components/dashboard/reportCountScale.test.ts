@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { MapPaint } from "../../theme/mapTheme";
 import {
-  REPORT_COUNT_BANDS,
-  REPORT_COUNT_BAND_BREAKS,
-  reportCountBandFor,
+  REPORT_COUNT_MIN,
+  REPORT_COUNT_MIN_HIGH,
+  REPORT_COUNT_STROKE_WIDTH,
+  REPORT_COUNT_TEXT_HALO_WIDTH,
+  reportCountFillColor,
   reportCountFillExpression,
-  reportCountLegendEntries,
+  reportCountLegend,
+  reportCountScaleBounds,
   reportCountStrokeColorExpression,
-  reportCountStrokeWidthExpression,
   reportCountTextColorExpression,
   reportCountTextHaloColorExpression,
-  reportCountTextHaloWidthExpression,
   resolveReportCountStyle,
 } from "./reportCountScale";
 
@@ -27,8 +28,12 @@ const PAPER_PAINT: MapPaint = {
   boundaryWaiting: "#ae8a1b",
   boundaryWaitingLine: "#45370b",
   boundaryUnlinked: "#4a5650",
-  reportCountBand1: "#749926",
-  reportCountBand2: "#1e452a",
+  reportCountLow: "#fde047",
+  reportCountMid: "#f59e0b",
+  reportCountHigh: "#c2410c",
+  reportCountLowStroke: "#b45309",
+  reportCountTextLow: "#1d2720",
+  reportCountTextHigh: "#ffffff",
 };
 
 const DARK_PAINT: MapPaint = {
@@ -38,8 +43,12 @@ const DARK_PAINT: MapPaint = {
   onPin: "#20241f",
   halo: "#20241f",
   label: "#ede9df",
-  reportCountBand1: "#5f7f5b",
-  reportCountBand2: "#cfe0c6",
+  reportCountLow: "#fef08a",
+  reportCountMid: "#f59e0b",
+  reportCountHigh: "#f97316",
+  reportCountLowStroke: "#20241f",
+  reportCountTextLow: "#20241f",
+  reportCountTextHigh: "#20241f",
 };
 
 function evaluateStepExpression<T>(expression: unknown, value: number): T {
@@ -55,88 +64,107 @@ function evaluateStepExpression<T>(expression: unknown, value: number): T {
   return output;
 }
 
+function hexGreenChannel(hex: string): number {
+  return Number.parseInt(hex.slice(3, 5), 16);
+}
+
 describe("reportCountScale", () => {
   it("gives zero and non-positive counts no report fill", () => {
-    expect(reportCountBandFor(0)).toBeNull();
-    expect(reportCountBandFor(-1)).toBeNull();
-    expect(reportCountBandFor(Number.NaN)).toBeNull();
+    expect(reportCountFillColor(0, PAPER_PAINT)).toBeNull();
+    expect(reportCountFillColor(-1, PAPER_PAINT)).toBeNull();
+    expect(reportCountFillColor(Number.NaN, PAPER_PAINT)).toBeNull();
     expect(resolveReportCountStyle(0, PAPER_PAINT)).toBeNull();
     expect(resolveReportCountStyle(0, DARK_PAINT)).toBeNull();
   });
 
-  it("maps boundary counts 1, 2, 5, 6 and 100 to the exact fixed bands matching the legend", () => {
-    expect(REPORT_COUNT_BAND_BREAKS).toEqual({ moderateMin: 2, highMin: 6 });
-    expect(REPORT_COUNT_BANDS.map((band) => band.label)).toEqual([
-      "1 report",
-      "2–5 reports",
-      "6+ reports",
-    ]);
+  it("maps low counts to yellow and intensifies continuously to orange at high counts", () => {
+    for (const paint of [PAPER_PAINT, DARK_PAINT]) {
+      const low = reportCountFillColor(1, paint, 6)!;
+      const midLow = reportCountFillColor(2, paint, 6)!;
+      const mid = reportCountFillColor(3.5, paint, 6)!;
+      const midHigh = reportCountFillColor(5, paint, 6)!;
+      const high = reportCountFillColor(6, paint, 6)!;
 
-    expect(reportCountBandFor(1)?.id).toBe("single");
-    expect(reportCountBandFor(1)?.label).toBe("1 report");
-    expect(reportCountBandFor(2)?.id).toBe("moderate");
-    expect(reportCountBandFor(5)?.id).toBe("moderate");
-    expect(reportCountBandFor(6)?.id).toBe("high");
-    expect(reportCountBandFor(100)?.id).toBe("high");
-
-    const legend = reportCountLegendEntries();
-    expect(legend.map((entry) => entry.label)).toEqual([
-      "1 report",
-      "2–5 reports",
-      "6+ reports",
-    ]);
-    expect(legend[0].swatchClassName).toContain("decision-map__legend-swatch--outline");
-    expect(legend[1].swatchClassName).toContain("kpi-band-fill--1");
-    expect(legend[2].swatchClassName).toContain("kpi-band-fill--2");
+      expect(low).toBe(paint.reportCountLow);
+      expect(mid).toBe(paint.reportCountMid);
+      expect(high).toBe(paint.reportCountHigh);
+      // Moving from yellow to orange monotonically lowers the green channel.
+      expect(hexGreenChannel(low)).toBeGreaterThan(hexGreenChannel(midLow));
+      expect(hexGreenChannel(midLow)).toBeGreaterThan(hexGreenChannel(mid));
+      expect(hexGreenChannel(mid)).toBeGreaterThan(hexGreenChannel(midHigh));
+      expect(hexGreenChannel(midHigh)).toBeGreaterThan(hexGreenChannel(high));
+    }
   });
 
-  it("keeps equal counts at the exact same shade within a theme and aligns MapLibre expressions with the band table", () => {
+  it("keeps strictly ascending stops at maxCount=1 and scales upper bound above 6", () => {
+    const singleBounds = reportCountScaleBounds(1);
+    expect(singleBounds.min).toBe(REPORT_COUNT_MIN);
+    expect(singleBounds.high).toBe(REPORT_COUNT_MIN_HIGH);
+    expect(singleBounds.mid).toBeGreaterThan(singleBounds.min);
+    expect(singleBounds.high).toBeGreaterThan(singleBounds.mid);
+
+    const highBounds = reportCountScaleBounds(15);
+    expect(highBounds.min).toBe(1);
+    expect(highBounds.mid).toBe(8);
+    expect(highBounds.high).toBe(15);
+
+    expect(reportCountLegend(1)).toEqual({
+      min: 1,
+      high: 6,
+      lowLabel: "Low (1 report)",
+      highLabel: "High (6+ reports)",
+    });
+    expect(reportCountLegend(6)).toEqual({
+      min: 1,
+      high: 6,
+      lowLabel: "Low (1 report)",
+      highLabel: "High (6+ reports)",
+    });
+    expect(reportCountLegend(15)).toEqual({
+      min: 1,
+      high: 15,
+      lowLabel: "Low (1 report)",
+      highLabel: "High (15 reports)",
+    });
+  });
+
+  it("aligns MapLibre interpolate and step expressions with resolveReportCountStyle in Paper and Dark themes", () => {
     for (const paint of [PAPER_PAINT, DARK_PAINT]) {
-      const fillExpr = reportCountFillExpression("submitted", paint);
+      const fillExpr = reportCountFillExpression("submitted", paint, 8);
+      expect(fillExpr).toEqual([
+        "interpolate",
+        ["linear"],
+        ["get", "submitted"],
+        1,
+        paint.reportCountLow,
+        4.5,
+        paint.reportCountMid,
+        8,
+        paint.reportCountHigh,
+      ]);
+
       const strokeExpr = reportCountStrokeColorExpression("submitted", paint);
-      const widthExpr = reportCountStrokeWidthExpression("submitted");
-      const textExpr = reportCountTextColorExpression("count", paint);
-      const haloColorExpr = reportCountTextHaloColorExpression("count", paint);
-      const haloWidthExpr = reportCountTextHaloWidthExpression("count");
+      const textExpr = reportCountTextColorExpression("count", paint, 8);
+      const haloColorExpr = reportCountTextHaloColorExpression("count", paint, 8);
 
-      // Equal counts always resolve to identical styles regardless of repeated lookups.
-      expect(resolveReportCountStyle(2, paint)).toEqual(resolveReportCountStyle(2, paint));
-      expect(resolveReportCountStyle(2, paint)).toEqual(resolveReportCountStyle(5, paint));
-      expect(resolveReportCountStyle(6, paint)).toEqual(resolveReportCountStyle(100, paint));
-
-      for (const count of [1, 2, 5, 6, 100]) {
-        const expected = resolveReportCountStyle(count, paint)!;
-        expect(evaluateStepExpression<string>(fillExpr, count)).toBe(expected.fill);
+      for (const count of [1, 2, 4, 6, 7, 8]) {
+        const expected = resolveReportCountStyle(count, paint, 8)!;
+        expect(expected.strokeWidth).toBe(REPORT_COUNT_STROKE_WIDTH);
+        expect(expected.textHaloWidth).toBe(REPORT_COUNT_TEXT_HALO_WIDTH);
         expect(evaluateStepExpression<string>(strokeExpr, count)).toBe(expected.strokeColor);
-        expect(evaluateStepExpression<number>(widthExpr, count)).toBe(expected.strokeWidth);
-        if (count > 1) {
-          expect(evaluateStepExpression<string>(textExpr, count)).toBe(expected.textColor);
-          expect(evaluateStepExpression<string>(haloColorExpr, count)).toBe(expected.textHaloColor);
-          expect(evaluateStepExpression<number>(haloWidthExpr, count)).toBe(expected.textHaloWidth);
-        }
+        expect(evaluateStepExpression<string>(textExpr, count)).toBe(expected.textColor);
+        expect(evaluateStepExpression<string>(haloColorExpr, count)).toBe(expected.textHaloColor);
       }
 
-      // Band 1 is a surface center with band-1 outline; 2-5 is solid band 1; 6+ is solid band 2.
-      expect(resolveReportCountStyle(1, paint)).toMatchObject({
-        fill: paint.halo,
-        strokeColor: paint.reportCountBand1,
-        strokeWidth: 3,
+      expect(resolveReportCountStyle(1, paint, 8)).toMatchObject({
+        fill: paint.reportCountLow,
+        strokeColor: paint.reportCountLowStroke,
+        textColor: paint.reportCountTextLow,
       });
-      expect(resolveReportCountStyle(2, paint)).toMatchObject({
-        fill: paint.reportCountBand1,
+      expect(resolveReportCountStyle(8, paint, 8)).toMatchObject({
+        fill: paint.reportCountHigh,
         strokeColor: paint.halo,
-        strokeWidth: 2,
-        textColor: paint.label,
-        textHaloColor: paint.halo,
-        textHaloWidth: 1.25,
-      });
-      expect(resolveReportCountStyle(6, paint)).toMatchObject({
-        fill: paint.reportCountBand2,
-        strokeColor: paint.halo,
-        strokeWidth: 2,
-        textColor: paint.onPin,
-        textHaloColor: paint.reportCountBand2,
-        textHaloWidth: 1,
+        textColor: paint.reportCountTextHigh,
       });
     }
   });
